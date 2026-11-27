@@ -18,7 +18,9 @@ const photoSrc = mediaSrc(copy.homePhoto);
 const showHomeAbout = Boolean(aboutText || photoSrc);
 const showAbout = aboutInNav(copy);
 const demos = (f.demos || []).filter((d) => !isPlaceholder(d.name));
-const freebies = presets.flatMap((c) => c.subcategories.flatMap((s) => s.items.map((i) => ({ ...i, group: s.name, name: i.name.replace(/^Tonverk Multisample Instrument:\s*/, '') }))));
+const freebies = presets
+  .flatMap((c) => c.subcategories.flatMap((s) => s.items.map((i) => ({ ...i, group: s.name, name: i.name.replace(/^Tonverk Multisample Instrument:\s*/, '') }))))
+  .filter((i) => !/VSCO/i.test(i.name));
 ---
 <Base path="/">
   {bioLine && <p class="voice hello">{bioLine}</p>}
