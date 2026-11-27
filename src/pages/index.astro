@@ -51,7 +51,7 @@ const freebies = presets.flatMap((c) => c.subcategories.flatMap((s) => s.items.m
 
   <section class="block" aria-labelledby="h-free">
     <h2 id="h-free">Free Tonverk instruments</h2>
-    <p class="note">Multisample instruments I've made for the Tonverk. Free, or pay what you want.</p>
+    <p class="note">Multisample instruments I've made for the Tonverk. Free, or pay what you want. The same instruments, with Polar checkout, are on the <a href="/tonverk/">Tonverk page</a>.</p>
     <ul class="freelist">{freebies.map((i) => (
       <li><a href={i.url}>{i.name}</a><span class="fg">{i.group}</span><span class="fd">{i.description}</span><span class="ff">Free</span></li>))}
     </ul>

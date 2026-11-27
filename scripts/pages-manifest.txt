@@ -59,6 +59,7 @@ packs/chordspeak-tonverk/cover.webp
 packs/chordspeak-tonverk/index.html
 packs/index.html
 site.webmanifest
+tonverk/index.html
 tools/index.html
 z3-describe-preview.html
 z3-webgpu.html
