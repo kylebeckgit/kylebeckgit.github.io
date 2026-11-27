@@ -379,3 +379,49 @@ describe('playback session after stop', () => {
     assert.notEqual(first, second);
   });
 });
+
+describe('voice call and choir scheduling', () => {
+  it('plans a dry call then a choir stack for speech clips', () => {
+    const state = { epochMs: 1_000_000, phraseIndex: 5, bpm: 84, beatsPerBar: 4, barsPerPhrase: 8 };
+    const voices = [
+      { id: 'v1', speech: true, approvedAt: 1_000_100, meta: { speech: true } },
+      { id: 'v2', speech: true, approvedAt: 1_000_200, meta: { speech: true } },
+      { id: 'v3', speech: true, approvedAt: 1_000_300, meta: { speech: true } },
+    ];
+    const inst = { id: 'g1', speech: false, approvedAt: 1_000_050, meta: { kind: 'pitched' } };
+    const debuted = new Set();
+    const first = planUpcomingAutoplay([inst, ...voices], state, AUTOPLAY_PER_PHRASE, debuted);
+    const callPlans = first.plans.filter((plan) => plan.role === 'call');
+    assert.equal(callPlans.length, 1);
+    assert.equal(callPlans[0].clipId, 'v1');
+    assert.equal(callPlans[0].beatInPhrase, 0);
+    assert.equal(first.clips.some((clip) => clip.id === 'v2'), false);
+    assert.ok(first.clips.some((clip) => clip.id === 'g1'));
+
+    debuted.add('v1');
+    const second = planUpcomingAutoplay([inst, ...voices], state, AUTOPLAY_PER_PHRASE, debuted);
+    assert.equal(second.plans.filter((plan) => plan.role === 'call').length, 1);
+    assert.equal(second.plans.find((plan) => plan.role === 'call').clipId, 'v2');
+    assert.ok(second.plans.some((plan) => plan.role === 'choir' && plan.clipId === 'v1'));
+
+    debuted.add('v2');
+    debuted.add('v3');
+    const stacked = planUpcomingAutoplay(voices, { ...state, phraseIndex: 6 }, AUTOPLAY_PER_PHRASE, debuted);
+    assert.equal(stacked.plans.filter((plan) => plan.role === 'call').length, 0);
+    assert.equal(stacked.plans.filter((plan) => plan.role === 'choir').length, 3);
+    assert.deepEqual(stacked.clips.map((clip) => clip.id).sort(), ['v1', 'v2', 'v3']);
+  });
+
+  it('keeps the original autoplay plan when debut tracking is omitted', () => {
+    const state = { epochMs: 1_000_000, phraseIndex: 5, bpm: 120, beatsPerBar: 4, barsPerPhrase: 8 };
+    const clips = [
+      { id: 'a', approvedAt: 1 },
+      { id: 'b', approvedAt: 2 },
+      { id: 'c', approvedAt: 3 },
+    ];
+    const legacy = planUpcomingAutoplay(clips, state, AUTOPLAY_PER_PHRASE);
+    assert.equal(legacy.clips.length, 3);
+    assert.equal(legacy.plans.every((plan) => !plan.role), true);
+    assert.equal(legacy.targetPhrase, 6);
+  });
+});

@@ -1,5 +1,6 @@
 // Hidden jam-room preview. Unlock and play through the existing audio
-// session helpers and resonator renderer.
+// session helpers. Instrument clips still use the resonator; voice clips
+// play dry on first hearing, then join a choir.
 
 import { beginAudio, installGestureUnlock, playSilentUnlock, resumeInGesture, SILENT_MODE_HINT } from '../modal-preview/audio-session.js';
 import { defaultCamera, paintModalView } from '../modal-preview/modal-view.js';
@@ -23,6 +24,16 @@ import { createImpulse } from '../modal-preview/stream.js';
 import { createRingBuffer, downloadBlob, pushSamples, ringToWav } from './wav.js';
 import { mountUploadPanel } from './upload/panel.js';
 import { decodeUploadWav, resonateClip, samplesForApprovedClip } from './upload/player.js';
+import {
+  CALLS_PER_PHRASE,
+  CHOIR_MAX_VOICES,
+  clipHasSpeech,
+  callSchedulePlan,
+  duckEnvelope,
+  recordClipDebut,
+  renderVoiceClip,
+  voicePlayRole,
+} from './upload/choir.js';
 import { readStreamCapped } from '../../../workers/jam-room/src/body.js';
 
 const LOOKAHEAD_BEATS = 8;
@@ -175,14 +186,40 @@ export function dropUnselectedAutoplayKeys(scheduled, targetPhrase, selectedIds)
   return dropped;
 }
 
-export function planUpcomingAutoplay(clips, state = {}, limit = AUTOPLAY_PER_PHRASE) {
+export function planUpcomingAutoplay(clips, state = {}, limit = AUTOPLAY_PER_PHRASE, debutedIds) {
   const targetPhrase = upcomingAutoplayPhrase(state.phraseIndex);
-  const chosen = selectAutoplayClips(clips, targetPhrase, state, limit);
-  return {
+  if (debutedIds == null) {
+    const chosen = selectAutoplayClips(clips, targetPhrase, state, limit);
+    return {
+      targetPhrase,
+      clips: chosen,
+      plans: chosen.map((clip, index) => uploadSchedulePlan(clip.id, index, state, targetPhrase)),
+    };
+  }
+  const debuted = debutedIds instanceof Set ? debutedIds : new Set(debutedIds || []);
+  const pool = [...(clips || [])].filter((clip) => clip && clip.id != null);
+  const pendingCalls = pool.filter((clip) => clipHasSpeech(clip) && !debuted.has(clip.id)).sort(compareAutoplayClips);
+  const calls = pendingCalls.slice(0, CALLS_PER_PHRASE);
+  const callIds = new Set(calls.map((clip) => clip.id));
+  const choir = pool
+    .filter((clip) => clipHasSpeech(clip) && debuted.has(clip.id))
+    .sort(compareAutoplayClips)
+    .slice(-CHOIR_MAX_VOICES);
+  const used = new Set([...callIds, ...choir.map((clip) => clip.id)]);
+  const instLimit = Math.max(0, limit - calls.length);
+  const instruments = selectAutoplayClips(
+    pool.filter((clip) => !used.has(clip.id) && !clipHasSpeech(clip)),
     targetPhrase,
-    clips: chosen,
-    plans: chosen.map((clip, index) => uploadSchedulePlan(clip.id, index, state, targetPhrase)),
-  };
+    state,
+    instLimit,
+  );
+  const chosen = calls.concat(choir, instruments);
+  const plans = [
+    ...calls.map((clip, index) => callSchedulePlan(clip.id, state, targetPhrase, index)),
+    ...choir.map((clip, index) => ({ ...uploadSchedulePlan(clip.id, index, state, targetPhrase), role: 'choir' })),
+    ...instruments.map((clip, index) => ({ ...uploadSchedulePlan(clip.id, index + choir.length, state, targetPhrase), role: 'instrument' })),
+  ];
+  return { targetPhrase, clips: chosen, plans };
 }
 
 export const AUTOPLAY_PER_PHRASE = 4;
@@ -343,6 +380,8 @@ export function mountJamRoom(root) {
     autoplayTokens: new Map(),
     uploadVoices: new Map(),
     uploadCrowd: [],
+    debutedClips: new Set(),
+    choirSlots: new Map(),
   };
 
   function setPlaying(on) {
@@ -392,11 +431,16 @@ export function mountJamRoom(root) {
     const duck = ctx.createGain();
     duck.gain.value = 1;
     crowd.connect(duck);
+    const bandDuck = ctx.createGain();
+    const keepDuck = ctx.createGain();
+    bandDuck.gain.value = 1;
+    keepDuck.gain.value = 1;
     const mix = ctx.createGain();
-    melody.connect(mix);
-    pulse.connect(mix);
-    duck.connect(mix);
-    bed.connect(mix);
+    melody.connect(bandDuck);
+    pulse.connect(bandDuck);
+    duck.connect(bandDuck);
+    bed.connect(bandDuck);
+    bandDuck.connect(mix);
     const dry = ctx.createGain();
     const wet = ctx.createGain();
     const delayWet = ctx.createGain();
@@ -440,13 +484,38 @@ export function mountJamRoom(root) {
     const uploadKeep = ctx.createGain();
     uploadRoom.gain.value = 0.7;
     uploadKeep.gain.value = 0.7;
-    uploadRoom.connect(mix);
+    const callBus = ctx.createGain();
+    const callKeep = ctx.createGain();
+    const choirDry = ctx.createGain();
+    const choirSend = ctx.createGain();
+    const choirWet = ctx.createGain();
+    callBus.gain.value = 0.95;
+    callKeep.gain.value = 0.95;
+    choirDry.gain.value = 0.78;
+    choirSend.gain.value = 0.4;
+    choirWet.gain.value = 0.34;
+    const choirImpulse = createImpulse(ctx.sampleRate, 2.1, Math.random);
+    const choirBuffer = ctx.createBuffer(1, choirImpulse.length, ctx.sampleRate);
+    if (choirBuffer.copyToChannel) choirBuffer.copyToChannel(choirImpulse, 0);
+    else choirBuffer.getChannelData(0).set(choirImpulse);
+    const choirConv = ctx.createConvolver();
+    choirConv.buffer = choirBuffer;
+    choirSend.connect(choirConv);
+    choirConv.connect(choirWet);
+    uploadRoom.connect(bandDuck);
+    choirDry.connect(bandDuck);
+    choirWet.connect(bandDuck);
+    callBus.connect(mix);
     const keepMix = ctx.createGain();
-    melody.connect(keepMix);
-    pulse.connect(keepMix);
-    duck.connect(keepMix);
-    bed.connect(keepMix);
+    melody.connect(keepDuck);
+    pulse.connect(keepDuck);
+    duck.connect(keepDuck);
+    bed.connect(keepDuck);
+    keepDuck.connect(keepMix);
     uploadKeep.connect(keepMix);
+    callKeep.connect(keepMix);
+    choirDry.connect(keepDuck);
+    choirWet.connect(keepDuck);
     const keepDry = ctx.createGain();
     const keepWet = ctx.createGain();
     const keepDelayWet = ctx.createGain();
@@ -484,8 +553,9 @@ export function mountJamRoom(root) {
     out.connect(ctx.destination);
     attachRecorder(ctx, record);
     state.buses = {
-      melody, pulse, crowd, bed, duck, mix, dry, wet, delay, delayFb, delayWet, out, record,
+      melody, pulse, crowd, bed, duck, bandDuck, keepDuck, mix, dry, wet, delay, delayFb, delayWet, out, record,
       uploadRoom, uploadKeep, keepMix, keepWet, keepDelay, keepDelayFb, keepDelayWet, keepLimiter,
+      callBus, callKeep, choirDry, choirSend, choirWet, choirConv,
     };
     return ctx;
   }
@@ -628,7 +698,7 @@ export function mountJamRoom(root) {
     if (!clips.length || !state.buses) return;
     const current = client.state.phraseIndex;
     pruneUploadScheduleKeys(state.uploadScheduled, current);
-    const planned = planUpcomingAutoplay(clips, client.state, AUTOPLAY_PER_PHRASE);
+    const planned = planUpcomingAutoplay(clips, client.state, AUTOPLAY_PER_PHRASE, state.debutedClips);
     const selectedIds = new Set(planned.clips.map((clip) => clip.id));
     state.autoplayPlan = { phrase: planned.targetPhrase, ids: selectedIds };
     const dropped = dropUnselectedAutoplayKeys(state.uploadScheduled, planned.targetPhrase, selectedIds);
@@ -638,7 +708,7 @@ export function mountJamRoom(root) {
       if (state.uploadScheduled.has(plan.key)) return;
       const when = audioTimeForBeat(plan.beat);
       if (when + 0.05 < state.audio.currentTime) return;
-      const token = { autoplayPhrase: planned.targetPhrase, clipId: clip.id, cancelled: false, handle: null, session: state.playbackSession };
+      const token = { autoplayPhrase: planned.targetPhrase, clipId: clip.id, cancelled: false, handle: null, session: state.playbackSession, role: plan.role || voicePlayRole(clip, state.debutedClips) };
       state.uploadScheduled.add(plan.key);
       state.autoplayTokens.set(plan.key, token);
       void playApprovedClip(clip, when, index, token).then((handle) => {
@@ -668,6 +738,52 @@ export function mountJamRoom(root) {
     return Boolean(state.audio && state.buses && canPlayApprovedClip(state.playing, client.muted, client.uploads, clipId));
   }
 
+  function choirSlotFor(clipId) {
+    if (clipId == null) return 0;
+    if (state.choirSlots.has(clipId)) return state.choirSlots.get(clipId);
+    const used = new Set(state.choirSlots.values());
+    let slot = 0;
+    while (used.has(slot) && slot < CHOIR_MAX_VOICES) slot += 1;
+    if (slot >= CHOIR_MAX_VOICES) slot = state.choirSlots.size % CHOIR_MAX_VOICES;
+    state.choirSlots.set(clipId, slot);
+    return slot;
+  }
+
+  function voiceDestinations(role, meta) {
+    const dests = [];
+    if (role === 'call') {
+      if (state.buses?.callBus) dests.push(state.buses.callBus);
+    } else if (role === 'choir') {
+      if (state.buses?.choirDry) dests.push(state.buses.choirDry);
+      if (state.buses?.choirSend) dests.push(state.buses.choirSend);
+    } else {
+      dests.push(...uploadPlayDestinations(state.buses, meta));
+      return dests;
+    }
+    if (meta?.keepOptIn) {
+      if (role === 'call' && state.buses?.callKeep) dests.push(state.buses.callKeep);
+      else if (state.buses?.uploadKeep) dests.push(state.buses.uploadKeep);
+    }
+    if (!dests.length) dests.push(...uploadPlayDestinations(state.buses, meta));
+    return dests;
+  }
+
+  function scheduleBandDuck(startAt, seconds) {
+    if (!state.audio || !state.buses) return;
+    const env = duckEnvelope(startAt, seconds);
+    const now = state.audio.currentTime;
+    for (const node of [state.buses.bandDuck, state.buses.keepDuck]) {
+      const gain = node?.gain;
+      if (!gain) continue;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(gain.value, now);
+      for (const point of env.points) {
+        const at = Math.max(now + 0.005, point.at);
+        gain.linearRampToValueAtTime(point.gain, at);
+      }
+    }
+  }
+
   async function playApprovedClip(clip, when, index, token) {
     if (token && !shouldStartSessionVoice(token, state.playbackSession)) return;
     if (!clipStillPlayable(clip.id)) return;
@@ -677,9 +793,23 @@ export function mountJamRoom(root) {
     if (token && !shouldStartSessionVoice(token, state.playbackSession)) return;
     if (!clipStillPlayable(clip.id)) return;
     const prepared = samplesForApprovedClip(decoded.samples, decoded.sampleRate, clip, index);
+    const role = token?.role || voicePlayRole(clip, state.debutedClips);
     let body;
+    let pan = 0;
     try {
-      body = resonateClip(prepared.samples, decoded.sampleRate, prepared.meta, client.state, { degree: index, peak: 0.18 });
+      if (role === 'call' || role === 'choir') {
+        const slot = choirSlotFor(clip.id);
+        body = renderVoiceClip(prepared.samples, decoded.sampleRate, prepared.meta, client.state, {
+          role,
+          slot,
+          clipId: clip.id,
+          degree: index,
+          count: Math.max(1, state.choirSlots.size),
+        });
+        pan = body.pan || 0;
+      } else {
+        body = resonateClip(prepared.samples, decoded.sampleRate, prepared.meta, client.state, { degree: index, peak: 0.18 });
+      }
     } catch {
       return;
     }
@@ -691,9 +821,14 @@ export function mountJamRoom(root) {
       const plan = state.autoplayPlan;
       if (!plan || plan.phrase !== token.autoplayPhrase || !plan.ids.has(clip.id)) return;
     }
-    const dests = uploadPlayDestinations(state.buses, prepared.meta);
+    const dests = voiceDestinations(role, prepared.meta);
     const startAt = Math.max(when || state.audio.currentTime + 0.05, state.audio.currentTime + 0.02);
-    const handle = playBuffer(body.samples, startAt, dests, 0, decoded.sampleRate);
+    if (role === 'call') {
+      recordClipDebut(state.debutedClips, clip.id);
+      scheduleBandDuck(startAt, body.samples.length / decoded.sampleRate);
+    }
+    const handle = playBuffer(body.samples, startAt, dests, pan, decoded.sampleRate);
+    if (handle) handle.role = role;
     trackUploadVoice(clip.id, handle);
     return handle;
   }
