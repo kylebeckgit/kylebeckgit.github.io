@@ -715,12 +715,19 @@ export function mountJamRoom(root) {
     setText(tallyEl, formatTally());
   }
 
-  function ensureGraph() {
+  // The gesture-bound part of starting audio: create or resume the context
+  // and play the silent unlock. Kept small, since it runs inside the tap.
+  function unlockAudio() {
     const ctx = beginAudio(state.audio);
     if (!ctx) throw new Error('This browser cannot play audio.');
     state.audio = ctx;
     resumeInGesture(ctx);
     playSilentUnlock(ctx);
+    return ctx;
+  }
+
+  function ensureGraph() {
+    const ctx = unlockAudio();
     if (state.buses) return ctx;
     let reverbs = 0;
     const reverb = (nodes, seconds) => {
@@ -1239,12 +1246,37 @@ export function mountJamRoom(root) {
       }
       return groupHandle(handles, startAt);
     }
+    // choir: hold chord tones across the phrase, breathing between chords
+    const slot = choirSlotFor(clip.id);
+    const takes = mobileCap() <= 5 ? 2 : 3;
+    const pan = ((slot % 6) / 5 - 0.5) * 1.2;
+    // A choir part as an AudioBuffer, rendered once per clip, note, length
+    // and slot in the voice worker.
+    const partFor = (target, holdSec) => {
+      const key = `${clip.id}:${target}:${holdSec.toFixed(3)}:${slot}`;
+      let part = state.partCache.get(key);
+      if (!part) {
+        part = voiceRun(clip, decoded, 'choirPart', { target, seconds: holdSec, options: { clipId: clip.id, slot, pan, takes, rms: 0.034 } })
+          .then((r) => (r ? makeAudioBuffer(r.left, sr, r.right) : null))
+          .catch(() => null);
+        state.partCache.set(key, part);
+        void part.then((b) => { if (!b && state.partCache.get(key) === part) state.partCache.delete(key); });
+      }
+      return part;
+    };
+    // The first chord starts on the phrase boundary, when the phrase state
+    // arrives, so render its part now from the predicted room; it is reused
+    // if the key, mood and tempo hold.
+    if (prep.mode === 'sung' && slot < CHOIR_PART_CAP) {
+      const guess = roomStateFor(token?.autoplayPhrase);
+      const gPer = chordBeats(guess);
+      const gHold = (gPer - CHOIR_BREATH_BEATS) * (msPerBeat(guess.bpm) / 1000);
+      void partFor(choirPartTarget(slot, chordAt(guess, 0), prep.naturalMidi, state.choirPrev.get(clip.id)), gHold);
+    }
     await waitForPhrase(token?.autoplayPhrase, when);
     if (!stillOn()) return null;
     const room = roomStateFor(token?.autoplayPhrase);
     const beatSec = msPerBeat(room.bpm) / 1000;
-    // choir: hold chord tones across the phrase, breathing between chords
-    const slot = choirSlotFor(clip.id);
     if (prep.mode !== 'sung') {
       const chop = await voiceRun(clip, decoded, 'chop', { beatSec, pattern: [0, 1.5, 2.5] });
       if (!chop || !stillOn()) return null;
@@ -1258,11 +1290,9 @@ export function mountJamRoom(root) {
     const singers = Math.min(CHOIR_PART_CAP, Math.max(1, token?.choirCount || state.choirSlots.size || 1));
     if (slot >= CHOIR_PART_CAP) return null;
     const gain = 1 / Math.sqrt(Math.max(1, singers / 2));
-    const pan = ((slot % 6) / 5 - 0.5) * 1.2;
     const dests = voicePartDestinations(state.buses, 'choir', prepared.meta);
     const holdSec = (per - CHOIR_BREATH_BEATS) * beatSec;
     const group = groupHandle([], phraseStart, true);
-    const takes = mobileCap() <= 5 ? 2 : 3;
     void (async () => {
       for (let c = 0; c < chordsPerPhrase(room); c++) {
         const at = phraseStart + c * per * beatSec;
@@ -1273,16 +1303,8 @@ export function mountJamRoom(root) {
         const chord = chordAt(room, c * per);
         const target = choirPartTarget(slot, chord, prep.naturalMidi, state.choirPrev.get(clip.id));
         state.choirPrev.set(clip.id, target);
-        const key = `${clip.id}:${target}:${holdSec.toFixed(3)}:${slot}`;
-        let part = state.partCache.get(key);
-        if (!part) {
-          part = voiceRun(clip, decoded, 'choirPart', { target, seconds: holdSec, options: { clipId: clip.id, slot, pan, takes, rms: 0.034 } })
-            .then((r) => (r ? makeAudioBuffer(r.left, sr, r.right) : null))
-            .catch(() => null);
-          state.partCache.set(key, part);
-        }
-        const buffer = await part;
-        if (!buffer) { state.partCache.delete(key); continue; }
+        const buffer = await partFor(target, holdSec);
+        if (!buffer) continue;
         if (!stillOn()) return;
         // A part that missed its chord would smear into the next one.
         if (state.audio.currentTime > at + 0.15) { state.stats.choirMissed += 1; continue; }
@@ -1660,12 +1682,22 @@ export function mountJamRoom(root) {
     state.unlocking = true;
     setPlaying(false);
     try {
-      const ctx = ensureGraph();
+      const ctx = unlockAudio();
       stopSources();
-      applySpace();
       const pending = resumeInGesture(ctx);
       playSilentUnlock(ctx);
       if (pending) await pending;
+      // Build the mixer graph in its own task, after the tap has returned.
+      if (!state.buses) await new Promise((resolve) => window.setTimeout(resolve, 0));
+      if (state.playbackSession !== session) {
+        state.unlocking = false;
+        return;
+      }
+      const built = !state.buses;
+      ensureGraph();
+      applySpace();
+      // and the first schedule in the task after that
+      if (built) await new Promise((resolve) => window.setTimeout(resolve, 0));
       if (state.playbackSession !== session) {
         state.unlocking = false;
         return;
