@@ -374,10 +374,20 @@ export function renderKeys(sampleRate, midis, seconds, vel = 1) {
   return applyBiquad(out, biquad('lp', 3800, sampleRate, 0.7));
 }
 
-export function renderBandEvent(event, sampleRate, beatSec, cache) {
-  const key = event.inst === 'kick' || event.inst === 'snare' || event.inst === 'rim' || event.inst === 'hat' || event.inst === 'ohat' || event.inst === 'shaker'
+// Cache key for an event's rendered body: drums are one sample each; pitched
+// parts depend on notes, length and tempo. Level and pan are applied at play.
+export function bandBodyKey(event, beatSec) {
+  return event.inst === 'kick' || event.inst === 'snare' || event.inst === 'rim' || event.inst === 'hat' || event.inst === 'ohat' || event.inst === 'shaker'
     ? `${event.inst}`
     : `${event.inst}:${event.midi ?? (event.midis || []).join(',')}:${(event.dur || 0).toFixed(3)}:${beatSec.toFixed(4)}`;
+}
+
+export function bandEventMix(event) {
+  return { gain: (BAND_LEVEL[event.inst] ?? 0.2) * (event.vel ?? 1), pan: BAND_PAN[event.inst] ?? 0 };
+}
+
+export function renderBandEvent(event, sampleRate, beatSec, cache) {
+  const key = bandBodyKey(event, beatSec);
   let body = cache?.get(key);
   if (!body) {
     switch (event.inst) {
@@ -394,8 +404,8 @@ export function renderBandEvent(event, sampleRate, beatSec, cache) {
     }
     cache?.set(key, body);
   }
-  const level = (BAND_LEVEL[event.inst] ?? 0.2) * (event.vel ?? 1);
-  return { samples: body, gain: level, pan: BAND_PAN[event.inst] ?? 0 };
+  const mix = bandEventMix(event);
+  return { samples: body, gain: mix.gain, pan: mix.pan };
 }
 
 // Offline render of one phrase: stereo, with a kick-keyed duck on pads and
