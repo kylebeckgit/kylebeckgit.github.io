@@ -71,3 +71,21 @@ describe('psola voice tools', () => {
     assert.ok(diff > 1, 'takes should differ between channels');
   });
 });
+
+describe('jumpy pitch tracks', () => {
+  it('flags takes whose notes mostly jump by more than an octave', async () => {
+    const { octaveJumpFraction, choirSuitability, JUMPY_NOTE_FRACTION } = await import('./voice.js');
+    const steady = [60, 62, 64, 62, 60, 67].map((midi) => ({ midi }));
+    const trio = [58, 75, 58, 57, 69, 71, 59, 76, 47, 44, 75].map((midi) => ({ midi }));
+    assert.equal(octaveJumpFraction(steady), 0);
+    assert.ok(octaveJumpFraction(trio) >= JUMPY_NOTE_FRACTION);
+    assert.equal(octaveJumpFraction(trio.slice(0, 3)), 0, 'too few notes to judge');
+    // a jumpy take is not used for sustained choir notes, whatever its stable region
+    const track = { conf: new Float32Array(40).fill(0.97) };
+    const stable = { from: 0, to: 30, start: 0.1, end: 0.4, midi: 59 };
+    assert.equal(choirSuitability({ track, stable, notes: steady }).ok, true);
+    const jumpy = choirSuitability({ track, stable, notes: trio });
+    assert.equal(jumpy.ok, false);
+    assert.match(jumpy.reason, /octaves/);
+  });
+});

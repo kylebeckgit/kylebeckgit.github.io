@@ -84,3 +84,37 @@ describe('jam choir voices', () => {
     assert.ok(Math.abs(chop[0]) < 1e-3 && Math.abs(chop[chop.length - 1]) < 1e-3);
   });
 });
+
+describe('jam call lead-in', () => {
+  it('trims a long quiet lead-in from an unpitched call so the hit lands on the beat', async () => {
+    const { callLeadInTrim, CALL_PRE_ROLL_SEC } = await import('./choir-voices.js');
+    // 0.35 s of quiet breath, then a loud noisy burst: a laugh-like clip
+    let a = 9;
+    const rnd = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296 - 0.5; };
+    const clip = new Float32Array(Math.floor(1.2 * SR));
+    for (let i = 0; i < clip.length; i++) clip[i] = rnd() * (i < 0.35 * SR ? 0.02 : 0.6 * Math.exp(-(i / SR - 0.35) * 3));
+    const prep = prepareVoiceClip(clip, SR);
+    assert.equal(voiceMode(prep), 'chop');
+    assert.ok(prep.onset > 0.3, `onset ${prep.onset}`);
+    const take = renderCallTake(prep, room);
+    assert.ok(Math.abs(take.onset - CALL_PRE_ROLL_SEC) < 0.002, `take onset ${take.onset}`);
+    assert.equal(take.samples.length, clip.length - callLeadInTrim(prep));
+    // the trimmed start fades in rather than clicking
+    assert.equal(Math.abs(take.samples[0]), 0);
+    // and the audible start (first frame within 24 dB of the peak) is now near the onset
+    const n = Math.round(0.005 * SR);
+    const env = [];
+    for (let s = 0; s + n <= take.samples.length; s += n) { let e = 0; for (let i = s; i < s + n; i++) e += take.samples[i] ** 2; env.push(10 * Math.log10(e / n + 1e-12)); }
+    const peak = Math.max(...env);
+    const first = env.findIndex((e) => e > peak - 24) * n / SR;
+    assert.ok(take.onset - first < 0.06, `audible start ${first} vs onset ${take.onset}`);
+  });
+
+  it('leaves sung calls and short lead-ins alone', async () => {
+    const { callLeadInTrim } = await import('./choir-voices.js');
+    const singing = prepareVoiceClip(sung([[220, 0.8]], 0.3), SR);
+    assert.equal(callLeadInTrim(singing), 0);
+    assert.equal(callLeadInTrim({ onset: 0.08, sampleRate: SR, summary: {}, suitability: {} }), 0);
+    assert.equal(callLeadInTrim(null), 0);
+  });
+});

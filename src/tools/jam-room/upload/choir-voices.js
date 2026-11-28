@@ -90,7 +90,8 @@ export function renderCallTake(prep, state = {}, options = {}) {
   const pcs = scalePcsFor(state);
   let samples;
   let notes = [];
-  if (voiceMode(prep) === 'sung' || (prep.summary?.pitched && prep.notes.length)) {
+  const pitchedCall = Boolean(voiceMode(prep) === 'sung' || (prep.summary?.pitched && prep.notes.length));
+  if (pitchedCall) {
     const speechy = prep.notes.length > 3 || (prep.summary?.voicedFrac ?? 1) < 0.85;
     const snapped = snapCall(prep, pcs, { strength: options.strength ?? 1, keep: options.keep ?? (speechy ? 0.45 : 0.6) });
     samples = snapped.samples;
@@ -98,13 +99,35 @@ export function renderCallTake(prep, state = {}, options = {}) {
   } else {
     samples = new Float32Array(prep.samples);
   }
+  // Unpitched calls (laughs, claps) can open with a long quiet lead-in that
+  // is heard as the start, well ahead of the beat. Trim it to a short pre-roll.
+  let onset = prep.onset;
+  const trim = callLeadInTrim(prep, pitchedCall);
+  if (trim > 0) {
+    samples = samples.slice(trim);
+    onset = Math.max(0, onset - trim / prep.sampleRate);
+  }
   samples = voiceTone(samples, prep.sampleRate, { highPass: 90, lowPass: 9500, deEss: true, warmth: 1.5 });
   const rms = rmsOf(samples);
   const target = options.rms ?? 0.085;
   const g = rms > 0 ? Math.min(target / rms, (options.peak ?? 0.7) / Math.max(1e-6, peakOf(samples))) : 1;
   for (let i = 0; i < samples.length; i++) samples[i] *= g;
-  edgeFades(samples, prep.sampleRate, 0.004, 0.03);
-  return { samples, notes, onset: prep.onset, seconds: samples.length / prep.sampleRate, mode: voiceMode(prep) };
+  edgeFades(samples, prep.sampleRate, trim > 0 ? CALL_TRIM_FADE_SEC : 0.004, 0.03);
+  return { samples, notes, onset, seconds: samples.length / prep.sampleRate, mode: voiceMode(prep) };
+}
+
+export const CALL_LEAD_IN_MAX_SEC = 0.12;
+export const CALL_PRE_ROLL_SEC = 0.04;
+export const CALL_TRIM_FADE_SEC = 0.012;
+
+// Samples to cut from the front of an unpitched call whose perceived onset
+// comes more than CALL_LEAD_IN_MAX_SEC in, leaving CALL_PRE_ROLL_SEC before
+// it. Pitched calls keep their pickup (a breath or consonant before a note).
+export function callLeadInTrim(prep, pitchedCall = false) {
+  if (!prep || pitchedCall || voiceMode(prep) === 'sung') return 0;
+  const onset = Number(prep.onset) || 0;
+  if (onset <= CALL_LEAD_IN_MAX_SEC) return 0;
+  return Math.max(0, Math.round((onset - CALL_PRE_ROLL_SEC) * prep.sampleRate));
 }
 
 export function edgeFades(samples, sampleRate, inSec = 0.004, outSec = 0.02) {

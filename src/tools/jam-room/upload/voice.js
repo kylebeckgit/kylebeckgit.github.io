@@ -181,8 +181,26 @@ export function choirSuitability(prepared) {
   conf = n ? conf / n : 0;
   const seconds = stable.end - stable.start;
   const score = Math.min(1, seconds / 0.2) * Math.max(0, (conf - 0.6) / 0.35);
-  const ok = seconds >= 0.09 && conf >= 0.78;
-  return { ok, score, conf, seconds, reason: ok ? null : (seconds < 0.09 ? 'stable region too short' : 'too noisy or polyphonic') };
+  const jumps = octaveJumpFraction(prepared.notes);
+  const jumpy = jumps >= JUMPY_NOTE_FRACTION;
+  const ok = seconds >= 0.09 && conf >= 0.78 && !jumpy;
+  let reason = null;
+  if (!ok) reason = seconds < 0.09 ? 'stable region too short' : jumpy ? 'pitch jumps by octaves (several voices, or an unreliable track)' : 'too noisy or polyphonic';
+  return { ok, score: jumpy ? 0 : score, conf, seconds, jumps, reason };
+}
+
+// A take whose note-to-note moves are mostly over an octave is several
+// voices at once (the archival whistling trio) or a track flipping between
+// octaves. Sustaining a choir from its short stable region comes out jumpy,
+// so such voices answer with grid chops; their calls are still snapped.
+export const JUMPY_NOTE_FRACTION = 0.4;
+export const JUMPY_MIN_NOTES = 5;
+
+export function octaveJumpFraction(notes = []) {
+  if (!Array.isArray(notes) || notes.length < JUMPY_MIN_NOTES) return 0;
+  let big = 0;
+  for (let i = 1; i < notes.length; i++) if (Math.abs(notes[i].midi - notes[i - 1].midi) > 12) big++;
+  return big / (notes.length - 1);
 }
 
 export function prepareVoice(samples, sampleRate, options = {}) {
