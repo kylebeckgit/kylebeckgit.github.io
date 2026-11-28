@@ -10,8 +10,10 @@ import { resolvePlaybackRate } from './player.js';
 
 export const CHOIR_MAX_VOICES = 12;
 export const CHOIR_RANGE = { min: 43, max: 72 };
-export const CALLS_PER_PHRASE = 1;
-export const CALL_CELL_BEATS = 8;
+// Two calls per phrase, each on the downbeat of a 4-bar cell, so every call
+// has room for its choir answer before the next one.
+export const CALLS_PER_PHRASE = 2;
+export const CALL_CELL_BEATS = 16;
 export const CALL_PEAK = 0.22;
 export const CHOIR_VOICE_PEAK = 0.12;
 export const CHOIR_STACK_PEAK = 0.34;

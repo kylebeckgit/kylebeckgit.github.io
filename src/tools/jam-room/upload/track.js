@@ -118,7 +118,36 @@ export function hzToMidiFloat(hz) {
 }
 
 // Returns per-frame f0 (0 when unvoiced), confidence, level, and voicing.
+// Pitch tracking runs on a band-limited copy decimated to about 16 kHz:
+// the band limit already removes everything above 1.8 kHz, and the
+// tracker is 3 to 4 times cheaper there. The returned track keeps the
+// caller's sample rate, so hops and frames are in original samples.
+export const TRACK_RATE = 16000;
+
+function decimateFor(samples, sampleRate, factor) {
+  let x = bandLimit(samples, sampleRate, 65, 1800);
+  const aa = biquad('lp', 0.3 * (sampleRate / factor), sampleRate, 0.707);
+  x = applyBiquad(x, aa);
+  const out = new Float32Array(Math.floor(x.length / factor));
+  for (let i = 0; i < out.length; i++) out[i] = x[i * factor];
+  return out;
+}
+
 export function trackPitch(samples, sampleRate, options = {}) {
+  const factor = options.raw ? 1 : (options.decimate ?? Math.max(1, Math.floor(sampleRate / TRACK_RATE)));
+  if (factor > 1 && samples?.length) {
+    const hop0 = options.hop || Math.max(64, Math.round((TRACK_HOP * sampleRate) / 44100));
+    const frame0 = options.frame || nextPow2(Math.round((TRACK_FRAME * sampleRate) / 44100));
+    const rate = sampleRate / factor;
+    const hop = Math.max(16, Math.round(hop0 / factor));
+    const frame = nextPow2(Math.round(frame0 / factor));
+    const xd = decimateFor(samples, sampleRate, factor);
+    const t = trackPitch(xd, rate, { ...options, raw: true, decimate: 1, hop, frame });
+    t.hop = hop * factor;
+    t.frame = frame * factor;
+    t.sampleRate = sampleRate;
+    return t;
+  }
   const hop = options.hop || Math.max(64, Math.round((TRACK_HOP * sampleRate) / 44100));
   const frame = options.frame || nextPow2(Math.round((TRACK_FRAME * sampleRate) / 44100));
   const minHz = options.minHz || TRACK_MIN_HZ;
@@ -146,17 +175,20 @@ export function trackPitch(samples, sampleRate, options = {}) {
   for (let f = 0; f < count; f++) {
     const s = f * hop;
     // r(tau) = sum_{j<W} x[s+j] x[s+j+tau], via FFT cross-correlation
-    re.fill(0); im.fill(0); kre.fill(0); kim.fill(0);
-    for (let j = 0; j < frame; j++) re[j] = x[s + j];
-    for (let j = 0; j < W; j++) kre[j] = x[s + j];
-    fftInPlace(re, im);
+    // One complex FFT carries both real inputs: z = frame + i * window.
+    kre.fill(0); kim.fill(0);
+    for (let j = 0; j < frame; j++) kre[j] = x[s + j];
+    for (let j = 0; j < W; j++) kim[j] = x[s + j];
     fftInPlace(kre, kim);
-    // conj(K) * X
+    // X = (Z[k] + conj Z[n-k]) / 2, K = (Z[k] - conj Z[n-k]) / 2i; then conj(K) * X
     for (let k = 0; k < n; k++) {
-      const ar = kre[k], ai = -kim[k];
-      const br = re[k], bi = im[k];
-      re[k] = ar * br - ai * bi;
-      im[k] = ar * bi + ai * br;
+      const m = (n - k) & (n - 1);
+      const zr = kre[k], zi = kim[k], wr = kre[m], wi = -kim[m];
+      const xr = 0.5 * (zr + wr), xi = 0.5 * (zi + wi);
+      const kr = 0.5 * (zi - wi), ki = -0.5 * (zr - wr);
+      const ar = kr, ai = -ki;
+      re[k] = ar * xr - ai * xi;
+      im[k] = ar * xi + ai * xr;
     }
     // inverse FFT via conjugation
     for (let k = 0; k < n; k++) im[k] = -im[k];

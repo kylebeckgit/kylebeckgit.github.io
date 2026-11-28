@@ -169,11 +169,12 @@ describe('first-play call and response', () => {
     assert.equal(voicePlayRole(inst, debuted), 'instrument');
   });
 
-  it('places the first call on the downbeat of a two-bar cell', () => {
+  it('places the first call on the downbeat of a four-bar cell', () => {
     const state = { phraseIndex: 3, beatsPerBar: 4, barsPerPhrase: 8 };
     assert.equal(callSlotBeat(0, state), 0);
     assert.equal(callSlotBeat(1, state), CALL_CELL_BEATS);
-    assert.equal(CALLS_PER_PHRASE, 1);
+    assert.equal(CALLS_PER_PHRASE, 2);
+    assert.equal(CALL_CELL_BEATS, 16);
     const plan = callSchedulePlan('v1', state, 4, 0);
     assert.equal(plan.role, 'call');
     assert.equal(plan.beatInPhrase, 0);

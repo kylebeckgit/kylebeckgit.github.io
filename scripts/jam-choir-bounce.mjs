@@ -393,9 +393,13 @@ function main() {
   reverb(choirBus, sr, 2.6, 0.42, 37);
   reverb(uploadBus, sr, 1.6, 0.25, 41);
   const mix = stereo(length);
-  const gains = { band: 1, call: 2.6, resp: 2.2, choir: 1.5, upload: 0.9 };
+  // Bus gains are applied to the stems themselves, so stem levels match
+  // what is in the mix. Targets against the band: call about +1 dB,
+  // answer about -3 dB, held choir about -7 dB.
+  const gains = { band: 1, call: 1.53, resp: 1.62, choir: 1.32, upload: 0.9 };
   for (const [bus, g] of [[band, gains.band], [callBus, gains.call], [respBus, gains.resp], [choirBus, gains.choir], [uploadBus, gains.upload]]) {
-    addInto(mix, bus.left, bus.right, 0, g);
+    for (let i = 0; i < length; i++) { bus.left[i] *= g; bus.right[i] *= g; }
+    addInto(mix, bus.left, bus.right, 0, 1);
   }
   const pre = integratedLufs(mix.left, mix.right, sr);
   const gain = 10 ** ((TARGET_LUFS - pre) / 20);

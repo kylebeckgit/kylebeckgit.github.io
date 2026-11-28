@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyVoiceCaps, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, planUpcomingAutoplay, pruneUploadScheduleKeys, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
+import { applyVoiceCaps, bandEnabledFrom, bandEventKey, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, planUpcomingAutoplay, pruneUploadScheduleKeys, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
 import { msPerBeat } from '../../../workers/jam-room/src/logic.js';
 
 describe('jam room start and resync', () => {
@@ -381,7 +381,7 @@ describe('playback session after stop', () => {
 });
 
 describe('voice call and choir scheduling', () => {
-  it('plans a dry call then a choir stack for speech clips', () => {
+  it('plans up to two dry calls per phrase, then a choir stack for speech clips', () => {
     const state = { epochMs: 1_000_000, phraseIndex: 5, bpm: 84, beatsPerBar: 4, barsPerPhrase: 8 };
     const voices = [
       { id: 'v1', speech: true, approvedAt: 1_000_100, meta: { speech: true } },
@@ -392,19 +392,21 @@ describe('voice call and choir scheduling', () => {
     const debuted = new Set();
     const first = planUpcomingAutoplay([inst, ...voices], state, AUTOPLAY_PER_PHRASE, debuted);
     const callPlans = first.plans.filter((plan) => plan.role === 'call');
-    assert.equal(callPlans.length, 1);
-    assert.equal(callPlans[0].clipId, 'v1');
-    assert.equal(callPlans[0].beatInPhrase, 0);
-    assert.equal(first.clips.some((clip) => clip.id === 'v2'), false);
+    assert.equal(callPlans.length, 2);
+    assert.deepEqual(callPlans.map((p) => p.clipId), ['v1', 'v2']);
+    assert.deepEqual(callPlans.map((p) => p.beatInPhrase), [0, 16]);
+    assert.equal(first.clips.some((clip) => clip.id === 'v3'), false);
     assert.ok(first.clips.some((clip) => clip.id === 'g1'));
 
     debuted.add('v1');
+    debuted.add('v2');
     const second = planUpcomingAutoplay([inst, ...voices], state, AUTOPLAY_PER_PHRASE, debuted);
     assert.equal(second.plans.filter((plan) => plan.role === 'call').length, 1);
-    assert.equal(second.plans.find((plan) => plan.role === 'call').clipId, 'v2');
-    assert.ok(second.plans.some((plan) => plan.role === 'choir' && plan.clipId === 'v1'));
+    assert.equal(second.plans.find((plan) => plan.role === 'call').clipId, 'v3');
+    const choir = second.plans.filter((plan) => plan.role === 'choir');
+    assert.deepEqual(choir.map((p) => p.clipId).sort(), ['v1', 'v2']);
+    assert.ok(choir.every((p) => p.beatInPhrase === 0 && p.choirCount === 2), 'choir parts start with the phrase');
 
-    debuted.add('v2');
     debuted.add('v3');
     const stacked = planUpcomingAutoplay(voices, { ...state, phraseIndex: 6 }, AUTOPLAY_PER_PHRASE, debuted);
     assert.equal(stacked.plans.filter((plan) => plan.role === 'call').length, 0);
@@ -423,5 +425,38 @@ describe('voice call and choir scheduling', () => {
     assert.equal(legacy.clips.length, 3);
     assert.equal(legacy.plans.every((plan) => !plan.role), true);
     assert.equal(legacy.targetPhrase, 6);
+  });
+});
+
+describe('band and voice helpers', () => {
+  it('turns the band off only for ?band=0 style flags', () => {
+    assert.equal(bandEnabledFrom(''), true);
+    assert.equal(bandEnabledFrom('?band=1'), true);
+    assert.equal(bandEnabledFrom('?band=0'), false);
+    assert.equal(bandEnabledFrom('?x=1&band=modal'), false);
+  });
+
+  it('keys band events by phrase, instrument, beat and notes', () => {
+    const a = bandEventKey(3, { inst: 'kick', beat: 1.75 });
+    const b = bandEventKey(4, { inst: 'kick', beat: 1.75 });
+    const c = bandEventKey(3, { inst: 'pad', beat: 0, midis: [54, 57, 61] });
+    assert.notEqual(a, b);
+    assert.ok(c.includes('54.57.61'));
+  });
+
+  it('evicts the least recently used voice part', () => {
+    const lru = createLru(2);
+    lru.set('a', 1);
+    lru.set('b', 2);
+    lru.get('a');
+    lru.set('c', 3);
+    assert.equal(lru.get('b'), undefined);
+    assert.equal(lru.get('a'), 1);
+    assert.equal(lru.size, 2);
+  });
+
+  it('finds the phrase downbeat from a plan time', () => {
+    const t = phraseStartTime(10, 16, 120);
+    assert.ok(Math.abs(t - 2) < 1e-9);
   });
 });

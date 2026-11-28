@@ -1,6 +1,9 @@
 // Hidden jam-room preview. Unlock and play through the existing audio
-// session helpers. Instrument clips still use the resonator; voice clips
-// play dry on first hearing, then join a choir.
+// session helpers. A backing band (drums, bass, pads, keys) replaces the
+// modal pulse and bed unless ?band=0; the modal melody and crowd taps stay.
+// Instrument clips still use the resonator. Voice clips play dry on first
+// hearing with a choir answer from the same voice, then join a choir that
+// holds the band's chords.
 
 import { beginAudio, installGestureUnlock, playSilentUnlock, resumeInGesture, SILENT_MODE_HINT } from '../modal-preview/audio-session.js';
 import { defaultCamera, paintModalView } from '../modal-preview/modal-view.js';
@@ -35,8 +38,71 @@ import {
   voicePlayRole,
 } from './upload/choir.js';
 import { readStreamCapped } from '../../../workers/jam-room/src/body.js';
+import { BAND_LEVEL, chordAt, chordBeats, chordsPerPhrase, planBandPhrase, renderBandEvent, renderPad } from './band.js';
+import {
+  CHOIR_BREATH_BEATS,
+  CHOIR_PART_CAP,
+  choirPartTarget,
+  perceptualOnset,
+  planResponse,
+  prepareVoiceClip,
+  renderCallTake,
+  renderChoirPart,
+  renderResponse,
+  renderVoiceChop,
+  voiceMode,
+} from './upload/choir-voices.js';
+import { CALL_CELL_BEATS, CALL_DUCK_GAIN } from './upload/choir.js';
 
 const LOOKAHEAD_BEATS = 8;
+// Pads are lowpassed under 2.6 kHz, so they render at a lower rate and the
+// AudioBuffer resamples them: about half the main-thread cost.
+const PAD_RATE = 22050;
+// How far ahead of its chord a choir part is rendered.
+const CHOIR_RENDER_AHEAD_SEC = 1.4;
+
+// The band is on unless the page is opened with ?band=0 (A/B against the
+// modal pulse and bed).
+export function bandEnabledFrom(search = '') {
+  try {
+    const value = new URLSearchParams(search || '').get('band');
+    return !(value === '0' || value === 'off' || value === 'modal');
+  } catch {
+    return true;
+  }
+}
+
+export function bandEventKey(phraseIndex, event) {
+  const notes = event.midi ?? (event.midis || []).join('.');
+  return `${phraseIndex}:band:${event.inst}:${event.beat.toFixed(3)}:${notes}`;
+}
+
+// Small least-recently-used cache for rendered voice parts.
+export function createLru(limit = 24) {
+  const map = new Map();
+  return {
+    get(key) {
+      if (!map.has(key)) return undefined;
+      const value = map.get(key);
+      map.delete(key);
+      map.set(key, value);
+      return value;
+    },
+    set(key, value) {
+      if (map.has(key)) map.delete(key);
+      map.set(key, value);
+      while (map.size > limit) map.delete(map.keys().next().value);
+    },
+    get size() { return map.size; },
+    clear() { map.clear(); },
+  };
+}
+
+// Audio time of the downbeat of the phrase a plan belongs to.
+export function phraseStartTime(when, beatInPhrase, bpm) {
+  return when - ((Number(beatInPhrase) || 0) * msPerBeat(bpm)) / 1000;
+}
+
 export const CROWD_CAP = 24;
 export const USER_VOICES = 3;
 
@@ -216,7 +282,10 @@ export function planUpcomingAutoplay(clips, state = {}, limit = AUTOPLAY_PER_PHR
   const chosen = calls.concat(choir, instruments);
   const plans = [
     ...calls.map((clip, index) => callSchedulePlan(clip.id, state, targetPhrase, index)),
-    ...choir.map((clip, index) => ({ ...uploadSchedulePlan(clip.id, index, state, targetPhrase), role: 'choir' })),
+    ...choir.map((clip) => {
+      const plan = uploadSchedulePlan(clip.id, 0, state, targetPhrase);
+      return { ...plan, role: 'choir', choirCount: choir.length };
+    }),
     ...instruments.map((clip, index) => ({ ...uploadSchedulePlan(clip.id, index + choir.length, state, targetPhrase), role: 'instrument' })),
   ];
   return { targetPhrase, clips: chosen, plans };
@@ -382,6 +451,11 @@ export function mountJamRoom(root) {
     uploadCrowd: [],
     debutedClips: new Set(),
     choirSlots: new Map(),
+    band: bandEnabledFrom(globalThis.location?.search),
+    bandCache: new Map(),
+    voicePrep: new Map(),
+    partCache: createLru(24),
+    choirPrev: new Map(),
   };
 
   function setPlaying(on) {
@@ -503,8 +577,10 @@ export function mountJamRoom(root) {
     choirSend.connect(choirConv);
     choirConv.connect(choirWet);
     uploadRoom.connect(bandDuck);
-    choirDry.connect(bandDuck);
-    choirWet.connect(bandDuck);
+    // Choir and answers sit beside the call, not under the band duck, so a
+    // held choir chord does not dip every time a new voice calls.
+    choirDry.connect(mix);
+    choirWet.connect(mix);
     callBus.connect(mix);
     const keepMix = ctx.createGain();
     melody.connect(keepDuck);
@@ -514,8 +590,8 @@ export function mountJamRoom(root) {
     keepDuck.connect(keepMix);
     uploadKeep.connect(keepMix);
     callKeep.connect(keepMix);
-    choirDry.connect(keepDuck);
-    choirWet.connect(keepDuck);
+    // No choir bus into the keep mix: a voice reaches a kept recording only
+    // through its own keep destination, which needs the uploader's opt-in.
     const keepDry = ctx.createGain();
     const keepWet = ctx.createGain();
     const keepDelayWet = ctx.createGain();
@@ -549,6 +625,38 @@ export function mountJamRoom(root) {
     keepDelayWet.connect(keepComp);
     keepComp.connect(keepLimiter);
     keepLimiter.connect(record);
+    // Band: its own dry path into the compressor (no slapback delay on the
+    // drums), a small reverb send, a duck under calls, and a kick pump on
+    // pads and keys.
+    const groove = ctx.createGain();
+    const padPump = ctx.createGain();
+    const grooveDuck = ctx.createGain();
+    const grooveSend = ctx.createGain();
+    const keepGrooveDuck = ctx.createGain();
+    const keepGrooveSend = ctx.createGain();
+    groove.gain.value = 0.42;
+    padPump.gain.value = 1;
+    grooveDuck.gain.value = 1;
+    keepGrooveDuck.gain.value = 1;
+    grooveSend.gain.value = 0.16;
+    keepGrooveSend.gain.value = 0.16;
+    padPump.connect(groove);
+    groove.connect(grooveDuck);
+    grooveDuck.connect(comp);
+    grooveDuck.connect(grooveSend);
+    grooveSend.connect(conv);
+    groove.connect(keepGrooveDuck);
+    keepGrooveDuck.connect(keepComp);
+    keepGrooveDuck.connect(keepGrooveSend);
+    keepGrooveSend.connect(keepConv);
+    // Choir answers: their own bus into the choir reverb.
+    const responseBus = ctx.createGain();
+    const responseKeep = ctx.createGain();
+    responseBus.gain.value = 1.1;
+    responseKeep.gain.value = 1.1;
+    responseBus.connect(choirDry);
+    responseBus.connect(choirSend);
+    responseKeep.connect(keepMix);
     limiter.connect(out);
     out.connect(ctx.destination);
     attachRecorder(ctx, record);
@@ -556,7 +664,10 @@ export function mountJamRoom(root) {
       melody, pulse, crowd, bed, duck, bandDuck, keepDuck, mix, dry, wet, delay, delayFb, delayWet, out, record,
       uploadRoom, uploadKeep, keepMix, keepWet, keepDelay, keepDelayFb, keepDelayWet, keepLimiter,
       callBus, callKeep, choirDry, choirSend, choirWet, choirConv,
+      groove, padPump, grooveDuck, keepGrooveDuck, responseBus, responseKeep,
     };
+    // Level checks in headless tests only.
+    if (/[?&]jamdebug=1\b/.test(globalThis.location?.search || '')) globalThis.__jamBuses = state.buses;
     return ctx;
   }
 
@@ -603,19 +714,30 @@ export function mountJamRoom(root) {
     return beatAudioTime(client.state, beatTime, client.nowMs(), state.audio.currentTime);
   }
 
-  function playBuffer(samples, when, dest, pan = 0, sampleRate) {
+  function playBuffer(samples, when, dest, pan = 0, sampleRate, gainValue = 1, right = null) {
     const ctx = state.audio;
     const rate = audioBufferOptions(samples, ctx.sampleRate, sampleRate).sampleRate;
-    const buffer = ctx.createBuffer(1, samples.length, rate);
-    if (buffer.copyToChannel) buffer.copyToChannel(samples, 0);
-    else buffer.getChannelData(0).set(samples);
+    const buffer = ctx.createBuffer(right ? 2 : 1, samples.length, rate);
+    if (buffer.copyToChannel) {
+      buffer.copyToChannel(samples, 0);
+      if (right) buffer.copyToChannel(right, 1);
+    } else {
+      buffer.getChannelData(0).set(samples);
+      if (right) buffer.getChannelData(1).set(right);
+    }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     let node = source;
+    if (gainValue !== 1 && ctx.createGain) {
+      const g = ctx.createGain();
+      g.gain.value = gainValue;
+      node.connect(g);
+      node = g;
+    }
     if (pan && ctx.createStereoPanner) {
       const panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, pan));
-      source.connect(panner);
+      node.connect(panner);
       node = panner;
     }
     const outputs = Array.isArray(dest) ? dest : [dest];
@@ -660,8 +782,55 @@ export function mountJamRoom(root) {
     const plan = planPhraseEvents(client.state);
     const idx = client.state.phraseIndex;
     for (const event of plan.melody) scheduleEvent(event, state.buses.melody, idx);
-    for (const event of plan.pulse) scheduleEvent(event, state.buses.pulse, idx);
+    if (state.band) {
+      const band = planBandPhrase(client.state);
+      for (const event of band.events) scheduleBandEvent(event, idx);
+    } else {
+      for (const event of plan.pulse) scheduleEvent(event, state.buses.pulse, idx);
+    }
     scheduleUploads();
+  }
+
+  function scheduleBandEvent(event, phraseIndex) {
+    const key = bandEventKey(phraseIndex, event);
+    if (state.scheduled.has(key)) return;
+    const ctx = state.audio;
+    const when = audioTimeForBeat(event.beat);
+    if (when + 0.03 < ctx.currentTime) return;
+    if (when > ctx.currentTime + (LOOKAHEAD_BEATS * msPerBeat(client.state.bpm)) / 1000 + 0.2) return;
+    const beatSec = msPerBeat(client.state.bpm) / 1000;
+    state.scheduled.add(key);
+    try {
+      if (event.inst === 'pad') {
+        for (const [seed, pan] of [[1, -0.55], [2, 0.55]]) {
+          const cacheKey = `pad:${event.midis.join('.')}:${event.dur}:${beatSec.toFixed(4)}:${seed}`;
+          let body = state.bandCache.get(cacheKey);
+          if (!body) {
+            body = renderPad(PAD_RATE, event.midis, event.dur * beatSec, 1, seed);
+            state.bandCache.set(cacheKey, body);
+          }
+          const h = playBuffer(body, when, state.buses.padPump, pan, PAD_RATE, BAND_LEVEL.pad * (event.vel ?? 1));
+          if (h) h.layer = 'band';
+        }
+        return;
+      }
+      const r = renderBandEvent(event, ctx.sampleRate, beatSec, state.bandCache);
+      if (!r) return;
+      const dest = event.inst === 'keys' ? state.buses.padPump : state.buses.groove;
+      const h = playBuffer(r.samples, when, dest, r.pan, ctx.sampleRate, r.gain);
+      if (h) h.layer = 'band';
+      if (event.inst === 'kick') pumpPads(when);
+    } catch {
+      /* skip a bad event; the band keeps going */
+    }
+    if (state.bandCache.size > 160) state.bandCache.clear();
+  }
+
+  function pumpPads(at) {
+    const gain = state.buses?.padPump?.gain;
+    if (!gain || !gain.setTargetAtTime) return;
+    gain.setTargetAtTime(0.7, at, 0.004);
+    gain.setTargetAtTime(1, at + 0.03, 0.11);
   }
 
   function clipAudioUrl(clip) {
@@ -682,7 +851,9 @@ export function mountJamRoom(root) {
       if (!res.ok) throw new Error('clip missing');
       const packed = await readStreamCapped(res.body, 1024 * 1024);
       if (packed.tooLarge || !packed.bytes?.byteLength) throw new Error('clip missing');
-      return decodeUploadWav(packed.bytes);
+      const decoded = decodeUploadWav(packed.bytes);
+      if (clipHasSpeech(clip)) whenIdle(() => voicePrepFor(clip, decoded));
+      return decoded;
     })();
     state.uploadCache.set(clip.id, pending);
     try {
@@ -708,7 +879,16 @@ export function mountJamRoom(root) {
       if (state.uploadScheduled.has(plan.key)) return;
       const when = audioTimeForBeat(plan.beat);
       if (when + 0.05 < state.audio.currentTime) return;
-      const token = { autoplayPhrase: planned.targetPhrase, clipId: clip.id, cancelled: false, handle: null, session: state.playbackSession, role: plan.role || voicePlayRole(clip, state.debutedClips) };
+      const token = {
+        autoplayPhrase: planned.targetPhrase,
+        clipId: clip.id,
+        cancelled: false,
+        handle: null,
+        session: state.playbackSession,
+        role: plan.role || voicePlayRole(clip, state.debutedClips),
+        beatInPhrase: plan.beatInPhrase,
+        choirCount: plan.choirCount,
+      };
       state.uploadScheduled.add(plan.key);
       state.autoplayTokens.set(plan.key, token);
       void playApprovedClip(clip, when, index, token).then((handle) => {
@@ -770,9 +950,14 @@ export function mountJamRoom(root) {
 
   function scheduleBandDuck(startAt, seconds) {
     if (!state.audio || !state.buses) return;
-    const env = duckEnvelope(startAt, seconds);
     const now = state.audio.currentTime;
-    for (const node of [state.buses.bandDuck, state.buses.keepDuck]) {
+    const targets = [
+      [state.buses.bandDuck, duckEnvelope(startAt, seconds)],
+      [state.buses.keepDuck, duckEnvelope(startAt, seconds)],
+      [state.buses.grooveDuck, duckEnvelope(startAt, seconds, { floor: CALL_DUCK_GAIN })],
+      [state.buses.keepGrooveDuck, duckEnvelope(startAt, seconds, { floor: CALL_DUCK_GAIN })],
+    ];
+    for (const [node, env] of targets) {
       const gain = node?.gain;
       if (!gain) continue;
       gain.cancelScheduledValues(now);
@@ -782,6 +967,192 @@ export function mountJamRoom(root) {
         gain.linearRampToValueAtTime(point.gain, at);
       }
     }
+  }
+
+  function whenIdle(fn) {
+    const run = () => { try { fn(); } catch { /* prepared again on play */ } };
+    if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(run, { timeout: 2000 });
+    else window.setTimeout(run, 30);
+  }
+
+  function sleepUntilAudio(at) {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!state.audio || state.audio.currentTime >= at) return resolve();
+        window.setTimeout(check, Math.min(250, Math.max(20, (at - state.audio.currentTime) * 1000)));
+      };
+      check();
+    });
+  }
+
+  function voicePrepFor(clip, decoded) {
+    if (state.voicePrep.has(clip.id)) return state.voicePrep.get(clip.id);
+    let prep = null;
+    try {
+      prep = prepareVoiceClip(decoded.samples, decoded.sampleRate);
+    } catch {
+      prep = null;
+    }
+    state.voicePrep.set(clip.id, prep);
+    if (state.voicePrep.size > 48) state.voicePrep.delete(state.voicePrep.keys().next().value);
+    return prep;
+  }
+
+  // Render as late as safely possible, so a key or mood change that lands
+  // on the phrase boundary is already in client.state.
+  function waitForPhrase(targetPhrase, when) {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!state.audio) return resolve();
+        const ready = targetPhrase == null || (Number(client.state.phraseIndex) || 0) >= targetPhrase;
+        if (ready || state.audio.currentTime >= when - 0.35) return resolve();
+        window.setTimeout(check, 60);
+      };
+      check();
+    });
+  }
+
+  function roomStateFor(targetPhrase) {
+    const s = client.state;
+    if (targetPhrase == null || (Number(s.phraseIndex) || 0) >= targetPhrase) return s;
+    return { ...s, phraseIndex: targetPhrase, pending: { ...(s.pending || {}), drop: false } };
+  }
+
+  // One handle for several sources (a call take, a choir part per chord).
+  // onended fires once, after every part has ended and no more are coming.
+  function groupHandle(handles, start, live = false) {
+    const list = [];
+    let ended = null;
+    let open = live;
+    let fired = false;
+    const maybeEnd = () => {
+      if (fired || open || list.some((h) => !h.done)) return;
+      fired = true;
+      if (typeof ended === 'function') ended();
+    };
+    const add = (h) => {
+      if (!h) return;
+      list.push(h);
+      const prev = h.source.onended;
+      h.source.onended = () => {
+        if (typeof prev === 'function') prev();
+        h.done = true;
+        maybeEnd();
+      };
+    };
+    for (const h of handles) add(h);
+    if (!list.length && !live) return null;
+    return {
+      start,
+      add,
+      close() { open = false; maybeEnd(); },
+      source: {
+        stop() { open = false; for (const h of list) { try { h.source.stop(); } catch { /* already */ } } },
+        set onended(fn) { ended = fn; },
+        get onended() { return ended; },
+      },
+      parts: list,
+    };
+  }
+
+  function keepDest(meta, bus) {
+    return meta?.keepOptIn && bus ? [bus] : [];
+  }
+
+  async function playVoice(clip, decoded, prepared, when, token, role) {
+    const prep = voicePrepFor(clip, decoded);
+    if (!prep) return null;
+    await waitForPhrase(token?.autoplayPhrase, when);
+    if (token && !shouldStartSessionVoice(token, state.playbackSession)) return null;
+    if (!state.playing || !clipStillPlayable(clip.id)) return null;
+    const room = roomStateFor(token?.autoplayPhrase);
+    const beatSec = msPerBeat(room.bpm) / 1000;
+    const sr = decoded.sampleRate;
+    const now = state.audio.currentTime;
+    const handles = [];
+    if (role === 'call' || role === 'tap') {
+      const take = renderCallTake(prep, room);
+      const startAt = Math.max(when - take.onset, now + 0.02);
+      if (role === 'call') {
+        recordClipDebut(state.debutedClips, clip.id);
+        scheduleBandDuck(startAt + take.onset, Math.max(0.6, take.seconds - take.onset));
+      }
+      const dests = [state.buses.callBus, ...keepDest(prepared.meta, state.buses.callKeep)];
+      const h = playBuffer(take.samples, startAt, dests, 0, sr, role === 'tap' ? 0.6 : 1);
+      if (h) { h.role = role; trackUploadVoice(clip.id, h); handles.push(h); }
+      if (role === 'call') {
+        const cellBeat = token?.beatInPhrase ?? 0;
+        window.setTimeout(() => {
+          if (token && (token.cancelled || !shouldStartSessionVoice(token, state.playbackSession))) return;
+          if (!state.playing || !clipStillPlayable(clip.id)) return;
+          const rDests = [state.buses.responseBus, ...keepDest(prepared.meta, state.buses.responseKeep)];
+          try {
+            if (voiceMode(prep) === 'sung') {
+              const plan = planResponse(take.notes, prep, beatSec, { cellBeats: CALL_CELL_BEATS, maxStart: 8 });
+              const resp = renderResponse(prep, plan, (b) => chordAt(room, b), beatSec, { clipId: clip.id, cellStartBeat: cellBeat });
+              const at = when + plan.startBeat * beatSec - perceptualOnset(resp.left, sr);
+              const rh = playBuffer(resp.left, Math.max(at, state.audio.currentTime + 0.02), rDests, 0, sr, 1, resp.right);
+              if (rh) { rh.role = 'response'; trackUploadVoice(clip.id, rh); }
+            } else {
+              const startBeat = Math.min(8, Math.max(2, Math.ceil(((take.seconds - take.onset) / beatSec + 0.25) / 2) * 2));
+              const chop = renderVoiceChop(prep.samples, sr, beatSec, { pattern: [0, 0.75, 1.5, 2.5, 3, 3.5] });
+              const rh = playBuffer(chop, when + startBeat * beatSec, rDests, 0, sr, 0.55);
+              if (rh) { rh.role = 'response'; trackUploadVoice(clip.id, rh); }
+            }
+          } catch {
+            /* the call still plays */
+          }
+        }, 0);
+      }
+      return groupHandle(handles, startAt);
+    }
+    // choir: hold chord tones across the phrase, breathing between chords
+    const slot = choirSlotFor(clip.id);
+    if (voiceMode(prep) !== 'sung') {
+      const chop = renderVoiceChop(prep.samples, sr, beatSec, { pattern: [0, 1.5, 2.5] });
+      const h = playBuffer(chop, Math.max(when + 2 * beatSec * (slot % 4), now + 0.02), [state.buses.responseBus, ...keepDest(prepared.meta, state.buses.responseKeep)], 0, sr, 0.4);
+      if (h) { h.role = 'choir'; trackUploadVoice(clip.id, h); }
+      return groupHandle([h], when);
+    }
+    const phraseStart = phraseStartTime(when, token?.beatInPhrase ?? 0, room.bpm);
+    const per = chordBeats(room);
+    const singers = Math.min(CHOIR_PART_CAP, Math.max(1, token?.choirCount || state.choirSlots.size || 1));
+    if (slot >= CHOIR_PART_CAP) return null;
+    const gain = 1 / Math.sqrt(Math.max(1, singers / 2));
+    const pan = ((slot % 6) / 5 - 0.5) * 1.2;
+    const dests = [state.buses.choirDry, state.buses.choirSend, ...keepDest(prepared.meta, state.buses.uploadKeep)];
+    const holdSec = (per - CHOIR_BREATH_BEATS) * beatSec;
+    const group = groupHandle([], phraseStart, true);
+    const stillOn = () => state.playing && clipStillPlayable(clip.id) && (!token || (!token.cancelled && shouldStartSessionVoice(token, state.playbackSession)));
+    void (async () => {
+      for (let c = 0; c < chordsPerPhrase(room); c++) {
+        const at = phraseStart + c * per * beatSec;
+        if (at + holdSec < state.audio.currentTime) continue;
+        // Render each chord's part just ahead of it, one voice per task.
+        await sleepUntilAudio(at - CHOIR_RENDER_AHEAD_SEC);
+        if (!stillOn()) return;
+        const chord = chordAt(room, c * per);
+        const target = choirPartTarget(slot, chord, prep.naturalMidi, state.choirPrev.get(clip.id));
+        state.choirPrev.set(clip.id, target);
+        const key = `${clip.id}:${target}:${holdSec.toFixed(3)}:${slot}`;
+        let part = state.partCache.get(key);
+        if (!part) {
+          part = renderChoirPart(prep, target, holdSec, { clipId: clip.id, slot, pan, takes: mobileCap() <= 5 ? 2 : 3, rms: 0.034 });
+          if (!part) continue;
+          state.partCache.set(key, part);
+        }
+        if (!stillOn()) return;
+        // A part that missed its chord would smear into the next one.
+        if (state.audio.currentTime > at + 0.15) continue;
+        const h = playBuffer(part.left, Math.max(at, state.audio.currentTime + 0.02), dests, 0, sr, gain, part.right);
+        if (h) {
+          h.role = 'choir';
+          trackUploadVoice(clip.id, h);
+          group.add(h);
+        }
+      }
+    })().finally(() => group.close());
+    return group;
   }
 
   async function playApprovedClip(clip, when, index, token) {
@@ -794,6 +1165,17 @@ export function mountJamRoom(root) {
     if (!clipStillPlayable(clip.id)) return;
     const prepared = samplesForApprovedClip(decoded.samples, decoded.sampleRate, clip, index);
     const role = token?.role || voicePlayRole(clip, state.debutedClips);
+    if (prepared.speech && (role === 'call' || role === 'choir' || role === 'tap')) {
+      if (token?.autoplayPhrase != null) {
+        const plan = state.autoplayPlan;
+        if (!plan || plan.phrase !== token.autoplayPhrase || !plan.ids.has(clip.id)) return;
+      }
+      try {
+        return await playVoice(clip, decoded, prepared, when, token, role);
+      } catch {
+        return;
+      }
+    }
     let body;
     let pan = 0;
     try {
@@ -889,7 +1271,7 @@ export function mountJamRoom(root) {
     });
     for (const voice of capped.stop) stopCrowdVoice(voice);
     state.uploadCrowd = capped.keep;
-    const token = { userId, start: Math.max(when, state.audio.currentTime + 0.01), pending: true, clipId: clip.id, session: state.playbackSession };
+    const token = { userId, start: Math.max(when, state.audio.currentTime + 0.01), pending: true, clipId: clip.id, session: state.playbackSession, role: clipHasSpeech(clip) ? 'tap' : 'instrument' };
     state.uploadCrowd.push(token);
     void playApprovedClip(clip, token.start, Math.floor(strike.degree || 0), token).then((handle) => {
       if (!handle || !shouldStartSessionVoice(token, state.playbackSession)) {
@@ -915,6 +1297,13 @@ export function mountJamRoom(root) {
 
   function restartBed() {
     if (!state.playing || !state.audio) return;
+    if (state.band) {
+      if (state.bed) {
+        try { state.bed.source.stop(state.audio.currentTime + 0.05); } catch { /* already */ }
+        state.bed = null;
+      }
+      return;
+    }
     const seconds = Math.max(1.5, (2 * (client.state.beatsPerBar || 4) * msPerBeat(client.state.bpm)) / 1000);
     let samples;
     try {
