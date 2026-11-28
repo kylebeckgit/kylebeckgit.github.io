@@ -1,6 +1,8 @@
 // Browser and Node-safe DSP for jam-room uploads. Numbers follow
 // /workspace/jam-room/upload-spec.md and are starting points.
 
+import { fftInPlace } from './track.js';
+
 export const MAX_RAW_SECONDS = 8;
 export const MAX_PROCESSED_SECONDS = 4;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -243,19 +245,16 @@ export function detectOnsets(samples, sampleRate) {
   const hop = 256;
   const fluxes = [];
   let prev = new Float32Array(size / 2);
+  const re = new Float64Array(size);
+  const im = new Float64Array(size);
   for (let start = 0; start + size <= samples.length; start += hop) {
-    const frame = samples.subarray(start, start + size);
+    // Same magnitudes as the direct DFT, via FFT (about 100x faster).
+    re.fill(0);
+    im.fill(0);
+    for (let i = 0; i < size; i++) re[i] = samples[start + i];
+    fftInPlace(re, im);
     const mag = new Float32Array(size / 2);
-    for (let k = 1; k < size / 2; k++) {
-      let re = 0;
-      let im = 0;
-      const w = 2 * Math.PI * k / size;
-      for (let i = 0; i < size; i++) {
-        re += frame[i] * Math.cos(w * i);
-        im -= frame[i] * Math.sin(w * i);
-      }
-      mag[k] = Math.hypot(re, im);
-    }
+    for (let k = 1; k < size / 2; k++) mag[k] = Math.hypot(re[k], im[k]);
     let flux = 0;
     for (let k = 1; k < mag.length; k++) flux += Math.max(0, mag[k] - prev[k]);
     fluxes.push({ at: start / sampleRate, flux });

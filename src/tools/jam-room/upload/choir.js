@@ -16,6 +16,9 @@ export const CALL_PEAK = 0.22;
 export const CHOIR_VOICE_PEAK = 0.12;
 export const CHOIR_STACK_PEAK = 0.34;
 export const DUCK_GAIN = 0.28;
+// Duck depth for the band under a dry call when the full band (drums,
+// bass, pads) is playing: about -6 dB, so the groove keeps moving.
+export const CALL_DUCK_GAIN = 0.5;
 export const DUCK_ATTACK = 0.08;
 export const DUCK_RELEASE = 0.45;
 export const SOFT_ATTACK_MS = 45;

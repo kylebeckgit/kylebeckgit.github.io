@@ -19,6 +19,7 @@ import {
   trimSilence,
 } from './dsp.js';
 import { nearestScaleMidi, pickBestSlices } from './musical.js';
+import { classifyPitch } from './track.js';
 
 export function prepareUploadSamples(samples, sampleRate) {
   if (!samples || !samples.length) return { ok: false, reason: 'That recording is too short. Try again.' };
@@ -98,7 +99,7 @@ export function selectBestProcessedWindow(samples, sampleRate, maxSeconds = MAX_
 }
 
 export function finishProcessedClip(work, sampleRate, roomState, options = {}) {
-  const pitch = options.pitch || analyzePitchYin(work, sampleRate);
+  const pitch = options.pitch || (options.legacyPitch ? analyzePitchYin(work, sampleRate) : classifyPitch(work, sampleRate, { speech: options.speech }));
   const keyRoot = roomState?.keyRoot || 'D';
   const mood = roomState?.mood || 'calm';
   let meta;
@@ -117,6 +118,10 @@ export function finishProcessedClip(work, sampleRate, roomState, options = {}) {
       resonanceMix: options.resonanceMix ?? 0.4,
       source: pitch.source || 'yin',
     };
+    if (pitch.source === 'chord') {
+      meta.chordRootPc = pitch.chordRootPc;
+      meta.chordQuality = pitch.chordQuality;
+    }
   } else {
     const onsets = options.onsets || detectOnsets(work, sampleRate);
     const hits = sliceHits(work, sampleRate, onsets);
