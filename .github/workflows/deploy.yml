@@ -93,6 +93,7 @@ jobs:
           set -euo pipefail
           test -f _site/index.html
           test -f _site/packs/chordspeak-tonverk/index.html
+          test -f _site/tonverk/index.html
           test -f _site/about/index.html
           test -f _site/CNAME
           test -f _site/fonts/archivo/archivo-latin-wdth-normal.woff2
@@ -116,6 +117,10 @@ jobs:
           fi
           if test -f _site/sitemap.xml && grep -q jam-room-preview _site/sitemap.xml; then
             echo "the jam room preview is in the sitemap"
+            exit 1
+          fi
+          if test -f _site/sitemap.xml && ! grep -q '/tonverk/' _site/sitemap.xml; then
+            echo "the Tonverk page is missing from the sitemap"
             exit 1
           fi
           test -f _site/modal-stream-preview.html

@@ -1,0 +1,77 @@
+---
+import Base from '../../layouts/Base.astro';
+import { isPolarCheckoutUrl, POLAR_EMBED_SCRIPT } from '../../lib/polar.js';
+import data from '../../data/tonverk_instruments.json';
+
+const groups = [];
+for (const item of data.instruments) {
+  const last = groups[groups.length - 1];
+  if (!last || last.name !== item.group) groups.push({ name: item.group, items: [item] });
+  else last.items.push(item);
+}
+const polarReady = data.instruments.filter((i) => isPolarCheckoutUrl(i.polarCheckoutUrl));
+const demoReady = isPolarCheckoutUrl(data.demo.polarCheckoutUrl);
+const loadPolarEmbed = demoReady || polarReady.length > 0;
+---
+<Base title="Tonverk" path="/tonverk/" description="Multisample instruments and wavetables for the Elektron Tonverk, by Kyle Beck.">
+  <h1>Tonverk</h1>
+  <p class="lede">Instruments and wavetables for the Elektron Tonverk. The instruments are free, or pay what you want.</p>
+
+  <section class="block" aria-labelledby="h-chordspeak">
+    <h2 id="h-chordspeak">{data.demo.title}</h2>
+    <p class="pitch">{data.demo.pitch}</p>
+    <p class="note"><a href={data.demo.packUrl}>What's inside the pack</a></p>
+    {demoReady && (
+      <div class="sampler demo-slot">
+        <div>
+          <h3>Free demo</h3>
+          <p>The demo is free. Enter your email at checkout and the download link arrives by email.</p>
+        </div>
+        <a class="buy" href={data.demo.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get the free demo</a>
+      </div>
+    )}
+  </section>
+
+  <section class="block" aria-labelledby="h-instruments">
+    <h2 id="h-instruments">Free instruments</h2>
+    <p class="note">{data.pricingNote} Each one is a multisample instrument for the Tonverk.</p>
+    {groups.map((g) => (
+      <div class="inst-group">
+        <div class="sechead"><h3>{g.name}</h3></div>
+        <ul class="list inst-list">
+          {g.items.map((i) => {
+            const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
+            return (
+              <li>
+                <h3>{i.name}</h3>
+                <p>{i.description}</p>
+                <div class="buyrow inst-buy">
+                  {polar
+                    ? <a class="buy" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
+                    : <a class="buy" href={i.gumroadUrl}>Get on Gumroad</a>}
+                  {polar && <a class="sec-link" href={i.gumroadUrl}>Also on Gumroad</a>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    ))}
+  </section>
+
+  <section class="block" aria-labelledby="h-unusual">
+    <h2 id="h-unusual">{data.instrumentsSite.label}</h2>
+    <p class="note">{data.instrumentsSite.note} They live on a separate site.</p>
+    <p><a class="sec-link" href={data.instrumentsSite.url}>{data.instrumentsSite.url.replace(/^https:\/\//, '')}</a></p>
+  </section>
+
+  {loadPolarEmbed && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
+</Base>
+
+<style>
+  .demo-slot { margin-top: 1.25rem; }
+  .inst-group { margin-top: 2rem; }
+  .inst-group .sechead { margin-bottom: .25rem; }
+  .inst-list h3 { font-size: 1.15rem; margin: 0; }
+  .inst-buy { margin: .7rem 0 0; margin-bottom: 0; }
+</style>
