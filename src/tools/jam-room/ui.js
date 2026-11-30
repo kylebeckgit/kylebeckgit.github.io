@@ -457,6 +457,89 @@ export function choirSlotPlays(slot) {
   return Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP;
 }
 
+export function createChoirTurn() {
+  return {
+    phrase: null,
+    choirIds: new Set(),
+    pending: null,
+    lastChordPhrase: null,
+  };
+}
+
+function choirIdSet(ids) {
+  if (ids instanceof Set) return new Set(ids);
+  const set = new Set();
+  for (const id of ids || []) {
+    if (id != null && id !== '') set.add(id);
+  }
+  return set;
+}
+
+// Remember the next phrase's choir without freeing seats or voice leading.
+// The first plan is adopted immediately, because nothing is mid-phrase yet.
+// A later plan stays pending until the phrase boundary.
+export function stagePendingChoir(turn, { phrase, choirIds } = {}) {
+  if (!turn) return { pending: false };
+  const ids = choirIdSet(choirIds);
+  const target = Number(phrase) || 0;
+  if (turn.phrase == null) {
+    turn.phrase = target;
+    turn.choirIds = ids;
+    turn.pending = null;
+    return { pending: false };
+  }
+  if (target === turn.phrase) {
+    for (const id of ids) turn.choirIds.add(id);
+    return { pending: false };
+  }
+  if (target < turn.phrase) return { pending: false };
+  turn.pending = { phrase: target, choirIds: ids };
+  return { pending: true };
+}
+
+export function markLastChoirChord(turn, phrase) {
+  if (!turn) return turn;
+  const n = Number(phrase) || 0;
+  if (turn.lastChordPhrase == null || n > turn.lastChordPhrase) turn.lastChordPhrase = n;
+  return turn;
+}
+
+// Sung seats in the active plan. A pending next plan does not change this,
+// so the current phrase's gain stays on the choir that is actually singing.
+export function choirPhraseSize(slots, choirIds) {
+  if (!(slots instanceof Map)) return 0;
+  const active = choirIds == null ? null : choirIdSet(choirIds);
+  let count = 0;
+  for (const id of slots.keys()) {
+    if (active && !active.has(id)) continue;
+    count += 1;
+  }
+  return count;
+}
+
+export function choirPhraseGainCount(slots, choirIds) {
+  return Math.min(CHOIR_PART_CAP, Math.max(1, choirPhraseSize(slots, choirIds)));
+}
+
+// At the phrase boundary, after the previous phrase's last chord has been
+// scheduled, take the pending plan and free seats it does not include.
+export function applyChoirPlanAtBoundary(turn, slots, choirPrev, phraseNow) {
+  const pending = turn?.pending;
+  const now = Number(phraseNow) || 0;
+  if (!pending || pending.phrase !== now) return [];
+  const previous = now - 1;
+  const singing = turn.phrase != null && choirPhraseSize(slots, turn.choirIds) > 0;
+  if (singing && (turn.lastChordPhrase == null || turn.lastChordPhrase < previous)) return [];
+  turn.phrase = pending.phrase;
+  turn.choirIds = choirIdSet(pending.choirIds);
+  turn.pending = null;
+  const released = releaseUnplannedChoirSlots(slots, turn.choirIds);
+  if (choirPrev && typeof choirPrev.delete === 'function') {
+    for (const id of released) choirPrev.delete(id);
+  }
+  return released;
+}
+
 // Free slots whose clips are still in the room but are not in this phrase's
 // choir plan, so a planned singer is not blocked by a voice that is silent.
 export function releaseUnplannedChoirSlots(slots, choirIds) {
@@ -739,6 +822,7 @@ export function mountJamRoom(root) {
     uploadCrowd: [],
     debutedClips: new Set(),
     choirSlots: new Map(),
+    choirTurn: createChoirTurn(),
     band: bandEnabledFrom(globalThis.location?.search),
     // Rendered band bodies as AudioBuffers (promises while rendering).
     bandCache: createLru(160),
@@ -959,7 +1043,19 @@ export function mountJamRoom(root) {
     } else {
       for (const event of plan.pulse) scheduleEvent(event, state.buses.pulse, idx);
     }
+    settleChoirMembership();
     scheduleUploads();
+  }
+
+  // The next phrase's choir stays pending while this phrase is still singing.
+  // Entering the new phrase means the previous last chord is already behind
+  // us, so that is when its seats and voice leading may be released.
+  function settleChoirMembership() {
+    const nowPhrase = Number(client.state.phraseIndex) || 0;
+    if (state.choirTurn.phrase != null && nowPhrase > state.choirTurn.phrase) {
+      markLastChoirChord(state.choirTurn, nowPhrase - 1);
+    }
+    applyChoirPlanAtBoundary(state.choirTurn, state.choirSlots, state.choirPrev, nowPhrase);
   }
 
   // A band body as an AudioBuffer, rendered once in the band worker and
@@ -1081,9 +1177,12 @@ export function mountJamRoom(root) {
     pruneUploadScheduleKeys(state.uploadScheduled, current);
     const planned = planUpcomingAutoplay(clips, client.state, AUTOPLAY_PER_PHRASE, state.debutedClips);
     const selectedIds = new Set(planned.clips.map((clip) => clip.id));
-    const choirIds = new Set(planned.plans.filter((plan) => plan.role === 'choir').map((plan) => plan.clipId));
-    state.autoplayPlan = { phrase: planned.targetPhrase, ids: selectedIds, choirIds };
-    for (const id of releaseUnplannedChoirSlots(state.choirSlots, choirIds)) state.choirPrev.delete(id);
+    const choirIds = [];
+    for (const plan of planned.plans) {
+      if (plan.role === 'choir' && plan.clipId != null) choirIds.push(plan.clipId);
+    }
+    state.autoplayPlan = { phrase: planned.targetPhrase, ids: selectedIds };
+    stagePendingChoir(state.choirTurn, { phrase: planned.targetPhrase, choirIds });
     const dropped = dropUnselectedAutoplayKeys(state.uploadScheduled, planned.targetPhrase, selectedIds);
     for (const key of dropped) cancelAutoplayToken(key);
     planned.clips.forEach((clip, index) => {
@@ -1323,11 +1422,15 @@ export function mountJamRoom(root) {
     }
     // choir: hold chord tones across the phrase, breathing between chords.
     // Only a pitched voice takes a sung slot. A chop never occupies one.
+    // A seat for the next phrase is claimed after that phrase begins, so a
+    // singer still holding this phrase is not evicted early.
     const sung = prep.mode === 'sung';
-    const slot = sung ? claimChoirSlot(state.choirSlots, clip.id, { sung: true, activeIds: state.autoplayPlan?.choirIds }) : null;
-    if (sung && !choirSlotPlays(slot)) return null;
     const takes = mobileCap() <= 5 ? 2 : 3;
-    const pan = sung ? ((slot % 6) / 5 - 0.5) * 1.2 : 0;
+    let slot = sung && state.choirTurn.choirIds.has(clip.id)
+      ? claimChoirSlot(state.choirSlots, clip.id, { sung: true, activeIds: state.choirTurn.choirIds })
+      : null;
+    if (sung && state.choirTurn.choirIds.has(clip.id) && !choirSlotPlays(slot)) return null;
+    let pan = sung && choirSlotPlays(slot) ? ((slot % 6) / 5 - 0.5) * 1.2 : 0;
     // A choir part as an AudioBuffer, rendered once per clip, note, length
     // and slot in the voice worker.
     const partFor = (target, holdSec) => {
@@ -1345,7 +1448,7 @@ export function mountJamRoom(root) {
     // The first chord starts on the phrase boundary, when the phrase state
     // arrives, so render its part now from the predicted room; it is reused
     // if the key, mood and tempo hold.
-    if (sung) {
+    if (sung && choirSlotPlays(slot)) {
       const guess = roomStateFor(token?.autoplayPhrase);
       const gPer = chordBeats(guess);
       const gHold = (gPer - CHOIR_BREATH_BEATS) * (msPerBeat(guess.bpm) / 1000);
@@ -1353,6 +1456,12 @@ export function mountJamRoom(root) {
     }
     await waitForPhrase(token?.autoplayPhrase, when);
     if (!stillOn()) return null;
+    applyChoirPlanAtBoundary(state.choirTurn, state.choirSlots, state.choirPrev, token?.autoplayPhrase);
+    if (sung) {
+      slot = claimChoirSlot(state.choirSlots, clip.id, { sung: true, activeIds: state.choirTurn.choirIds });
+      if (!choirSlotPlays(slot)) return null;
+      pan = ((slot % 6) / 5 - 0.5) * 1.2;
+    }
     const room = roomStateFor(token?.autoplayPhrase);
     const beatSec = msPerBeat(room.bpm) / 1000;
     if (!sung) {
@@ -1365,21 +1474,26 @@ export function mountJamRoom(root) {
     }
     const phraseStart = phraseStartTime(when, token?.beatInPhrase ?? 0, room.bpm);
     const per = chordBeats(room);
-    const singers = Math.min(CHOIR_PART_CAP, Math.max(1, state.choirSlots.size));
+    const singers = choirPhraseGainCount(state.choirSlots, state.choirTurn.choirIds);
     const gain = 1 / Math.sqrt(Math.max(1, singers / 2));
     const dests = voicePartDestinations(state.buses, 'choir', prepared.meta);
     const holdSec = (per - CHOIR_BREATH_BEATS) * beatSec;
     const group = groupHandle([], phraseStart, true);
     void (async () => {
-      for (let c = 0; c < chordsPerPhrase(room); c++) {
+      const chordCount = chordsPerPhrase(room);
+      for (let c = 0; c < chordCount; c++) {
         const at = phraseStart + c * per * beatSec;
-        if (at + holdSec < state.audio.currentTime) continue;
+        if (at + holdSec < state.audio.currentTime) {
+          if (c === chordCount - 1) markLastChoirChord(state.choirTurn, token?.autoplayPhrase);
+          continue;
+        }
         // Each chord's part renders in the worker just ahead of its chord.
         await sleepUntilAudio(at - CHOIR_RENDER_AHEAD_SEC);
         if (!stillOn()) return;
         const chord = chordAt(room, c * per);
         const target = choirPartTarget(slot, chord, prep.naturalMidi, state.choirPrev.get(clip.id));
         state.choirPrev.set(clip.id, target);
+        if (c === chordCount - 1) markLastChoirChord(state.choirTurn, token?.autoplayPhrase);
         const buffer = await partFor(target, holdSec);
         if (!buffer) continue;
         if (!stillOn()) return;

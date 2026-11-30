@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyVoiceCaps, bandEnabledFrom, bandEventKey, choirSlotPlays, claimChoirSlot, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, planUpcomingAutoplay, pruneUploadScheduleKeys, releaseDepartedChoirSlots, releaseUnplannedChoirSlots, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
+import { applyChoirPlanAtBoundary, applyVoiceCaps, bandEnabledFrom, bandEventKey, choirPhraseGainCount, choirSlotPlays, claimChoirSlot, createChoirTurn, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, markLastChoirChord, planUpcomingAutoplay, pruneUploadScheduleKeys, releaseDepartedChoirSlots, releaseUnplannedChoirSlots, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, stagePendingChoir, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
 import { CHOIR_PART_CAP } from './upload/choir-voices.js';
 import { msPerBeat } from '../../../workers/jam-room/src/logic.js';
 
@@ -465,6 +465,47 @@ describe('voice call and choir scheduling', () => {
     assert.equal(slots.get('another-singer'), stolen);
     assert.equal(slots.has('new-singer'), true);
     assert.equal(slots.size, CHOIR_PART_CAP);
+  });
+
+  it('keeps a dropout\'s voice leading through the current phrase and frees the seat at the next phrase', () => {
+    const slots = new Map();
+    const choirPrev = new Map();
+    const turn = createChoirTurn();
+    assert.equal(stagePendingChoir(turn, { phrase: 5, choirIds: ['stay', 'dropout'] }).pending, false);
+    assert.equal(claimChoirSlot(slots, 'laugh', { sung: false }), null);
+    assert.equal(slots.has('laugh'), false);
+    assert.equal(choirSlotPlays(claimChoirSlot(slots, 'stay', { sung: true, activeIds: turn.choirIds })), true);
+    assert.equal(choirSlotPlays(claimChoirSlot(slots, 'dropout', { sung: true, activeIds: turn.choirIds })), true);
+    choirPrev.set('stay', 60);
+    choirPrev.set('dropout', 64);
+    const gain = choirPhraseGainCount(slots, turn.choirIds);
+    assert.equal(gain, 2);
+
+    assert.equal(stagePendingChoir(turn, { phrase: 6, choirIds: ['stay', 'new-singer'] }).pending, true);
+    assert.equal(slots.has('dropout'), true);
+    assert.equal(choirPrev.get('dropout'), 64);
+    assert.equal(choirPhraseGainCount(slots, turn.choirIds), gain);
+    assert.deepEqual(applyChoirPlanAtBoundary(turn, slots, choirPrev, 6), []);
+
+    markLastChoirChord(turn, 5);
+    assert.equal(choirPrev.get('dropout'), 64);
+    assert.equal(slots.get('dropout') != null, true);
+    assert.deepEqual(applyChoirPlanAtBoundary(turn, slots, choirPrev, 5), []);
+
+    const released = applyChoirPlanAtBoundary(turn, slots, choirPrev, 6);
+    assert.deepEqual(released, ['dropout']);
+    assert.equal(slots.has('dropout'), false);
+    assert.equal(choirPrev.has('dropout'), false);
+    assert.equal(slots.has('stay'), true);
+    assert.equal(choirPrev.get('stay'), 60);
+
+    const slot = claimChoirSlot(slots, 'new-singer', { sung: true, activeIds: turn.choirIds });
+    assert.equal(choirSlotPlays(slot), true);
+    assert.equal(choirPhraseGainCount(slots, turn.choirIds), 2);
+
+    const left = releaseDepartedChoirSlots(slots, [{ id: 'stay' }]);
+    assert.deepEqual(left, ['new-singer']);
+    assert.equal(slots.has('new-singer'), false);
   });
 
   it('keeps the original autoplay plan when debut tracking is omitted', () => {
