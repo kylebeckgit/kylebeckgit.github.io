@@ -411,164 +411,205 @@ export function retireMissingUploads(cache, voices, uploads) {
   return [...dropped];
 }
 
-// A sung choir part keeps one slot under CHOIR_PART_CAP while it is in the
-// current choir plan. Unpitched clips pass sung: false and take none.
-// activeIds is that plan: a full room gives this clip a seat held by a voice
-// that rotated out, and a voice outside the plan does not take a new seat.
-// A full plan returns null, which does not play and does not hold a slot.
-export function claimChoirSlot(slots, clipId, { sung = false, activeIds = null } = {}) {
-  if (!sung || clipId == null || clipId === '' || !(slots instanceof Map)) return null;
-  const active = activeIds == null ? null : (activeIds instanceof Set ? activeIds : new Set(activeIds));
-  const held = slots.get(clipId);
-  if (Number.isInteger(held) && held >= 0 && held < CHOIR_PART_CAP) return held;
-  if (active && !active.has(clipId)) return null;
-  if (active) {
-    let takeId = null;
-    let takeSlot = Infinity;
-    for (const [id, slot] of slots) {
-      if (id === clipId || active.has(id)) continue;
-      if (!Number.isInteger(slot) || slot < 0 || slot >= CHOIR_PART_CAP) continue;
-      if (slot < takeSlot) {
-        takeSlot = slot;
-        takeId = id;
-      }
-    }
-    if (takeId != null) {
-      slots.delete(takeId);
-      slots.set(clipId, takeSlot);
-      return takeSlot;
-    }
-  }
-  const used = new Set();
-  for (const [id, slot] of slots) {
-    if (id === clipId) continue;
-    if (Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP) used.add(slot);
-  }
-  for (let slot = 0; slot < CHOIR_PART_CAP; slot += 1) {
-    if (used.has(slot)) continue;
-    slots.set(clipId, slot);
-    return slot;
-  }
-  if (slots.has(clipId)) slots.delete(clipId);
-  return null;
-}
-
-export function choirSlotPlays(slot) {
-  return Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP;
-}
-
-export function createChoirTurn() {
+// Choir seats are one machine.
+// `slots` and `prev` are the phrase that is sounding. Staging the next plan
+// replaces `pending` and `reserved` and does not touch them. The boundary
+// copies `reserved` onto `slots` and drops voice leading for anyone who left
+// the plan. A clip that leaves the room is removed from both immediately.
+// Unpitched clips never receive a seat. There are at most CHOIR_PART_CAP seats.
+export function createChoirSeats() {
   return {
     phrase: null,
-    choirIds: new Set(),
-    pending: null,
-    lastChordPhrase: null,
+    active: new Set(),
+    pendingPhrase: null,
+    pending: new Set(),
+    slots: new Map(),
+    reserved: new Map(),
+    prev: new Map(),
+    pitch: new Map(),
   };
 }
 
-function choirIdSet(ids) {
-  if (ids instanceof Set) return new Set(ids);
-  const set = new Set();
-  for (const id of ids || []) {
-    if (id != null && id !== '') set.add(id);
+function normalizeChoirMembers(members) {
+  const list = [];
+  const seen = new Set();
+  for (const member of members || []) {
+    const id = member && typeof member === 'object' ? member.id : member;
+    if (id == null || id === '' || seen.has(id)) continue;
+    seen.add(id);
+    let sung = null;
+    if (member && typeof member === 'object' && 'sung' in member) sung = member.sung === true;
+    else if (typeof member !== 'object') sung = true;
+    list.push({ id, sung });
   }
-  return set;
+  return list;
 }
 
-// Remember the next phrase's choir without freeing seats or voice leading.
-// The first plan is adopted immediately, because nothing is mid-phrase yet.
-// A later plan stays pending until the phrase boundary.
-export function stagePendingChoir(turn, { phrase, choirIds } = {}) {
-  if (!turn) return { pending: false };
-  const ids = choirIdSet(choirIds);
-  const target = Number(phrase) || 0;
-  if (turn.phrase == null) {
-    turn.phrase = target;
-    turn.choirIds = ids;
-    turn.pending = null;
-    return { pending: false };
+function lowestFreeChoirSlot(used) {
+  for (let slot = 0; slot < CHOIR_PART_CAP; slot += 1) {
+    if (!used.has(slot)) return slot;
   }
-  if (target === turn.phrase) {
-    for (const id of ids) turn.choirIds.add(id);
-    return { pending: false };
+  return null;
+}
+
+export function choirSeatPlays(slot) {
+  return Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP;
+}
+
+// Gain for the phrase that is sounding. Pending reservations do not change it.
+export function choirGainCount(seats) {
+  return Math.min(CHOIR_PART_CAP, Math.max(1, seats?.slots?.size || 0));
+}
+
+function assignReservedSeats(seats) {
+  const previous = seats.reserved;
+  const reserved = new Map();
+  const used = new Set();
+  const sungIds = [];
+  for (const id of seats.pending) {
+    if (seats.pitch.get(id) === 'sung') sungIds.push(id);
   }
-  if (target < turn.phrase) return { pending: false };
-  turn.pending = { phrase: target, choirIds: ids };
-  return { pending: true };
-}
-
-export function markLastChoirChord(turn, phrase) {
-  if (!turn) return turn;
-  const n = Number(phrase) || 0;
-  if (turn.lastChordPhrase == null || n > turn.lastChordPhrase) turn.lastChordPhrase = n;
-  return turn;
-}
-
-// Sung seats in the active plan. A pending next plan does not change this,
-// so the current phrase's gain stays on the choir that is actually singing.
-export function choirPhraseSize(slots, choirIds) {
-  if (!(slots instanceof Map)) return 0;
-  const active = choirIds == null ? null : choirIdSet(choirIds);
-  let count = 0;
-  for (const id of slots.keys()) {
-    if (active && !active.has(id)) continue;
-    count += 1;
+  for (const id of sungIds) {
+    const prefer = previous.get(id);
+    const sounding = seats.slots.get(id);
+    const slot = choirSeatPlays(prefer) && !used.has(prefer)
+      ? prefer
+      : choirSeatPlays(sounding) && !used.has(sounding)
+        ? sounding
+        : null;
+    if (slot == null) continue;
+    reserved.set(id, slot);
+    used.add(slot);
   }
-  return count;
-}
-
-export function choirPhraseGainCount(slots, choirIds) {
-  return Math.min(CHOIR_PART_CAP, Math.max(1, choirPhraseSize(slots, choirIds)));
-}
-
-// At the phrase boundary, after the previous phrase's last chord has been
-// scheduled, take the pending plan and free seats it does not include.
-export function applyChoirPlanAtBoundary(turn, slots, choirPrev, phraseNow) {
-  const pending = turn?.pending;
-  const now = Number(phraseNow) || 0;
-  if (!pending || pending.phrase !== now) return [];
-  const previous = now - 1;
-  const singing = turn.phrase != null && choirPhraseSize(slots, turn.choirIds) > 0;
-  if (singing && (turn.lastChordPhrase == null || turn.lastChordPhrase < previous)) return [];
-  turn.phrase = pending.phrase;
-  turn.choirIds = choirIdSet(pending.choirIds);
-  turn.pending = null;
-  const released = releaseUnplannedChoirSlots(slots, turn.choirIds);
-  if (choirPrev && typeof choirPrev.delete === 'function') {
-    for (const id of released) choirPrev.delete(id);
+  const startRender = [];
+  for (const id of sungIds) {
+    if (reserved.has(id)) {
+      if (!previous.has(id) && !seats.slots.has(id)) startRender.push({ id, slot: reserved.get(id) });
+      continue;
+    }
+    const slot = lowestFreeChoirSlot(used);
+    if (slot == null) continue;
+    reserved.set(id, slot);
+    used.add(slot);
+    if (!seats.slots.has(id)) startRender.push({ id, slot });
   }
-  return released;
+  seats.reserved = reserved;
+  return {
+    pending: [...seats.pending],
+    reserved: [...reserved].map(([id, slot]) => ({ id, slot })),
+    startRender,
+  };
 }
 
-// Free slots whose clips are still in the room but are not in this phrase's
-// choir plan, so a planned singer is not blocked by a voice that is silent.
-export function releaseUnplannedChoirSlots(slots, choirIds) {
-  if (!(slots instanceof Map)) return [];
-  const keep = choirIds instanceof Set ? choirIds : new Set(choirIds || []);
-  const released = [];
-  for (const id of [...slots.keys()]) {
-    if (keep.has(id)) continue;
-    slots.delete(id);
-    released.push(id);
+// Replace the pending plan. Ids that are muted, rotated out, or absent are
+// dropped from the pending set immediately. Their sounding seat, if they
+// still hold one, waits for the next boundary.
+export function stageChoirPlan(seats, { phrase, members } = {}) {
+  const list = normalizeChoirMembers(members);
+  seats.pendingPhrase = Number(phrase) || 0;
+  seats.pending = new Set(list.map((member) => member.id));
+  for (const member of list) {
+    if (member.sung == null) continue;
+    seats.pitch.set(member.id, member.sung ? 'sung' : 'chop');
   }
-  return released;
+  for (const id of [...seats.pitch.keys()]) {
+    if (!seats.pending.has(id)) seats.pitch.delete(id);
+  }
+  return assignReservedSeats(seats);
 }
 
-// Free slots whose clips are no longer in the room, so a later sung voice
-// can take a seat and play.
-export function releaseDepartedChoirSlots(slots, uploads) {
-  if (!(slots instanceof Map)) return [];
+// Pitch is known after the plan is staged. A sung voice reserves a seat then,
+// still ahead of the boundary. An unpitched voice never takes one.
+export function noteChoirVoice(seats, id, { sung = false } = {}) {
+  if (!seats || id == null || id === '' || !seats.pending.has(id)) {
+    return { slot: null, startRender: false };
+  }
+  const before = seats.reserved.get(id);
+  seats.pitch.set(id, sung ? 'sung' : 'chop');
+  assignReservedSeats(seats);
+  const slot = seats.reserved.get(id) ?? null;
+  return { slot, startRender: sung && slot != null && before !== slot && !seats.slots.has(id) };
+}
+
+export function leaveChoirRoom(seats, id) {
+  if (!seats || id == null || id === '') return false;
+  const held = seats.slots.has(id) || seats.reserved.has(id) || seats.pending.has(id) || seats.active.has(id) || seats.prev.has(id);
+  seats.pending.delete(id);
+  seats.reserved.delete(id);
+  seats.slots.delete(id);
+  seats.prev.delete(id);
+  seats.active.delete(id);
+  seats.pitch.delete(id);
+  return held;
+}
+
+export function releaseDepartedChoirSeats(seats, uploads) {
+  if (!seats) return [];
   const keep = new Set();
   for (const clip of uploads || []) {
     if (clip && clip.id != null && clip.id !== '') keep.add(clip.id);
   }
+  const ids = new Set([
+    ...seats.slots.keys(),
+    ...seats.reserved.keys(),
+    ...seats.prev.keys(),
+    ...seats.pitch.keys(),
+    ...seats.pending,
+    ...seats.active,
+  ]);
   const released = [];
-  for (const id of [...slots.keys()]) {
+  for (const id of ids) {
     if (keep.has(id)) continue;
-    slots.delete(id);
+    leaveChoirRoom(seats, id);
     released.push(id);
   }
   return released;
+}
+
+// Install the pending plan. This does not consult lastChordPhrase: the phrase
+// index reaching the pending phrase is the boundary.
+export function applyChoirBoundary(seats, phraseNow) {
+  const now = Number(phraseNow) || 0;
+  if (!seats || seats.pendingPhrase !== now) return { applied: false, released: [] };
+  const released = [];
+  for (const id of [...seats.slots.keys()]) {
+    if (seats.reserved.has(id)) continue;
+    seats.slots.delete(id);
+    released.push(id);
+  }
+  for (const id of [...seats.prev.keys()]) {
+    if (seats.pending.has(id)) continue;
+    seats.prev.delete(id);
+  }
+  seats.slots = new Map(seats.reserved);
+  seats.phrase = now;
+  seats.active = new Set(seats.pending);
+  return { applied: true, released };
+}
+
+// A missing or late buffer skips that chord. The singer stays in the phrase.
+export function choirChordStep({ hasBuffer = false, late = false } = {}) {
+  if (!hasBuffer || late) return 'next-chord';
+  return 'play';
+}
+
+export function choirSeatErrors(seats) {
+  const errors = [];
+  if (!seats) return ['missing'];
+  if (seats.slots.size > CHOIR_PART_CAP) errors.push('too many sounding seats');
+  if (seats.reserved.size > CHOIR_PART_CAP) errors.push('too many reserved seats');
+  if (new Set(seats.slots.values()).size !== seats.slots.size) errors.push('duplicate sounding slots');
+  if (new Set(seats.reserved.values()).size !== seats.reserved.size) errors.push('duplicate reserved slots');
+  for (const [id, slot] of seats.slots) {
+    if (!choirSeatPlays(slot)) errors.push(`bad sounding slot ${id}`);
+    if (seats.pitch.get(id) === 'chop') errors.push(`unpitched sounding ${id}`);
+  }
+  for (const [id, slot] of seats.reserved) {
+    if (!choirSeatPlays(slot)) errors.push(`bad reserved slot ${id}`);
+    if (!seats.pending.has(id)) errors.push(`reserved outside pending ${id}`);
+    if (seats.pitch.get(id) !== 'sung') errors.push(`unpitched reserved ${id}`);
+  }
+  return errors;
 }
 
 function unpitchedChoirOffset(clipId) {
@@ -821,8 +862,7 @@ export function mountJamRoom(root) {
     uploadVoices: new Map(),
     uploadCrowd: [],
     debutedClips: new Set(),
-    choirSlots: new Map(),
-    choirTurn: createChoirTurn(),
+    choir: createChoirSeats(),
     band: bandEnabledFrom(globalThis.location?.search),
     // Rendered band bodies as AudioBuffers (promises while rendering).
     bandCache: createLru(160),
@@ -831,7 +871,6 @@ export function mountJamRoom(root) {
     // Clip ids whose samples the voice worker holds.
     voiceClips: new Set(),
     partCache: createLru(24),
-    choirPrev: new Map(),
     // Two render lanes: the band (small, time-critical) and voices (pitch
     // analysis, PSOLA). Each is a Web Worker, or inline if workers fail.
     lanes: null,
@@ -1047,15 +1086,10 @@ export function mountJamRoom(root) {
     scheduleUploads();
   }
 
-  // The next phrase's choir stays pending while this phrase is still singing.
-  // Entering the new phrase means the previous last chord is already behind
-  // us, so that is when its seats and voice leading may be released.
+  // The pending choir becomes the sounding choir when the phrase index
+  // reaches it. No other flag has to be set first.
   function settleChoirMembership() {
-    const nowPhrase = Number(client.state.phraseIndex) || 0;
-    if (state.choirTurn.phrase != null && nowPhrase > state.choirTurn.phrase) {
-      markLastChoirChord(state.choirTurn, nowPhrase - 1);
-    }
-    applyChoirPlanAtBoundary(state.choirTurn, state.choirSlots, state.choirPrev, nowPhrase);
+    applyChoirBoundary(state.choir, Number(client.state.phraseIndex) || 0);
   }
 
   // A band body as an AudioBuffer, rendered once in the band worker and
@@ -1171,18 +1205,22 @@ export function mountJamRoom(root) {
   }
 
   function scheduleUploads() {
+    if (!state.buses) return;
     const clips = (client.uploads || []).filter((clip) => !client.muted.has(clip.id));
-    if (!clips.length || !state.buses) return;
     const current = client.state.phraseIndex;
+    if (!clips.length) {
+      stageChoirPlan(state.choir, { phrase: upcomingAutoplayPhrase(current), members: [] });
+      return;
+    }
     pruneUploadScheduleKeys(state.uploadScheduled, current);
     const planned = planUpcomingAutoplay(clips, client.state, AUTOPLAY_PER_PHRASE, state.debutedClips);
     const selectedIds = new Set(planned.clips.map((clip) => clip.id));
-    const choirIds = [];
+    const members = [];
     for (const plan of planned.plans) {
-      if (plan.role === 'choir' && plan.clipId != null) choirIds.push(plan.clipId);
+      if (plan.role === 'choir' && plan.clipId != null) members.push({ id: plan.clipId });
     }
     state.autoplayPlan = { phrase: planned.targetPhrase, ids: selectedIds };
-    stagePendingChoir(state.choirTurn, { phrase: planned.targetPhrase, choirIds });
+    stageChoirPlan(state.choir, { phrase: planned.targetPhrase, members });
     const dropped = dropUnselectedAutoplayKeys(state.uploadScheduled, planned.targetPhrase, selectedIds);
     for (const key of dropped) cancelAutoplayToken(key);
     planned.clips.forEach((clip, index) => {
@@ -1422,15 +1460,14 @@ export function mountJamRoom(root) {
     }
     // choir: hold chord tones across the phrase, breathing between chords.
     // Only a pitched voice takes a sung slot. A chop never occupies one.
-    // A seat for the next phrase is claimed after that phrase begins, so a
-    // singer still holding this phrase is not evicted early.
+    // The seat is reserved when this plan is staged, and the first chord
+    // starts rendering then, ahead of the boundary.
     const sung = prep.mode === 'sung';
+    const noted = noteChoirVoice(state.choir, clip.id, { sung });
+    if (sung && !choirSeatPlays(noted.slot)) return null;
     const takes = mobileCap() <= 5 ? 2 : 3;
-    let slot = sung && state.choirTurn.choirIds.has(clip.id)
-      ? claimChoirSlot(state.choirSlots, clip.id, { sung: true, activeIds: state.choirTurn.choirIds })
-      : null;
-    if (sung && state.choirTurn.choirIds.has(clip.id) && !choirSlotPlays(slot)) return null;
-    let pan = sung && choirSlotPlays(slot) ? ((slot % 6) / 5 - 0.5) * 1.2 : 0;
+    let slot = noted.slot;
+    let pan = sung ? ((slot % 6) / 5 - 0.5) * 1.2 : 0;
     // A choir part as an AudioBuffer, rendered once per clip, note, length
     // and slot in the voice worker.
     const partFor = (target, holdSec) => {
@@ -1448,18 +1485,18 @@ export function mountJamRoom(root) {
     // The first chord starts on the phrase boundary, when the phrase state
     // arrives, so render its part now from the predicted room; it is reused
     // if the key, mood and tempo hold.
-    if (sung && choirSlotPlays(slot)) {
+    if (sung && choirSeatPlays(slot)) {
       const guess = roomStateFor(token?.autoplayPhrase);
       const gPer = chordBeats(guess);
       const gHold = (gPer - CHOIR_BREATH_BEATS) * (msPerBeat(guess.bpm) / 1000);
-      void partFor(choirPartTarget(slot, chordAt(guess, 0), prep.naturalMidi, state.choirPrev.get(clip.id)), gHold);
+      void partFor(choirPartTarget(slot, chordAt(guess, 0), prep.naturalMidi, state.choir.prev.get(clip.id)), gHold);
     }
     await waitForPhrase(token?.autoplayPhrase, when);
     if (!stillOn()) return null;
-    applyChoirPlanAtBoundary(state.choirTurn, state.choirSlots, state.choirPrev, token?.autoplayPhrase);
+    applyChoirBoundary(state.choir, token?.autoplayPhrase);
     if (sung) {
-      slot = claimChoirSlot(state.choirSlots, clip.id, { sung: true, activeIds: state.choirTurn.choirIds });
-      if (!choirSlotPlays(slot)) return null;
+      slot = state.choir.slots.get(clip.id) ?? null;
+      if (!choirSeatPlays(slot)) return null;
       pan = ((slot % 6) / 5 - 0.5) * 1.2;
     }
     const room = roomStateFor(token?.autoplayPhrase);
@@ -1474,7 +1511,7 @@ export function mountJamRoom(root) {
     }
     const phraseStart = phraseStartTime(when, token?.beatInPhrase ?? 0, room.bpm);
     const per = chordBeats(room);
-    const singers = choirPhraseGainCount(state.choirSlots, state.choirTurn.choirIds);
+    const singers = choirGainCount(state.choir);
     const gain = 1 / Math.sqrt(Math.max(1, singers / 2));
     const dests = voicePartDestinations(state.buses, 'choir', prepared.meta);
     const holdSec = (per - CHOIR_BREATH_BEATS) * beatSec;
@@ -1483,22 +1520,21 @@ export function mountJamRoom(root) {
       const chordCount = chordsPerPhrase(room);
       for (let c = 0; c < chordCount; c++) {
         const at = phraseStart + c * per * beatSec;
-        if (at + holdSec < state.audio.currentTime) {
-          if (c === chordCount - 1) markLastChoirChord(state.choirTurn, token?.autoplayPhrase);
-          continue;
-        }
+        if (at + holdSec < state.audio.currentTime) continue;
         // Each chord's part renders in the worker just ahead of its chord.
         await sleepUntilAudio(at - CHOIR_RENDER_AHEAD_SEC);
         if (!stillOn()) return;
         const chord = chordAt(room, c * per);
-        const target = choirPartTarget(slot, chord, prep.naturalMidi, state.choirPrev.get(clip.id));
-        state.choirPrev.set(clip.id, target);
-        if (c === chordCount - 1) markLastChoirChord(state.choirTurn, token?.autoplayPhrase);
+        const target = choirPartTarget(slot, chord, prep.naturalMidi, state.choir.prev.get(clip.id));
+        state.choir.prev.set(clip.id, target);
         const buffer = await partFor(target, holdSec);
-        if (!buffer) continue;
         if (!stillOn()) return;
-        // A part that missed its chord would smear into the next one.
-        if (state.audio.currentTime > at + 0.15) { state.stats.choirMissed += 1; continue; }
+        // A late or missing part skips this chord. The singer stays for the rest.
+        const late = state.audio.currentTime > at + 0.15;
+        if (choirChordStep({ hasBuffer: !!buffer, late }) === 'next-chord') {
+          if (buffer && late) state.stats.choirMissed += 1;
+          continue;
+        }
         const h = playAudioBuffer(buffer, Math.max(at, state.audio.currentTime + 0.02), dests, 0, gain);
         if (h) {
           state.stats.choirParts += 1;
@@ -1970,7 +2006,7 @@ export function mountJamRoom(root) {
       if (type === 'mute' && detail?.muted && detail?.uploadId) stopUploadVoices(detail.uploadId);
       if (type === 'uploads' || type === 'upload-removed' || type === 'uploads-cleared' || type === 'welcome') {
         const dropped = retireMissingUploads(state.uploadCache, state.uploadVoices, client.uploads || []);
-        for (const id of releaseDepartedChoirSlots(state.choirSlots, client.uploads || [])) state.choirPrev.delete(id);
+        releaseDepartedChoirSeats(state.choir, client.uploads || []);
         for (const id of dropped) {
           forgetVoiceClip(id);
           const needle = `:upload:${id}`;

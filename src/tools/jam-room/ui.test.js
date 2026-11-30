@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyChoirPlanAtBoundary, applyVoiceCaps, bandEnabledFrom, bandEventKey, choirPhraseGainCount, choirSlotPlays, claimChoirSlot, createChoirTurn, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, markLastChoirChord, planUpcomingAutoplay, pruneUploadScheduleKeys, releaseDepartedChoirSlots, releaseUnplannedChoirSlots, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, stagePendingChoir, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
-import { CHOIR_PART_CAP } from './upload/choir-voices.js';
+import { applyChoirBoundary, applyVoiceCaps, bandEnabledFrom, bandEventKey, choirChordStep, choirGainCount, choirSeatErrors, choirSeatPlays, createChoirSeats, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, leaveChoirRoom, planUpcomingAutoplay, pruneUploadScheduleKeys, releaseDepartedChoirSeats, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, stageChoirPlan, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
 import { msPerBeat } from '../../../workers/jam-room/src/logic.js';
 
 describe('jam room start and resync', () => {
@@ -415,98 +414,124 @@ describe('voice call and choir scheduling', () => {
     assert.deepEqual(stacked.clips.map((clip) => clip.id).sort(), ['v1', 'v2', 'v3']);
   });
 
-  it('plays a sung voice that arrives after earlier clips have left', () => {
-    const slots = new Map();
-    assert.equal(claimChoirSlot(slots, 'laugh', { sung: false }), null);
-    assert.equal(slots.size, 0);
+  const sung = (id) => ({ id, sung: true });
+  const chop = (id) => ({ id, sung: false });
 
-    for (let i = 0; i < CHOIR_PART_CAP; i += 1) {
-      assert.equal(claimChoirSlot(slots, `sung-${i}`, { sung: true }), i);
-      assert.equal(choirSlotPlays(i), true);
-    }
-    assert.equal(slots.has('laugh'), false);
-    assert.equal(choirSlotPlays(claimChoirSlot(slots, 'crowded', { sung: true })), false);
-    assert.equal(slots.has('crowded'), false);
+  function soundPhrase(seats, phrase, members) {
+    stageChoirPlan(seats, { phrase, members });
+    const applied = applyChoirBoundary(seats, phrase);
+    assert.equal(applied.applied, true);
+    return applied;
+  }
 
-    const released = releaseDepartedChoirSlots(slots, [{ id: 'sung-0' }]);
-    assert.deepEqual(released, ['sung-1', 'sung-2', 'sung-3', 'sung-4', 'sung-5']);
-    assert.equal(slots.get('sung-0'), 0);
+  function checkSeats(seats) {
+    assert.deepEqual(choirSeatErrors(seats), []);
+  }
 
-    const slot = claimChoirSlot(slots, 'new-singer', { sung: true });
-    assert.equal(slot, 1);
-    assert.equal(choirSlotPlays(slot), true);
-    assert.equal(claimChoirSlot(slots, 'new-singer', { sung: true }), slot);
-  });
+  const choirRows = [
+    ['join', (seats) => {
+      soundPhrase(seats, 5, [sung('stay')]);
+      seats.prev.set('stay', 62);
+      const gain = choirGainCount(seats);
+      const staged = stageChoirPlan(seats, { phrase: 6, members: [sung('stay'), sung('join')] });
+      assert.deepEqual(staged.startRender, [{ id: 'join', slot: staged.reserved.find((seat) => seat.id === 'join').slot }]);
+      assert.equal(choirSeatPlays(seats.reserved.get('join')), true);
+      assert.equal(seats.slots.has('join'), false);
+      assert.equal(seats.prev.get('stay'), 62);
+      assert.equal(choirGainCount(seats), gain);
+      applyChoirBoundary(seats, 6);
+      assert.equal(seats.slots.has('join'), true);
+      assert.equal(seats.prev.get('stay'), 62);
+      checkSeats(seats);
+    }],
+    ['leave', (seats) => {
+      soundPhrase(seats, 5, [sung('stay'), sung('gone')]);
+      seats.prev.set('gone', 64);
+      assert.equal(leaveChoirRoom(seats, 'gone'), true);
+      assert.equal(seats.slots.has('gone'), false);
+      assert.equal(seats.prev.has('gone'), false);
+      assert.equal(seats.slots.has('stay'), true);
+      const released = releaseDepartedChoirSeats(seats, [{ id: 'stay' }]);
+      assert.deepEqual(released, []);
+      checkSeats(seats);
+    }],
+    ['mute', (seats) => {
+      soundPhrase(seats, 5, [sung('stay'), sung('muted')]);
+      seats.prev.set('muted', 67);
+      const gain = choirGainCount(seats);
+      stageChoirPlan(seats, { phrase: 6, members: [sung('stay')] });
+      assert.equal(seats.pending.has('muted'), false);
+      assert.equal(seats.slots.has('muted'), true);
+      assert.equal(seats.prev.get('muted'), 67);
+      assert.equal(choirGainCount(seats), gain);
+      const released = applyChoirBoundary(seats, 6);
+      assert.deepEqual(released.released, ['muted']);
+      assert.equal(seats.slots.has('muted'), false);
+      assert.equal(seats.prev.has('muted'), false);
+      checkSeats(seats);
+    }],
+    ['rotate', (seats) => {
+      soundPhrase(seats, 5, [sung('stay'), sung('old')]);
+      seats.prev.set('old', 59);
+      const gain = choirGainCount(seats);
+      const staged = stageChoirPlan(seats, { phrase: 6, members: [sung('stay'), sung('new')] });
+      assert.equal(seats.pending.has('old'), false);
+      assert.equal(seats.slots.has('old'), true);
+      assert.equal(seats.prev.get('old'), 59);
+      assert.equal(choirGainCount(seats), gain);
+      assert.ok(staged.startRender.some((seat) => seat.id === 'new'));
+      applyChoirBoundary(seats, 6);
+      assert.equal(seats.slots.has('old'), false);
+      assert.equal(seats.prev.has('old'), false);
+      assert.equal(seats.slots.has('new'), true);
+      checkSeats(seats);
+    }],
+    ['re-stage', (seats) => {
+      stageChoirPlan(seats, { phrase: 6, members: [sung('a'), sung('b'), chop('laugh')] });
+      const again = stageChoirPlan(seats, { phrase: 6, members: [sung('a'), sung('c')] });
+      assert.deepEqual([...seats.pending], ['a', 'c']);
+      assert.equal(seats.pending.has('b'), false);
+      assert.equal(seats.reserved.has('b'), false);
+      assert.equal(seats.reserved.has('laugh'), false);
+      assert.equal(again.startRender.some((seat) => seat.id === 'b'), false);
+      assert.ok(again.startRender.some((seat) => seat.id === 'c'));
+      checkSeats(seats);
+    }],
+    ['late render', (seats) => {
+      soundPhrase(seats, 4, [sung('solo')]);
+      const slot = seats.slots.get('solo');
+      assert.equal(choirChordStep({ hasBuffer: true, late: true }), 'next-chord');
+      assert.equal(choirChordStep({ hasBuffer: false, late: false }), 'next-chord');
+      assert.equal(choirChordStep({ hasBuffer: true, late: false }), 'play');
+      assert.equal(seats.slots.get('solo'), slot);
+      assert.equal(choirSeatPlays(slot), true);
+      checkSeats(seats);
+    }],
+    ['7+ candidates', (seats) => {
+      const members = [];
+      for (let i = 0; i < 7; i += 1) members.push(sung(`s${i}`));
+      members.push(chop('laugh'));
+      const staged = stageChoirPlan(seats, { phrase: 2, members });
+      assert.equal(seats.reserved.size, 6);
+      assert.equal(seats.slots.size, 0);
+      assert.equal(seats.reserved.has('s6'), false);
+      assert.equal(seats.reserved.has('laugh'), false);
+      assert.equal(staged.startRender.length, 6);
+      applyChoirBoundary(seats, 2);
+      assert.equal(seats.slots.size, 6);
+      assert.equal(seats.slots.has('s6'), false);
+      assert.equal(seats.slots.has('laugh'), false);
+      checkSeats(seats);
+    }],
+  ];
 
-  it('plays a planned sung voice when earlier singers rotate out of the choir but stay in the room', () => {
-    const slots = new Map();
-    const room = [];
-    for (let i = 0; i < CHOIR_PART_CAP; i += 1) {
-      const id = `old-${i}`;
-      room.push({ id });
-      assert.equal(choirSlotPlays(claimChoirSlot(slots, id, { sung: true })), true);
-    }
-    assert.deepEqual(releaseDepartedChoirSlots(slots, room), []);
-
-    const planned = ['new-singer'];
-    const released = releaseUnplannedChoirSlots(slots, planned);
-    assert.equal(released.length, CHOIR_PART_CAP);
-    assert.equal(slots.size, 0);
-    assert.equal(claimChoirSlot(slots, 'old-0', { sung: true, activeIds: planned }), null);
-    assert.equal(slots.has('old-0'), false);
-
-    const slot = claimChoirSlot(slots, 'new-singer', { sung: true, activeIds: planned });
-    assert.equal(slot, 0);
-    assert.equal(choirSlotPlays(slot), true);
-
-    for (let i = 1; i < CHOIR_PART_CAP; i += 1) claimChoirSlot(slots, `old-${i}`, { sung: true });
-    const stolen = claimChoirSlot(slots, 'another-singer', { sung: true, activeIds: ['new-singer', 'another-singer'] });
-    assert.equal(choirSlotPlays(stolen), true);
-    assert.equal(slots.get('another-singer'), stolen);
-    assert.equal(slots.has('new-singer'), true);
-    assert.equal(slots.size, CHOIR_PART_CAP);
-  });
-
-  it('keeps a dropout\'s voice leading through the current phrase and frees the seat at the next phrase', () => {
-    const slots = new Map();
-    const choirPrev = new Map();
-    const turn = createChoirTurn();
-    assert.equal(stagePendingChoir(turn, { phrase: 5, choirIds: ['stay', 'dropout'] }).pending, false);
-    assert.equal(claimChoirSlot(slots, 'laugh', { sung: false }), null);
-    assert.equal(slots.has('laugh'), false);
-    assert.equal(choirSlotPlays(claimChoirSlot(slots, 'stay', { sung: true, activeIds: turn.choirIds })), true);
-    assert.equal(choirSlotPlays(claimChoirSlot(slots, 'dropout', { sung: true, activeIds: turn.choirIds })), true);
-    choirPrev.set('stay', 60);
-    choirPrev.set('dropout', 64);
-    const gain = choirPhraseGainCount(slots, turn.choirIds);
-    assert.equal(gain, 2);
-
-    assert.equal(stagePendingChoir(turn, { phrase: 6, choirIds: ['stay', 'new-singer'] }).pending, true);
-    assert.equal(slots.has('dropout'), true);
-    assert.equal(choirPrev.get('dropout'), 64);
-    assert.equal(choirPhraseGainCount(slots, turn.choirIds), gain);
-    assert.deepEqual(applyChoirPlanAtBoundary(turn, slots, choirPrev, 6), []);
-
-    markLastChoirChord(turn, 5);
-    assert.equal(choirPrev.get('dropout'), 64);
-    assert.equal(slots.get('dropout') != null, true);
-    assert.deepEqual(applyChoirPlanAtBoundary(turn, slots, choirPrev, 5), []);
-
-    const released = applyChoirPlanAtBoundary(turn, slots, choirPrev, 6);
-    assert.deepEqual(released, ['dropout']);
-    assert.equal(slots.has('dropout'), false);
-    assert.equal(choirPrev.has('dropout'), false);
-    assert.equal(slots.has('stay'), true);
-    assert.equal(choirPrev.get('stay'), 60);
-
-    const slot = claimChoirSlot(slots, 'new-singer', { sung: true, activeIds: turn.choirIds });
-    assert.equal(choirSlotPlays(slot), true);
-    assert.equal(choirPhraseGainCount(slots, turn.choirIds), 2);
-
-    const left = releaseDepartedChoirSlots(slots, [{ id: 'stay' }]);
-    assert.deepEqual(left, ['new-singer']);
-    assert.equal(slots.has('new-singer'), false);
-  });
+  for (const [name, run] of choirRows) {
+    it(name, () => {
+      const seats = createChoirSeats();
+      run(seats);
+      checkSeats(seats);
+    });
+  }
 
   it('keeps the original autoplay plan when debut tracking is omitted', () => {
     const state = { epochMs: 1_000_000, phraseIndex: 5, bpm: 120, beatsPerBar: 4, barsPerPhrase: 8 };
