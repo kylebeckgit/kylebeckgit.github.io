@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyVoiceCaps, bandEnabledFrom, bandEventKey, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, planUpcomingAutoplay, pruneUploadScheduleKeys, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
+import { applyVoiceCaps, bandEnabledFrom, bandEventKey, choirSlotPlays, claimChoirSlot, createLru, phraseStartTime, audioBufferOptions, AUTOPLAY_PER_PHRASE, beatAudioTime, bumpPlaybackSession, canPlayApprovedClip, canStartAudio, cancelPlaybackTokens, clockSnapshot, CROWD_CAP, dropClipVoices, dropUnselectedAutoplayKeys, endPlaybackSession, firstFullPhraseIndex, planUpcomingAutoplay, pruneUploadScheduleKeys, releaseDepartedChoirSlots, retireMissingUploads, selectAutoplayClips, shouldResyncSchedule, shouldStartPendingVoice, shouldStartSessionVoice, upcomingAutoplayPhrase, uploadClipBeat, uploadPlayDestinations, uploadSchedulePlan, USER_VOICES } from './ui.js';
+import { CHOIR_PART_CAP } from './upload/choir-voices.js';
 import { msPerBeat } from '../../../workers/jam-room/src/logic.js';
 
 describe('jam room start and resync', () => {
@@ -412,6 +413,29 @@ describe('voice call and choir scheduling', () => {
     assert.equal(stacked.plans.filter((plan) => plan.role === 'call').length, 0);
     assert.equal(stacked.plans.filter((plan) => plan.role === 'choir').length, 3);
     assert.deepEqual(stacked.clips.map((clip) => clip.id).sort(), ['v1', 'v2', 'v3']);
+  });
+
+  it('plays a sung voice that arrives after earlier clips have left', () => {
+    const slots = new Map();
+    assert.equal(claimChoirSlot(slots, 'laugh', { sung: false }), null);
+    assert.equal(slots.size, 0);
+
+    for (let i = 0; i < CHOIR_PART_CAP; i += 1) {
+      assert.equal(claimChoirSlot(slots, `sung-${i}`, { sung: true }), i);
+      assert.equal(choirSlotPlays(i), true);
+    }
+    assert.equal(slots.has('laugh'), false);
+    assert.equal(choirSlotPlays(claimChoirSlot(slots, 'crowded', { sung: true })), false);
+    assert.equal(slots.has('crowded'), false);
+
+    const released = releaseDepartedChoirSlots(slots, [{ id: 'sung-0' }]);
+    assert.deepEqual(released, ['sung-1', 'sung-2', 'sung-3', 'sung-4', 'sung-5']);
+    assert.equal(slots.get('sung-0'), 0);
+
+    const slot = claimChoirSlot(slots, 'new-singer', { sung: true });
+    assert.equal(slot, 1);
+    assert.equal(choirSlotPlays(slot), true);
+    assert.equal(claimChoirSlot(slots, 'new-singer', { sung: true }), slot);
   });
 
   it('keeps the original autoplay plan when debut tracking is omitted', () => {

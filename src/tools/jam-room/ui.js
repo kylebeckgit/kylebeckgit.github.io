@@ -411,6 +411,55 @@ export function retireMissingUploads(cache, voices, uploads) {
   return [...dropped];
 }
 
+// A sung choir part keeps one slot under CHOIR_PART_CAP while its clip is in
+// the room. Unpitched clips (laughs, chops) pass sung: false and take none.
+// A full room returns null, which does not play and does not hold a slot.
+export function claimChoirSlot(slots, clipId, { sung = false } = {}) {
+  if (!sung || clipId == null || clipId === '' || !(slots instanceof Map)) return null;
+  const held = slots.get(clipId);
+  if (Number.isInteger(held) && held >= 0 && held < CHOIR_PART_CAP) return held;
+  const used = new Set();
+  for (const [id, slot] of slots) {
+    if (id === clipId) continue;
+    if (Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP) used.add(slot);
+  }
+  for (let slot = 0; slot < CHOIR_PART_CAP; slot += 1) {
+    if (used.has(slot)) continue;
+    slots.set(clipId, slot);
+    return slot;
+  }
+  if (slots.has(clipId)) slots.delete(clipId);
+  return null;
+}
+
+export function choirSlotPlays(slot) {
+  return Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP;
+}
+
+// Free slots whose clips are no longer in the room, so a later sung voice
+// can take a seat and play.
+export function releaseDepartedChoirSlots(slots, uploads) {
+  if (!(slots instanceof Map)) return [];
+  const keep = new Set();
+  for (const clip of uploads || []) {
+    if (clip && clip.id != null && clip.id !== '') keep.add(clip.id);
+  }
+  const released = [];
+  for (const id of [...slots.keys()]) {
+    if (keep.has(id)) continue;
+    slots.delete(id);
+    released.push(id);
+  }
+  return released;
+}
+
+function unpitchedChoirOffset(clipId) {
+  const text = String(clipId ?? '');
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (Math.imul(hash, 33) + text.charCodeAt(i)) >>> 0;
+  return hash % 4;
+}
+
 // The page's audio graph. Room buses feed the speakers; a separate keep mix
 // feeds the "Keep this jam" recorder (`record`). Voice reaches the keep mix
 // only through callKeep, responseKeep and uploadKeep, which the page uses
@@ -1044,17 +1093,6 @@ export function mountJamRoom(root) {
     return Boolean(state.audio && state.buses && canPlayApprovedClip(state.playing, client.muted, client.uploads, clipId));
   }
 
-  function choirSlotFor(clipId) {
-    if (clipId == null) return 0;
-    if (state.choirSlots.has(clipId)) return state.choirSlots.get(clipId);
-    const used = new Set(state.choirSlots.values());
-    let slot = 0;
-    while (used.has(slot) && slot < CHOIR_MAX_VOICES) slot += 1;
-    if (slot >= CHOIR_MAX_VOICES) slot = state.choirSlots.size % CHOIR_MAX_VOICES;
-    state.choirSlots.set(clipId, slot);
-    return slot;
-  }
-
   function voiceDestinations(role, meta) {
     return clipVoiceDestinations(state.buses, role, meta);
   }
@@ -1246,10 +1284,13 @@ export function mountJamRoom(root) {
       }
       return groupHandle(handles, startAt);
     }
-    // choir: hold chord tones across the phrase, breathing between chords
-    const slot = choirSlotFor(clip.id);
+    // choir: hold chord tones across the phrase, breathing between chords.
+    // Only a pitched voice takes a sung slot. A chop never occupies one.
+    const sung = prep.mode === 'sung';
+    const slot = sung ? claimChoirSlot(state.choirSlots, clip.id, { sung: true }) : null;
+    if (sung && !choirSlotPlays(slot)) return null;
     const takes = mobileCap() <= 5 ? 2 : 3;
-    const pan = ((slot % 6) / 5 - 0.5) * 1.2;
+    const pan = sung ? ((slot % 6) / 5 - 0.5) * 1.2 : 0;
     // A choir part as an AudioBuffer, rendered once per clip, note, length
     // and slot in the voice worker.
     const partFor = (target, holdSec) => {
@@ -1267,7 +1308,7 @@ export function mountJamRoom(root) {
     // The first chord starts on the phrase boundary, when the phrase state
     // arrives, so render its part now from the predicted room; it is reused
     // if the key, mood and tempo hold.
-    if (prep.mode === 'sung' && slot < CHOIR_PART_CAP) {
+    if (sung) {
       const guess = roomStateFor(token?.autoplayPhrase);
       const gPer = chordBeats(guess);
       const gHold = (gPer - CHOIR_BREATH_BEATS) * (msPerBeat(guess.bpm) / 1000);
@@ -1277,18 +1318,17 @@ export function mountJamRoom(root) {
     if (!stillOn()) return null;
     const room = roomStateFor(token?.autoplayPhrase);
     const beatSec = msPerBeat(room.bpm) / 1000;
-    if (prep.mode !== 'sung') {
+    if (!sung) {
       const chop = await voiceRun(clip, decoded, 'chop', { beatSec, pattern: [0, 1.5, 2.5] });
       if (!chop || !stillOn()) return null;
       const now = state.audio.currentTime;
-      const h = playBuffer(chop, Math.max(when + 2 * beatSec * (slot % 4), now + 0.02), voicePartDestinations(state.buses, 'response', prepared.meta), 0, sr, 0.4);
+      const h = playBuffer(chop, Math.max(when + 2 * beatSec * unpitchedChoirOffset(clip.id), now + 0.02), voicePartDestinations(state.buses, 'response', prepared.meta), 0, sr, 0.4);
       if (h) { h.role = 'choir'; trackUploadVoice(clip.id, h); }
       return groupHandle([h], when);
     }
     const phraseStart = phraseStartTime(when, token?.beatInPhrase ?? 0, room.bpm);
     const per = chordBeats(room);
-    const singers = Math.min(CHOIR_PART_CAP, Math.max(1, token?.choirCount || state.choirSlots.size || 1));
-    if (slot >= CHOIR_PART_CAP) return null;
+    const singers = Math.min(CHOIR_PART_CAP, Math.max(1, state.choirSlots.size));
     const gain = 1 / Math.sqrt(Math.max(1, singers / 2));
     const dests = voicePartDestinations(state.buses, 'choir', prepared.meta);
     const holdSec = (per - CHOIR_BREATH_BEATS) * beatSec;
@@ -1344,10 +1384,8 @@ export function mountJamRoom(root) {
     let body;
     let pan = 0;
     try {
-      const opts = role === 'call' || role === 'choir'
-        ? { slot: choirSlotFor(clip.id), count: Math.max(1, state.choirSlots.size) }
-        : {};
-      body = await voiceRun(clip, decoded, 'clipBody', { clip: roomForWorker(clip), index, room: roomForWorker(client.state), role, options: opts });
+      // Not a pitched choir part, so this path does not take a sung slot.
+      body = await voiceRun(clip, decoded, 'clipBody', { clip: roomForWorker(clip), index, room: roomForWorker(client.state), role });
       if (!body) return;
       pan = body.pan || 0;
     } catch {
@@ -1781,6 +1819,7 @@ export function mountJamRoom(root) {
       if (type === 'mute' && detail?.muted && detail?.uploadId) stopUploadVoices(detail.uploadId);
       if (type === 'uploads' || type === 'upload-removed' || type === 'uploads-cleared' || type === 'welcome') {
         const dropped = retireMissingUploads(state.uploadCache, state.uploadVoices, client.uploads || []);
+        for (const id of releaseDepartedChoirSlots(state.choirSlots, client.uploads || [])) state.choirPrev.delete(id);
         for (const id of dropped) {
           forgetVoiceClip(id);
           const needle = `:upload:${id}`;
