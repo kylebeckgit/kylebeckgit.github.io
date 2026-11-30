@@ -77,7 +77,6 @@ export function playbackMetaForClip(clip, meta) {
   if (clipIsSpeech(clip, m)) {
     m.speech = true;
     m.hasSpeech = true;
-    m.resonanceMix = 1;
   }
   return m;
 }

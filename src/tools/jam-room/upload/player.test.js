@@ -10,10 +10,10 @@ function sine(hz, seconds, sampleRate = 22050) {
 }
 
 describe('upload playback', () => {
-  it('renders speech at 100 percent wet through the resonator', () => {
+  it('still renders instrument clips through the resonator', () => {
     const samples = sine(220, 0.2);
-    const result = resonateClip(samples, 22050, { speech: true, resonanceMix: 1, kind: 'pitched', recordedMidi: 57, targetMidi: 62 }, { keyRoot: 'D', mood: 'calm', materials: { melody: 'glass' } });
-    assert.equal(result.mix, 1);
+    const result = resonateClip(samples, 22050, { speech: false, resonanceMix: 0.4, kind: 'pitched', recordedMidi: 57, targetMidi: 62 }, { keyRoot: 'D', mood: 'calm', materials: { melody: 'glass' } });
+    assert.ok(result.mix > 0);
     assert.ok(result.samples.length > 0);
     let peak = 0;
     for (const s of result.samples) peak = Math.max(peak, Math.abs(s));
@@ -40,7 +40,6 @@ describe('upload playback', () => {
     assert.equal(byFlag.speech, true);
     assert.equal(byFlag.samples.length, clip.length);
     assert.equal(byFlag.samples, clip);
-    assert.equal(byFlag.meta.resonanceMix, 1);
     assert.equal(byFlag.meta.speech, true);
 
     const byHasSpeech = samplesForApprovedClip(clip, 1000, { hasSpeech: true, meta: { ...unpitched } }, 1);
