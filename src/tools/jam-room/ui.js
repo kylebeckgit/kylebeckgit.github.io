@@ -411,13 +411,34 @@ export function retireMissingUploads(cache, voices, uploads) {
   return [...dropped];
 }
 
-// A sung choir part keeps one slot under CHOIR_PART_CAP while its clip is in
-// the room. Unpitched clips (laughs, chops) pass sung: false and take none.
-// A full room returns null, which does not play and does not hold a slot.
-export function claimChoirSlot(slots, clipId, { sung = false } = {}) {
+// A sung choir part keeps one slot under CHOIR_PART_CAP while it is in the
+// current choir plan. Unpitched clips pass sung: false and take none.
+// activeIds is that plan: a full room gives this clip a seat held by a voice
+// that rotated out, and a voice outside the plan does not take a new seat.
+// A full plan returns null, which does not play and does not hold a slot.
+export function claimChoirSlot(slots, clipId, { sung = false, activeIds = null } = {}) {
   if (!sung || clipId == null || clipId === '' || !(slots instanceof Map)) return null;
+  const active = activeIds == null ? null : (activeIds instanceof Set ? activeIds : new Set(activeIds));
   const held = slots.get(clipId);
   if (Number.isInteger(held) && held >= 0 && held < CHOIR_PART_CAP) return held;
+  if (active && !active.has(clipId)) return null;
+  if (active) {
+    let takeId = null;
+    let takeSlot = Infinity;
+    for (const [id, slot] of slots) {
+      if (id === clipId || active.has(id)) continue;
+      if (!Number.isInteger(slot) || slot < 0 || slot >= CHOIR_PART_CAP) continue;
+      if (slot < takeSlot) {
+        takeSlot = slot;
+        takeId = id;
+      }
+    }
+    if (takeId != null) {
+      slots.delete(takeId);
+      slots.set(clipId, takeSlot);
+      return takeSlot;
+    }
+  }
   const used = new Set();
   for (const [id, slot] of slots) {
     if (id === clipId) continue;
@@ -434,6 +455,20 @@ export function claimChoirSlot(slots, clipId, { sung = false } = {}) {
 
 export function choirSlotPlays(slot) {
   return Number.isInteger(slot) && slot >= 0 && slot < CHOIR_PART_CAP;
+}
+
+// Free slots whose clips are still in the room but are not in this phrase's
+// choir plan, so a planned singer is not blocked by a voice that is silent.
+export function releaseUnplannedChoirSlots(slots, choirIds) {
+  if (!(slots instanceof Map)) return [];
+  const keep = choirIds instanceof Set ? choirIds : new Set(choirIds || []);
+  const released = [];
+  for (const id of [...slots.keys()]) {
+    if (keep.has(id)) continue;
+    slots.delete(id);
+    released.push(id);
+  }
+  return released;
 }
 
 // Free slots whose clips are no longer in the room, so a later sung voice
@@ -1046,7 +1081,9 @@ export function mountJamRoom(root) {
     pruneUploadScheduleKeys(state.uploadScheduled, current);
     const planned = planUpcomingAutoplay(clips, client.state, AUTOPLAY_PER_PHRASE, state.debutedClips);
     const selectedIds = new Set(planned.clips.map((clip) => clip.id));
-    state.autoplayPlan = { phrase: planned.targetPhrase, ids: selectedIds };
+    const choirIds = new Set(planned.plans.filter((plan) => plan.role === 'choir').map((plan) => plan.clipId));
+    state.autoplayPlan = { phrase: planned.targetPhrase, ids: selectedIds, choirIds };
+    for (const id of releaseUnplannedChoirSlots(state.choirSlots, choirIds)) state.choirPrev.delete(id);
     const dropped = dropUnselectedAutoplayKeys(state.uploadScheduled, planned.targetPhrase, selectedIds);
     for (const key of dropped) cancelAutoplayToken(key);
     planned.clips.forEach((clip, index) => {
@@ -1287,7 +1324,7 @@ export function mountJamRoom(root) {
     // choir: hold chord tones across the phrase, breathing between chords.
     // Only a pitched voice takes a sung slot. A chop never occupies one.
     const sung = prep.mode === 'sung';
-    const slot = sung ? claimChoirSlot(state.choirSlots, clip.id, { sung: true }) : null;
+    const slot = sung ? claimChoirSlot(state.choirSlots, clip.id, { sung: true, activeIds: state.autoplayPlan?.choirIds }) : null;
     if (sung && !choirSlotPlays(slot)) return null;
     const takes = mobileCap() <= 5 ? 2 : 3;
     const pan = sung ? ((slot % 6) / 5 - 0.5) * 1.2 : 0;
