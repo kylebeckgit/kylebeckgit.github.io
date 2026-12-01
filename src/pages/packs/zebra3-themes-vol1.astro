@@ -213,6 +213,12 @@ function priceLabel(item) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       vids.forEach((v) => { v.controls = true; v.poster = v.dataset.poster; });
     } else {
+      const po = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) { const v = e.target; if (!v.poster) v.poster = v.dataset.poster; po.unobserve(v); }
+        }
+      }, { rootMargin: '400px 0px' });
+      vids.forEach((v) => po.observe(v));
       const io = new IntersectionObserver((entries) => {
         for (const e of entries) {
           const v = e.target;
