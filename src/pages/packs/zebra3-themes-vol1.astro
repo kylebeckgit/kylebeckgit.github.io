@@ -1,0 +1,182 @@
+---
+import Base from '../../layouts/Base.astro';
+import { POLAR_EMBED_SCRIPT } from '../../lib/polar.js';
+import {
+  themes,
+  hull,
+  bundle,
+  checkoutLive,
+  reopenWindowNote,
+} from '../../data/zebra3-themes-vol1.js';
+import packs from '../../data/packs.json';
+
+const others = packs.filter((x) => x.slug !== bundle.slug);
+const packOg = new URL(bundle.cover, 'https://kyle-beck.com').href;
+
+function priceLabel(item) {
+  if (item.price === 0) return 'Free';
+  return `$${item.price}`;
+}
+---
+<Base
+  title="Zebra 3 Themes Vol 1"
+  path="/packs/zebra3-themes-vol1/"
+  description="Thirteen colour themes for u-he Zebra 3 by Kyle Beck. Tau Ceti Hull is free; additional themes are $1, or $7 for all 13."
+  ogImage={packOg}
+>
+  <p class="crumb"><a href="/packs/">Packs</a></p>
+  <section class="hero" id="hero">
+    <img class="cover wide" src={bundle.cover} alt="" width="1200" height="630" />
+    <div class="hero-body">
+      <h1>Zebra 3 Themes Vol 1</h1>
+      <p class="pitch">Thirteen colour skins for Zebra 3. Tau Ceti Hull is free; the rest are $1 each, or $7 for the lot.</p>
+      <p class="price">Hull free · $1 each · $7 for all 13</p>
+      <div class="buyrow">
+        {bundle.checkoutLive
+          ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
+          : <span class="soon">Coming soon</span>}
+        {hull.checkoutLive
+          ? <a class="sec-link" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
+          : <a class="sec-link" href="#themes">See the themes</a>}
+      </div>
+      <p class="fine">For u-he Zebra 3. Checkout is on Polar; the download link arrives by email.</p>
+      <nav class="jump" aria-label="On this page">
+        <a href="#bundle">The bundle</a>
+        <a href="#themes">The themes</a>
+        <a href="#works">How to install</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+  </section>
+
+  <section class="block sampler bundle-slot" id="bundle">
+    <div>
+      <h2>All 13 for $7</h2>
+      <p>{bundle.description}</p>
+    </div>
+    {bundle.checkoutLive
+      ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
+      : <span class="soon">Coming soon</span>}
+  </section>
+
+  <section class="block" id="themes">
+    <h2>The themes</h2>
+    <p class="note">Tau Ceti Hull is free. Each of the others is $1 on its own.</p>
+    <ul class="theme-grid">
+      {themes.map((t) => (
+        <li class:list={['theme-card', { free: t.price === 0 }]}>
+          <video
+            class="theme-preview"
+            poster={t.previewStill}
+            muted
+            playsinline
+            loop
+            preload="none"
+            controls
+            width="1600"
+            height="1140"
+          >
+            <source src={t.previewMp4} type="video/mp4" />
+          </video>
+          <div class="tbody">
+            <div class="thead">
+              <h3>{t.name}</h3>
+              <span class="tprice">{priceLabel(t)}</span>
+            </div>
+            <p>{t.description}</p>
+            <div class="buyrow inst-buy">
+              {t.checkoutLive
+                ? <a class="buy" href={t.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{t.buyLabel}</a>
+                : <span class="soon">Coming soon</span>}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <div class="two">
+    <section class="block box" id="inside">
+      <h2>What's inside</h2>
+      <table class="spec"><tbody>
+        <tr><th scope="row">Themes</th><td>13 colour skins for Zebra 3</td></tr>
+        <tr><th scope="row">Free theme</th><td>Tau Ceti Hull</td></tr>
+        <tr><th scope="row">On their own</th><td>$1 each for the other twelve</td></tr>
+        <tr><th scope="row">Bundle</th><td>All 13 for $7</td></tr>
+        <tr><th scope="row">Format</th><td>Zebra 3 theme folders (plain text and SVG)</td></tr>
+      </tbody></table>
+    </section>
+    <section class="block box dark" id="works">
+      <h2>How to install</h2>
+      <p><strong>u-he Zebra 3</strong> (tested on build 22175, Mac; should work on Windows and Linux too)</p>
+      <ol>
+        <li>Close any open Zebra 3 windows, or quit your DAW.</li>
+        <li>Copy each theme folder from Themes into Zebra's Themes folder. Don't rename the folders.</li>
+        <li>macOS: <code>/Library/Application Support/u-he/Themes/</code></li>
+        <li>Windows: <code>Documents\u-he\Zebra3.data\Support\Themes\</code></li>
+        <li>Linux: <code>~/.u-he/Zebra3/Support/Themes/</code></li>
+        <li>Open Zebra 3, click the cog at the top right, then the wrench, and choose a theme under Default Skin.</li>
+      </ol>
+      <p class="pool">{reopenWindowNote}</p>
+    </section>
+  </div>
+
+  <section class="block" id="faq">
+    <h2>FAQ</h2>
+    <dl class="faq">
+      <dt>Do I have to buy the whole pack?</dt>
+      <dd>No. Tau Ceti Hull is free. Any other theme is $1 on its own. The $7 bundle is there if you want all thirteen.</dd>
+      <dt>Why close the Zebra window after I switch themes?</dt>
+      <dd>{reopenWindowNote} Switching the theme in the menu isn't enough for those graphics.</dd>
+      <dt>Can I use these in paid work?</dt>
+      <dd>Yes. Use them on your own computers, for any kind of work, paid or not. Please don't sell, share or re-upload the theme files themselves.</dd>
+      <dt>Are these official u-he themes?</dt>
+      <dd>No. Zebra, Zebra 3, Zebralette and u-he are trademarks of u-he (Heckmann Audio GmbH). These skins are my own work and aren't made or endorsed by u-he. They only change how Zebra 3 looks; the synth itself isn't included.</dd>
+    </dl>
+  </section>
+
+  <section class="block">
+    <h2>More from Kyle</h2>
+    {others.length
+      ? <ul class="packlist">{others.map((o) => <li><a href={`/packs/${o.slug}/`}>{o.title}</a></li>)}</ul>
+      : <p>More packs are on the way. The <a href="/tonverk/">free Tonverk instruments</a> are also up.</p>}
+  </section>
+
+  <div class="stickybar" id="stickybar" aria-hidden="true">
+    <div class="wrap">
+      <span class="sb-title">Zebra 3 Themes Vol 1</span>
+      <span class="sb-price">$7 for all 13</span>
+      {bundle.checkoutLive
+        ? <a class="buy" href={bundle.polarCheckoutUrl} tabindex="-1" data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
+        : <span class="soon">Coming soon</span>}
+    </div>
+  </div>
+  <script>
+    const bar = document.getElementById('stickybar'), hero = document.getElementById('hero');
+    const buy = bar.querySelector('a');
+    new IntersectionObserver(([e]) => {
+      const show = !e.isIntersecting;
+      bar.classList.toggle('show', show);
+      bar.setAttribute('aria-hidden', String(!show));
+      if (buy) buy.tabIndex = show ? 0 : -1;
+    }).observe(hero);
+  </script>
+  {checkoutLive && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
+</Base>
+
+<style>
+  .cover.wide { aspect-ratio: 1200 / 630; object-fit: cover; width: 100%; height: auto; border-radius: 2px; }
+  .bundle-slot { align-items: flex-start; }
+  .bundle-slot p { margin: .4rem 0 0; }
+  .theme-grid { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); }
+  .theme-card { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); display: flex; flex-direction: column; }
+  .theme-card.free { border-color: var(--fg); }
+  .theme-preview { width: 100%; height: auto; aspect-ratio: 1600 / 1140; object-fit: cover; background: var(--ink); display: block; }
+  .tbody { padding: 1rem 1.1rem 1.15rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; }
+  .thead { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .theme-card h3 { margin: 0; font-size: 1.2rem; }
+  .tprice { font-weight: 650; white-space: nowrap; }
+  .theme-card p { margin: 0; color: var(--muted); font-size: .95rem; flex: 1; }
+  .inst-buy { margin: .7rem 0 0; margin-bottom: 0; }
+  .box code { font-size: .86em; word-break: break-all; }
+</style>
