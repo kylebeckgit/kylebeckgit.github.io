@@ -29,8 +29,8 @@ function priceLabel(item) {
   <p class="crumb"><a href="/packs/">Packs</a></p>
   <section class="hero" id="hero">
     <picture>
-      <source type="image/avif" srcset={`${H}-1200.avif 1200w, ${H}-2400.avif 2400w`} sizes="(min-width: 60rem) 34rem, 100vw" />
-      <source type="image/webp" srcset={`${H}-1200.webp 1200w, ${H}-2400.webp 2400w`} sizes="(min-width: 60rem) 34rem, 100vw" />
+      <source type="image/avif" srcset={`${H}-1200.avif 1200w, ${H}-2400.avif 2400w`} sizes="(min-width: 821px) 46rem, 100vw" />
+      <source type="image/webp" srcset={`${H}-1200.webp 1200w, ${H}-2400.webp 2400w`} sizes="(min-width: 821px) 46rem, 100vw" />
       <img class="cover wide" src={bundle.cover} alt="One Zebra 3 editor split into 13 diagonal bands, one per Vol 1 theme" width="1200" height="605" fetchpriority="high" />
     </picture>
     <div class="hero-body">
@@ -97,11 +97,104 @@ function priceLabel(item) {
 
   <section class="block" id="themes">
     <h2>The themes</h2>
-    <p class="note">Each clip is a screen recording of Zebra 3 with that theme loaded. Under it are the full editor and close-ups of the oscillator and filter, then the main colors sampled from the editor. Most themes come in pairs: a base color and a version with different highlights. Tau Ceti is free, and the others are $1 each.</p>
+    <p class="note">Pick a theme to see the full editor, a closer clip, and close-ups of the oscillator and filter, plus the main colors sampled from the editor. Most themes come in pairs: a base color and a version with different highlights. Tau Ceti is free, and the others are $1 each.</p>
+
+    <div class="theme-switcher" id="theme-switcher" hidden>
+      <div class="chips ts-tabs" role="tablist" aria-label="Choose a theme">
+        {themes.map((t, i) => (
+          <button type="button" class="chip" role="tab"
+            id={`tab-${t.slug}`}
+            aria-selected={i === 0 ? 'true' : 'false'}
+            aria-controls="theme-panel"
+            tabindex={i === 0 ? '0' : '-1'}
+            data-slug={t.slug}
+            data-name={t.name}
+            data-price={priceLabel(t)}
+            data-buy={t.polarCheckoutUrl}
+            data-buylabel={t.buyLabel}
+            data-live={t.checkoutLive ? '1' : ''}
+            data-desc={t.description}
+            data-frame={t.frame}
+            data-still={t.still}
+            data-full={t.full}
+            data-osc-thumb={t.oscThumb}
+            data-osc-full={t.oscFull}
+            data-filter-thumb={t.filterThumb}
+            data-filter-full={t.filterFull}
+            data-clip={t.previewMp4}
+            data-clip-still={t.previewStill}
+            data-swatches={t.swatches.join(',')}>
+            <span class="dot" style={`background: linear-gradient(135deg, ${t.swatches[0] || '#333'} 0 50%, ${t.swatches[3] || t.swatches[1] || '#777'} 50% 100%)`}></span>
+            {t.name}
+          </button>
+        ))}
+      </div>
+      <div class="ts-step">
+        <button type="button" id="ts-prev">Previous</button>
+        <button type="button" id="ts-next">Next</button>
+      </div>
+
+      <article class="theme-card ts-card" id="theme-panel" role="tabpanel" aria-labelledby="tab-tau-ceti-hull">
+        <button type="button" class="shot ts-main" id="ts-main" data-full={hull.full} data-caption={`${hull.name}, full editor`} aria-label="Open the full editor">
+          <picture>
+            <source type="image/avif" id="ts-avif" srcset={`${hull.still}.avif 800w, ${hull.frame}.avif 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
+            <source type="image/webp" id="ts-webp" srcset={`${hull.still}.webp 800w, ${hull.frame}.webp 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
+            <img id="ts-img" src={`${hull.still}.jpg`} alt={`${hull.name}, full editor`} width="1600" height="1120" />
+          </picture>
+        </button>
+        <div class="tbody">
+          <div class="thead">
+            <h3 id="ts-name" aria-live="polite">{hull.name}</h3>
+            <span class="tprice" id="ts-price">{priceLabel(hull)}</span>
+          </div>
+          <p id="ts-desc">{hull.description}</p>
+          <ul class="shots ts-views">
+            <li>
+              <button type="button" class="shot ts-view" id="ts-view-clip" data-view="clip" data-caption={`${hull.name}, closer clip`} aria-label={`${hull.name}, closer clip`}>
+                <img id="ts-clip-still" src={hull.previewStill} alt="" width="1040" height="728" />
+                <span>Closer clip</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="shot ts-view" id="ts-view-osc" data-full={hull.oscFull} data-caption={`${hull.name}, oscillator close-up`}>
+                <picture>
+                  <source type="image/avif" id="ts-osc-avif" srcset={`${hull.oscThumb}.avif`} />
+                  <source type="image/webp" id="ts-osc-webp" srcset={`${hull.oscThumb}.webp`} />
+                  <img id="ts-osc" src={`${hull.oscThumb}.jpg`} alt={`${hull.name}, oscillator close-up`} width="845" height="360" />
+                </picture>
+                <span>Oscillator</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="shot ts-view" id="ts-view-filter" data-full={hull.filterFull} data-caption={`${hull.name}, filter close-up`}>
+                <picture>
+                  <source type="image/avif" id="ts-filter-avif" srcset={`${hull.filterThumb}.avif`} />
+                  <source type="image/webp" id="ts-filter-webp" srcset={`${hull.filterThumb}.webp`} />
+                  <img id="ts-filter" src={`${hull.filterThumb}.jpg`} alt={`${hull.name}, filter close-up`} width="915" height="360" />
+                </picture>
+                <span>Filter</span>
+              </button>
+            </li>
+          </ul>
+          <ul class="swatches" id="ts-swatches" aria-label={`${hull.name} colors`}>
+            {hull.swatches.map((c) => <li><span class="sw" style={`background:${c}`}></span><code>{c}</code></li>)}
+          </ul>
+          <div class="buyrow inst-buy">
+            {hull.checkoutLive
+              ? <a class="buy" id="ts-buy" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
+              : <span class="soon" id="ts-soon">Coming soon</span>}
+            {!hull.checkoutLive && <a class="buy" id="ts-buy" hidden href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>}
+            {hull.checkoutLive && <span class="soon" id="ts-soon" hidden>Coming soon</span>}
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="theme-list" id="theme-list">
     {groups.map((g) => (
       <div class:list={['tgroup', { pair: g.length > 1 }]}>
         {g.map((t) => (
-          <article class:list={['theme-card', { free: t.price === 0 }]} id={t.slug}>
+          <article class:list={['theme-card', { free: t.price === 0 }]} id={`theme-${t.slug}`}>
             <video class="theme-preview" data-poster={t.previewStill} muted playsinline loop preload="none" width="1040" height="728" aria-label={`${t.name} in the Zebra 3 editor`}>
               <source src={t.previewMp4} type="video/mp4" />
             </video>
@@ -138,6 +231,7 @@ function priceLabel(item) {
         ))}
       </div>
     ))}
+    </div>
   </section>
 
   <div class="two">
@@ -206,27 +300,177 @@ function priceLabel(item) {
       if (buy) buy.tabIndex = show ? 0 : -1;
     }).observe(hero);
   </script>
+  <dialog class="lb" id="cliplb" aria-label="Closer clip">
+    <form method="dialog"><button class="lbclose" aria-label="Close">Close</button></form>
+    <video id="clipvid" controls playsinline loop preload="none"></video>
+    <p id="clipcap"></p>
+  </dialog>
   <script>
-    // Play each preview while it is on screen, pause it when it scrolls away.
-    // With reduced motion on, show the controls and let people press play.
-    const vids = document.querySelectorAll('video.theme-preview');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      vids.forEach((v) => { v.controls = true; v.poster = v.dataset.poster; });
-    } else {
-      const po = new IntersectionObserver((entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) { const v = e.target; if (!v.poster) v.poster = v.dataset.poster; po.unobserve(v); }
-        }
-      }, { rootMargin: '400px 0px' });
-      vids.forEach((v) => po.observe(v));
-      const io = new IntersectionObserver((entries) => {
-        for (const e of entries) {
-          const v = e.target;
-          if (e.isIntersecting) { if (!v.poster) v.poster = v.dataset.poster; v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); }
-          else v.pause();
-        }
-      }, { threshold: 0.4 });
-      vids.forEach((v) => io.observe(v));
+    import { themeHash, slugFromHash } from '../../lib/zebra3-theme-hash.js';
+
+    const switcher = document.getElementById('theme-switcher');
+    const list = document.getElementById('theme-list');
+    const tabs = [...switcher.querySelectorAll('[role="tab"]')];
+    const slugs = tabs.map((t) => t.dataset.slug);
+    const panel = document.getElementById('theme-panel');
+    const mainBtn = document.getElementById('ts-main');
+    const avif = document.getElementById('ts-avif');
+    const webp = document.getElementById('ts-webp');
+    const img = document.getElementById('ts-img');
+    const nameEl = document.getElementById('ts-name');
+    const priceEl = document.getElementById('ts-price');
+    const descEl = document.getElementById('ts-desc');
+    const buy = document.getElementById('ts-buy');
+    const soon = document.getElementById('ts-soon');
+    const clipStill = document.getElementById('ts-clip-still');
+    const clipBtn = document.getElementById('ts-view-clip');
+    const oscBtn = document.getElementById('ts-view-osc');
+    const oscAvif = document.getElementById('ts-osc-avif');
+    const oscWebp = document.getElementById('ts-osc-webp');
+    const oscImg = document.getElementById('ts-osc');
+    const filterBtn = document.getElementById('ts-view-filter');
+    const filterAvif = document.getElementById('ts-filter-avif');
+    const filterWebp = document.getElementById('ts-filter-webp');
+    const filterImg = document.getElementById('ts-filter');
+    const swatchesEl = document.getElementById('ts-swatches');
+    const clipLb = document.getElementById('cliplb');
+    const clipVid = document.getElementById('clipvid');
+    const clipCap = document.getElementById('clipcap');
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function selectTheme(slug, { push = false } = {}) {
+      const tab = tabs.find((t) => t.dataset.slug === slug) || tabs[0];
+      const d = tab.dataset;
+      tabs.forEach((t) => {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+      });
+      panel.setAttribute('aria-labelledby', tab.id);
+
+      avif.srcset = `${d.still}.avif 800w, ${d.frame}.avif 1600w`;
+      webp.srcset = `${d.still}.webp 800w, ${d.frame}.webp 1600w`;
+      img.src = `${d.still}.jpg`;
+      img.alt = `${d.name}, full editor`;
+      mainBtn.dataset.full = d.full;
+      mainBtn.dataset.caption = `${d.name}, full editor`;
+      mainBtn.setAttribute('aria-label', `Open the full editor for ${d.name}`);
+
+      nameEl.textContent = d.name;
+      priceEl.textContent = d.price;
+      descEl.textContent = d.desc;
+
+      if (buy) {
+        buy.href = d.buy;
+        buy.textContent = d.buylabel;
+        buy.hidden = !d.live;
+      }
+      if (soon) soon.hidden = !!d.live;
+
+      clipStill.src = d.clipStill;
+      clipBtn.dataset.clip = d.clip;
+      clipBtn.dataset.caption = `${d.name}, closer clip`;
+      clipBtn.setAttribute('aria-label', `${d.name}, closer clip`);
+
+      oscAvif.srcset = `${d.oscThumb}.avif`;
+      oscWebp.srcset = `${d.oscThumb}.webp`;
+      oscImg.src = `${d.oscThumb}.jpg`;
+      oscImg.alt = `${d.name}, oscillator close-up`;
+      oscBtn.dataset.full = d.oscFull;
+      oscBtn.dataset.caption = `${d.name}, oscillator close-up`;
+
+      filterAvif.srcset = `${d.filterThumb}.avif`;
+      filterWebp.srcset = `${d.filterThumb}.webp`;
+      filterImg.src = `${d.filterThumb}.jpg`;
+      filterImg.alt = `${d.name}, filter close-up`;
+      filterBtn.dataset.full = d.filterFull;
+      filterBtn.dataset.caption = `${d.name}, filter close-up`;
+
+      const colors = (d.swatches || '').split(',').filter(Boolean);
+      swatchesEl.setAttribute('aria-label', `${d.name} colors`);
+      swatchesEl.innerHTML = colors.map((c) =>
+        `<li><span class="sw" style="background:${c}"></span><code>${c}</code></li>`
+      ).join('');
+
+      const hash = themeHash(d.slug);
+      if (push && location.hash !== hash) history.pushState({ slug: d.slug }, '', hash);
+    }
+
+    function slugFromLocation() {
+      return slugFromHash(location.hash, slugs) || slugs[0];
+    }
+
+    function step(delta) {
+      const i = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+      const n = (i + delta + tabs.length) % tabs.length;
+      tabs[n].focus();
+      selectTheme(tabs[n].dataset.slug, { push: true });
+    }
+
+    switcher.hidden = false;
+    list.hidden = true;
+    const initial = slugFromLocation();
+    selectTheme(initial, { push: false });
+    if (slugFromHash(location.hash, slugs)) {
+      document.getElementById('themes').scrollIntoView();
+    }
+
+    tabs.forEach((tab) => tab.addEventListener('click', () => {
+      selectTheme(tab.dataset.slug, { push: true });
+    }));
+    switcher.querySelector('.ts-tabs').addEventListener('keydown', (e) => {
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      let n = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') n = (i + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') n = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') n = 0;
+      else if (e.key === 'End') n = tabs.length - 1;
+      if (n < 0) return;
+      e.preventDefault();
+      tabs[n].focus();
+      selectTheme(tabs[n].dataset.slug, { push: true });
+    });
+    document.getElementById('ts-prev').addEventListener('click', () => step(-1));
+    document.getElementById('ts-next').addEventListener('click', () => step(1));
+    addEventListener('popstate', () => selectTheme(slugFromLocation(), { push: false }));
+
+    clipBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clipVid.pause();
+      clipVid.removeAttribute('src');
+      clipVid.load();
+      clipVid.preload = 'auto';
+      clipVid.src = clipBtn.dataset.clip;
+      clipVid.setAttribute('aria-label', clipBtn.dataset.caption);
+      clipCap.textContent = clipBtn.dataset.caption;
+      clipLb.showModal();
+      if (!reduceMotion) clipVid.play().catch(() => {});
+    });
+    function unloadClip() {
+      clipVid.pause();
+      clipVid.removeAttribute('src');
+      clipVid.load();
+    }
+    clipLb.addEventListener('close', unloadClip);
+    clipLb.addEventListener('click', (e) => { if (e.target === clipLb) clipLb.close(); });
+
+    // Play list previews only when the no-JS list is still visible.
+    if (!list.hidden) {
+      const vids = list.querySelectorAll('video.theme-preview');
+      if (reduceMotion) {
+        vids.forEach((v) => { v.controls = true; v.poster = v.dataset.poster; });
+      } else {
+        const io = new IntersectionObserver((entries) => {
+          for (const e of entries) {
+            const v = e.target;
+            if (e.isIntersecting) { if (!v.poster) v.poster = v.dataset.poster; v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); }
+            else v.pause();
+          }
+        }, { threshold: 0.4 });
+        vids.forEach((v) => io.observe(v));
+      }
     }
   </script>
   <dialog class="lb" id="lb" aria-label="Full size image">
@@ -256,7 +500,7 @@ function priceLabel(item) {
 
     // Lightbox for the viewer and every gallery shot.
     const lb = document.getElementById('lb'), lbimg = document.getElementById('lbimg'), lbcap = document.getElementById('lbcap');
-    const shots = [...document.querySelectorAll('.shot, .vbtn')];
+    const shots = [...document.querySelectorAll('.vbtn, #theme-switcher .shot:not([data-view="clip"]), #theme-list:not([hidden]) .shot')];
     let cur = 0;
     function show(i) {
       cur = (i + shots.length) % shots.length;
@@ -273,7 +517,30 @@ function priceLabel(item) {
 </Base>
 
 <style>
-  .cover.wide { aspect-ratio: 1200 / 605; object-fit: cover; width: 100%; height: auto; border-radius: 2px; }
+  #hero { grid-template-columns: minmax(0, 1.8fr) minmax(20rem, 1fr); gap: 2rem; align-items: center; }
+  #hero picture { display: block; }
+  @media (min-width: 821px) {
+    #hero picture { margin-left: -1.25rem; }
+  }
+  @media (max-width: 820px) {
+    #hero { grid-template-columns: 1fr; gap: 1.5rem; }
+    #hero picture { margin-left: 0; }
+  }
+  .cover.wide { aspect-ratio: 1200 / 605; object-fit: contain; width: 100%; height: auto; border-radius: 2px; display: block; }
+  .theme-switcher { margin-top: 1.25rem; }
+  .ts-step { display: flex; justify-content: space-between; gap: 1rem; margin: .85rem 0 1.15rem; }
+  .ts-step button { font: inherit; font-size: .95rem; background: none; border: 0; padding: 0; color: var(--fg); font-weight: 600; text-decoration: underline; text-decoration-color: var(--fg); text-underline-offset: 4px; cursor: pointer; }
+  .ts-card { margin: 0; }
+  .ts-main { all: unset; cursor: zoom-in; display: block; width: 100%; }
+  .ts-main img { width: 100%; height: auto; aspect-ratio: 1600 / 1120; object-fit: contain; display: block; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.22); background: var(--ink); }
+  .ts-views { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ts-view { width: 100%; }
+  .ts-view img { aspect-ratio: 3 / 2; width: 100%; }
+  .ts-view span { display: block; margin-top: .35rem; color: var(--muted); font-size: .9rem; }
+  #cliplb video { display: block; width: min(96vw, 64rem); height: auto; max-height: 84vh; margin: 0 auto; background: #000; }
+  @media (max-width: 40rem) {
+    .ts-views { grid-template-columns: 1fr; }
+  }
   .bundle-slot { align-items: flex-start; }
   .bundle-slot p { margin: .4rem 0 0; }
   .vframe { margin: 1.25rem 0 0; }
@@ -284,7 +551,7 @@ function priceLabel(item) {
   .vprice { color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
   .chip { font: inherit; font-size: .95rem; display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .8rem .45rem .5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); cursor: pointer; }
-  .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .chip[aria-pressed="true"], .chip[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .dot { width: 1.3rem; height: 1.3rem; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
   .tgroup { display: grid; gap: 1.25rem; margin-top: 1.5rem; grid-template-columns: 1fr; }
   .tgroup.pair { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
@@ -293,6 +560,8 @@ function priceLabel(item) {
   .shots { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: .4rem; }
   .shot { all: unset; cursor: zoom-in; display: block; }
   .shot img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: left center; display: block; border-radius: 3px; border: 1px solid var(--line); }
+  #ts-main img { width: 100%; height: auto; aspect-ratio: 1600 / 1120; object-fit: contain; object-position: center; display: block; border-radius: 4px; border: 0; box-shadow: 0 18px 40px rgba(0,0,0,.22); background: var(--ink); }
+  .ts-card { overflow: visible; }
   .swatches { list-style: none; padding: 0; margin: .8rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem .9rem; }
   .swatches li { display: flex; align-items: center; gap: .35rem; }
   .sw { width: 1.4rem; height: 1.4rem; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
@@ -315,4 +584,5 @@ function priceLabel(item) {
   .theme-card p { margin: 0; color: var(--muted); font-size: .95rem; flex: 1; }
   .inst-buy { margin: .7rem 0 0; margin-bottom: 0; }
   .box code { font-size: .86em; word-break: break-all; }
+  .theme-card.ts-card { overflow: visible; }
 </style>
