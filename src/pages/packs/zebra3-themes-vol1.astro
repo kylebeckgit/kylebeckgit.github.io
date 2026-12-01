@@ -7,12 +7,14 @@ import {
   bundle,
   checkoutLive,
   reopenWindowNote,
+  groups,
 } from '../../data/zebra3-themes-vol1.js';
 import packs from '../../data/packs.json';
 
 const others = packs.filter((x) => x.slug !== bundle.slug);
 const packOg = new URL(bundle.cover, 'https://kyle-beck.com').href;
 
+const H = '/packs/zebra3-themes-vol1/hero';
 function priceLabel(item) {
   if (item.price === 0) return 'Free';
   return `$${item.price}`;
@@ -21,15 +23,19 @@ function priceLabel(item) {
 <Base
   title="Zebra 3 Themes Vol 1"
   path="/packs/zebra3-themes-vol1/"
-  description="Thirteen colour themes for u-he Zebra 3 by Kyle Beck. Tau Ceti Hull is free; additional themes are $1, or $7 for all 13."
+  description="13 colour themes for u-he Zebra 3 by Kyle Beck. Tau Ceti Hull is free. The others are $1 each, or $7 for all 13."
   ogImage={packOg}
 >
   <p class="crumb"><a href="/packs/">Packs</a></p>
   <section class="hero" id="hero">
-    <img class="cover wide" src={bundle.cover} alt="" width="1200" height="630" />
+    <picture>
+      <source type="image/avif" srcset={`${H}-1200.avif 1200w, ${H}-2400.avif 2400w`} sizes="(min-width: 60rem) 34rem, 100vw" />
+      <source type="image/webp" srcset={`${H}-1200.webp 1200w, ${H}-2400.webp 2400w`} sizes="(min-width: 60rem) 34rem, 100vw" />
+      <img class="cover wide" src={bundle.cover} alt="One Zebra 3 editor split into 13 diagonal bands, one per Vol 1 theme" width="1200" height="630" fetchpriority="high" />
+    </picture>
     <div class="hero-body">
       <h1>Zebra 3 Themes Vol 1</h1>
-      <p class="pitch">Thirteen colour skins for Zebra 3. Tau Ceti Hull is free; the rest are $1 each, or $7 for the lot.</p>
+      <p class="pitch">I made 13 colour themes for u-he Zebra 3. Tau Ceti Hull is free. The other 12 are $1 each, or $7 for all 13.</p>
       <p class="price">Hull free · $1 each · $7 for all 13</p>
       <div class="buyrow">
         {bundle.checkoutLive
@@ -39,13 +45,43 @@ function priceLabel(item) {
           ? <a class="sec-link" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
           : <a class="sec-link" href="#themes">See the themes</a>}
       </div>
-      <p class="fine">For u-he Zebra 3. Checkout is on Polar; the download link arrives by email.</p>
+      <p class="fine">You need u-he Zebra 3. Checkout is on Polar, and the download link comes by email.</p>
       <nav class="jump" aria-label="On this page">
-        <a href="#bundle">The bundle</a>
+        <a href="#viewer">Compare</a>
         <a href="#themes">The themes</a>
+        <a href="#bundle">The bundle</a>
         <a href="#works">How to install</a>
         <a href="#faq">FAQ</a>
       </nav>
+    </div>
+  </section>
+
+  <section class="block viewer" id="viewer">
+    <h2>Compare the themes</h2>
+    <p class="note">Same patch and layout in every picture, captured from Zebra 3 at 200%. Pick a theme to switch the editor. Click the picture to see it full size.</p>
+    <figure class="vframe">
+      <button class="vbtn" type="button" data-full={hull.full} data-caption={`${hull.name}, full editor`} aria-label="Open full size">
+        <picture>
+          <source type="image/avif" srcset={`${hull.still}.avif 800w, ${hull.frame}.avif 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
+          <source type="image/webp" srcset={`${hull.still}.webp 800w, ${hull.frame}.webp 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
+          <img id="vimg" src={`${hull.still}.jpg`} alt={`${hull.name} in the Zebra 3 editor`} width="1600" height="1120" loading="lazy" />
+        </picture>
+      </button>
+      <figcaption class="vcap">
+        <span class="vname" id="vname">{hull.name}</span>
+        <span class="vprice" id="vprice">{priceLabel(hull)}</span>
+        <a class="sec-link" id="vbuy" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
+      </figcaption>
+    </figure>
+    <div class="chips" role="group" aria-label="Choose a theme">
+      {themes.map((t, i) => (
+        <button type="button" class="chip" aria-pressed={i === 0 ? 'true' : 'false'}
+          data-slug={t.slug} data-name={t.name} data-price={priceLabel(t)} data-buy={t.polarCheckoutUrl} data-buylabel={t.buyLabel}
+          data-frame={t.frame} data-still={t.still} data-full={t.full}>
+          <span class="dot" style={`background: linear-gradient(135deg, ${t.swatches[0] || '#333'} 0 50%, ${t.swatches[3] || t.swatches[1] || '#777'} 50% 100%)`}></span>
+          {t.name}
+        </button>
+      ))}
     </div>
   </section>
 
@@ -61,45 +97,54 @@ function priceLabel(item) {
 
   <section class="block" id="themes">
     <h2>The themes</h2>
-    <p class="note">Tau Ceti Hull is free. Each of the others is $1 on its own.</p>
-    <ul class="theme-grid">
-      {themes.map((t) => (
-        <li class:list={['theme-card', { free: t.price === 0 }]}>
-          <video
-            class="theme-preview"
-            poster={t.previewStill}
-            muted
-            playsinline
-            loop
-            preload="none"
-            controls
-            width="1600"
-            height="1140"
-          >
-            <source src={t.previewMp4} type="video/mp4" />
-          </video>
-          <div class="tbody">
-            <div class="thead">
-              <h3>{t.name}</h3>
-              <span class="tprice">{priceLabel(t)}</span>
+    <p class="note">Each clip is a screen recording of Zebra 3 with that theme loaded. Under it are the full editor and close-ups of the oscillator and filter, then the main colours sampled from the editor. Most themes come in pairs: a base colour and a version with different highlights. Hull is free, and the others are $1 each.</p>
+    {groups.map((g) => (
+      <div class:list={['tgroup', { pair: g.length > 1 }]}>
+        {g.map((t) => (
+          <article class:list={['theme-card', { free: t.price === 0 }]} id={t.slug}>
+            <video class="theme-preview" data-poster={t.previewStill} muted playsinline loop preload="none" width="1040" height="728" aria-label={`${t.name} in the Zebra 3 editor`}>
+              <source src={t.previewMp4} type="video/mp4" />
+            </video>
+            <div class="tbody">
+              <div class="thead">
+                <h3>{t.name}</h3>
+                <span class="tprice">{priceLabel(t)}</span>
+              </div>
+              <p>{t.description}</p>
+              <ul class="shots">
+                <li><button type="button" class="shot" data-full={t.full} data-caption={`${t.name}, full editor`}>
+                  <picture><source type="image/avif" srcset={`${t.still}.avif`} /><source type="image/webp" srcset={`${t.still}.webp`} />
+                  <img src={`${t.still}.jpg`} alt={`${t.name}, full editor`} width="800" height="560" loading="lazy" decoding="async" /></picture>
+                </button></li>
+                <li><button type="button" class="shot" data-full={t.oscFull} data-caption={`${t.name}, oscillator close-up`}>
+                  <picture><source type="image/avif" srcset={`${t.oscThumb}.avif`} /><source type="image/webp" srcset={`${t.oscThumb}.webp`} />
+                  <img src={`${t.oscThumb}.jpg`} alt={`${t.name}, oscillator close-up`} width="845" height="360" loading="lazy" decoding="async" /></picture>
+                </button></li>
+                <li><button type="button" class="shot" data-full={t.filterFull} data-caption={`${t.name}, filter close-up`}>
+                  <picture><source type="image/avif" srcset={`${t.filterThumb}.avif`} /><source type="image/webp" srcset={`${t.filterThumb}.webp`} />
+                  <img src={`${t.filterThumb}.jpg`} alt={`${t.name}, filter close-up`} width="915" height="360" loading="lazy" decoding="async" /></picture>
+                </button></li>
+              </ul>
+              <ul class="swatches" aria-label={`${t.name} colours`}>
+                {t.swatches.map((c) => <li><span class="sw" style={`background:${c}`}></span><code>{c}</code></li>)}
+              </ul>
+              <div class="buyrow inst-buy">
+                {t.checkoutLive
+                  ? <a class="buy" href={t.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{t.buyLabel}</a>
+                  : <span class="soon">Coming soon</span>}
+              </div>
             </div>
-            <p>{t.description}</p>
-            <div class="buyrow inst-buy">
-              {t.checkoutLive
-                ? <a class="buy" href={t.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{t.buyLabel}</a>
-                : <span class="soon">Coming soon</span>}
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
+          </article>
+        ))}
+      </div>
+    ))}
   </section>
 
   <div class="two">
     <section class="block box" id="inside">
       <h2>What's inside</h2>
       <table class="spec"><tbody>
-        <tr><th scope="row">Themes</th><td>13 colour skins for Zebra 3</td></tr>
+        <tr><th scope="row">Themes</th><td>13 colour themes for Zebra 3</td></tr>
         <tr><th scope="row">Free theme</th><td>Tau Ceti Hull</td></tr>
         <tr><th scope="row">On their own</th><td>$1 each for the other twelve</td></tr>
         <tr><th scope="row">Bundle</th><td>All 13 for $7</td></tr>
@@ -108,7 +153,7 @@ function priceLabel(item) {
     </section>
     <section class="block box dark" id="works">
       <h2>How to install</h2>
-      <p><strong>u-he Zebra 3</strong> (tested on build 22175, Mac; should work on Windows and Linux too)</p>
+      <p>I tested these in <strong>u-he Zebra 3</strong> build 22175 on a Mac. They are plain text and SVG files, so they should work on Windows and Linux too.</p>
       <ol>
         <li>Close any open Zebra 3 windows, or quit your DAW.</li>
         <li>Copy each theme folder from Themes into Zebra's Themes folder. Don't rename the folders.</li>
@@ -125,13 +170,13 @@ function priceLabel(item) {
     <h2>FAQ</h2>
     <dl class="faq">
       <dt>Do I have to buy the whole pack?</dt>
-      <dd>No. Tau Ceti Hull is free. Any other theme is $1 on its own. The $7 bundle is there if you want all thirteen.</dd>
+      <dd>No. Tau Ceti Hull is free and the others are $1 each. The $7 bundle gets you all 13.</dd>
       <dt>Why close the Zebra window after I switch themes?</dt>
-      <dd>{reopenWindowNote} Switching the theme in the menu isn't enough for those graphics.</dd>
+      <dd>Changing the theme in the menu doesn't redraw everything. Until you close the Zebra window and open it again, some graphics, mostly the filter curves, keep the old theme's colours.</dd>
       <dt>Can I use these in paid work?</dt>
-      <dd>Yes. Use them on your own computers, for any kind of work, paid or not. Please don't sell, share or re-upload the theme files themselves.</dd>
+      <dd>Yes. Use them on your own computers for any work, paid or not. Please don't sell, share or re-upload the theme files.</dd>
       <dt>Are these official u-he themes?</dt>
-      <dd>No. Zebra, Zebra 3, Zebralette and u-he are trademarks of u-he (Heckmann Audio GmbH). These skins are my own work and aren't made or endorsed by u-he. They only change how Zebra 3 looks; the synth itself isn't included.</dd>
+      <dd>No. I made them, and u-he doesn't make or endorse them. Zebra, Zebra 3, Zebralette and u-he are trademarks of u-he (Heckmann Audio GmbH). The themes only change how Zebra 3 looks. The synth isn't included.</dd>
     </dl>
   </section>
 
@@ -161,6 +206,69 @@ function priceLabel(item) {
       if (buy) buy.tabIndex = show ? 0 : -1;
     }).observe(hero);
   </script>
+  <script>
+    // Play each preview while it is on screen, pause it when it scrolls away.
+    // With reduced motion on, show the controls and let people press play.
+    const vids = document.querySelectorAll('video.theme-preview');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      vids.forEach((v) => { v.controls = true; v.poster = v.dataset.poster; });
+    } else {
+      const po = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) { const v = e.target; if (!v.poster) v.poster = v.dataset.poster; po.unobserve(v); }
+        }
+      }, { rootMargin: '400px 0px' });
+      vids.forEach((v) => po.observe(v));
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          const v = e.target;
+          if (e.isIntersecting) { if (!v.poster) v.poster = v.dataset.poster; v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); }
+          else v.pause();
+        }
+      }, { threshold: 0.4 });
+      vids.forEach((v) => io.observe(v));
+    }
+  </script>
+  <dialog class="lb" id="lb" aria-label="Full size image">
+    <form method="dialog"><button class="lbclose" aria-label="Close">Close</button></form>
+    <img id="lbimg" alt="" />
+    <p id="lbcap"></p>
+    <div class="lbnav"><button type="button" id="lbprev">Previous</button><button type="button" id="lbnext">Next</button></div>
+  </dialog>
+  <script>
+    // Theme viewer: one frame, chips switch it.
+    const vimg = document.getElementById('vimg');
+    const vpic = vimg.closest('picture');
+    const vbtn = document.querySelector('.vbtn');
+    const chips = document.querySelectorAll('.chip');
+    chips.forEach((c) => c.addEventListener('click', () => {
+      const d = c.dataset;
+      const [avif, webp] = vpic.querySelectorAll('source');
+      avif.srcset = `${d.still}.avif 800w, ${d.frame}.avif 1600w`;
+      webp.srcset = `${d.still}.webp 800w, ${d.frame}.webp 1600w`;
+      vimg.src = `${d.still}.jpg`; vimg.alt = `${d.name} in the Zebra 3 editor`;
+      vbtn.dataset.full = d.full; vbtn.dataset.caption = `${d.name}, full editor`;
+      document.getElementById('vname').textContent = d.name;
+      document.getElementById('vprice').textContent = d.price;
+      const b = document.getElementById('vbuy'); b.href = d.buy; b.textContent = d.buylabel;
+      chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+    }));
+
+    // Lightbox for the viewer and every gallery shot.
+    const lb = document.getElementById('lb'), lbimg = document.getElementById('lbimg'), lbcap = document.getElementById('lbcap');
+    const shots = [...document.querySelectorAll('.shot, .vbtn')];
+    let cur = 0;
+    function show(i) {
+      cur = (i + shots.length) % shots.length;
+      const d = shots[cur].dataset;
+      lbimg.src = d.full; lbimg.alt = d.caption; lbcap.textContent = d.caption;
+    }
+    shots.forEach((el, i) => el.addEventListener('click', () => { show(i); lb.showModal(); }));
+    document.getElementById('lbprev').addEventListener('click', () => show(cur - 1));
+    document.getElementById('lbnext').addEventListener('click', () => show(cur + 1));
+    lb.addEventListener('click', (e) => { if (e.target === lb) lb.close(); });
+    lb.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') show(cur + 1); if (e.key === 'ArrowLeft') show(cur - 1); });
+  </script>
   {checkoutLive && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
 </Base>
 
@@ -168,10 +276,38 @@ function priceLabel(item) {
   .cover.wide { aspect-ratio: 1200 / 630; object-fit: cover; width: 100%; height: auto; border-radius: 2px; }
   .bundle-slot { align-items: flex-start; }
   .bundle-slot p { margin: .4rem 0 0; }
+  .vframe { margin: 1.25rem 0 0; }
+  .vbtn { all: unset; cursor: zoom-in; display: block; width: 100%; }
+  .vbtn img { width: 100%; height: auto; aspect-ratio: 1600 / 1120; display: block; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.22); background: var(--ink); }
+  .vcap { display: flex; gap: 1rem; align-items: baseline; margin-top: .8rem; flex-wrap: wrap; }
+  .vname { font-weight: 650; font-size: 1.2rem; }
+  .vprice { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .chip { font: inherit; font-size: .95rem; display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .8rem .45rem .5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); cursor: pointer; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .dot { width: 1.3rem; height: 1.3rem; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+  .tgroup { display: grid; gap: 1.25rem; margin-top: 1.5rem; grid-template-columns: 1fr; }
+  .tgroup.pair { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+  .tgroup:not(.pair) .theme-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  @media (max-width: 52rem) { .tgroup:not(.pair) .theme-card { display: flex; } }
+  .shots { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: .4rem; }
+  .shot { all: unset; cursor: zoom-in; display: block; }
+  .shot img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: left center; display: block; border-radius: 3px; border: 1px solid var(--line); }
+  .swatches { list-style: none; padding: 0; margin: .8rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem .9rem; }
+  .swatches li { display: flex; align-items: center; gap: .35rem; }
+  .sw { width: 1.4rem; height: 1.4rem; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+  .swatches code { font-size: .8rem; color: var(--muted); }
+  .lb { border: 0; padding: 0; background: transparent; max-width: 96vw; max-height: 96vh; color: #f2ede3; }
+  .lb::backdrop { background: rgba(10,10,10,.88); }
+  .lb img { max-width: 96vw; max-height: 84vh; display: block; margin: 0 auto; }
+  .lb p { text-align: center; margin: .6rem 0 0; }
+  .lbclose, .lbnav button { font: inherit; background: none; border: 1px solid rgba(242,237,227,.5); color: inherit; border-radius: 3px; padding: .35rem .8rem; cursor: pointer; }
+  .lb form { text-align: right; margin-bottom: .5rem; }
+  .lbnav { display: flex; justify-content: center; gap: .8rem; margin-top: .6rem; }
   .theme-grid { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); }
-  .theme-card { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); display: flex; flex-direction: column; }
+  .theme-card { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); display: flex; flex-direction: column; scroll-margin-top: 1rem; }
   .theme-card.free { border-color: var(--fg); }
-  .theme-preview { width: 100%; height: auto; aspect-ratio: 1600 / 1140; object-fit: cover; background: var(--ink); display: block; }
+  .theme-preview { width: 100%; height: auto; aspect-ratio: 1040 / 728; object-fit: cover; background: var(--ink); display: block; }
   .tbody { padding: 1rem 1.1rem 1.15rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; }
   .thead { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
   .theme-card h3 { margin: 0; font-size: 1.2rem; }
