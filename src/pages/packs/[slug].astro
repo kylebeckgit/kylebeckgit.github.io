@@ -6,7 +6,7 @@ import BuyLink from '../../components/BuyLink.astro';
 import packs from '../../data/packs.json';
 import { isLiveUrl } from '../../lib/links.js';
 import { isPlaceholder, mediaSrc, visible } from '../../lib/copy.js';
-export function getStaticPaths(){ return packs.map((p) => ({ params:{ slug:p.slug }, props:{ p } })); }
+export function getStaticPaths(){ return packs.filter((p) => p.slug !== 'zebra3-themes-vol1').map((p) => ({ params:{ slug:p.slug }, props:{ p } })); }
 const { p } = Astro.props;
 // Free sampler toggle: packs.json demo.mode, or PUBLIC_DEMO_MODE=email-required|email-optional
 const demoMode = import.meta.env.PUBLIC_DEMO_MODE || p.demo.mode;

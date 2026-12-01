@@ -7,11 +7,16 @@ import packs from '../data/packs.json';
 import presets from '../data/tonverk_presets.json';
 import copy from '../data/copy.json';
 import { isLiveUrl } from '../lib/links.js';
+import { POLAR_EMBED_SCRIPT } from '../lib/polar.js';
+import { bundle as themesBundle, hull as themesHull, checkoutLive as themesCheckoutLive } from '../data/zebra3-themes-vol1.js';
 import { aboutInNav, isPlaceholder, mediaSrc, visible } from '../lib/copy.js';
-const f = packs[0];
-const buyLive = isLiveUrl(f.buyUrl);
-const samplerLive = f.showSampler && isLiveUrl(f.demo.lsCheckoutUrl);
-const checkoutLive = buyLive || samplerLive;
+const f = packs.find((p) => p.slug === 'zebra3-themes-vol1') || packs[0];
+const isThemesPack = f.slug === 'zebra3-themes-vol1';
+const buyLive = isThemesPack ? themesBundle.checkoutLive : isLiveUrl(f.buyUrl);
+const samplerLive = !isThemesPack && f.showSampler && isLiveUrl(f.demo.lsCheckoutUrl);
+const checkoutLive = buyLive || samplerLive || (isThemesPack && themesCheckoutLive);
+const lemonCheckout = checkoutLive && !isThemesPack;
+const polarCheckout = isThemesPack && themesCheckoutLive;
 const bioLine = visible(copy.bioLine);
 const aboutText = visible(copy.homeAbout);
 const photoSrc = mediaSrc(copy.homePhoto);
@@ -33,11 +38,19 @@ const freebies = presets
       <p class="pitch">{f.pitch}</p>
       <p class="price">{f.price}</p>
       <div class="buyrow">
-        <BuyLink href={f.buyUrl} label={f.buyLabel || 'Buy'} />
+        {isThemesPack
+          ? (themesBundle.checkoutLive
+            ? <a class="buy" href={themesBundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{themesBundle.buyLabel}</a>
+            : <span class="soon">Coming soon</span>)
+          : <BuyLink href={f.buyUrl} label={f.buyLabel || 'Buy'} />}
+        {isThemesPack && (themesHull.checkoutLive
+          ? <a class="sec-link" href={themesHull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{themesHull.buyLabel}</a>
+          : null)}
         {samplerLive && <a class="sec-link lemonsqueezy-button" href={f.demo.lsCheckoutUrl}>Free sampler</a>}
         <a class="sec-link" href={`/packs/${f.slug}/`}>What's inside</a>
       </div>
-      {buyLive && f.buyNote && <p class="fine">{f.buyNote}</p>}
+      {isThemesPack && <p class="fine">For u-he Zebra 3. Checkout is on Polar.</p>}
+      {!isThemesPack && buyLive && f.buyNote && <p class="fine">{f.buyNote}</p>}
       {f.showDemos && demos.length > 0 && <DemoList demos={demos.slice(0, 1)} />}
     </div>
   </section>
@@ -74,5 +87,6 @@ const freebies = presets
       <p>{showAbout && <a href="/about/">More about me</a>}{showAbout && ' · '}<a href="mailto:kyle@kyle-beck.com">kyle@kyle-beck.com</a></p>
     </div>
   </section>}
-  {checkoutLive && <script is:inline src="https://app.lemonsqueezy.com/js/lemon.js" defer></script>}
+  {lemonCheckout && <script is:inline src="https://app.lemonsqueezy.com/js/lemon.js" defer></script>}
+  {polarCheckout && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
 </Base>

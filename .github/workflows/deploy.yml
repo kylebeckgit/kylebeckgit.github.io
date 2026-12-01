@@ -56,6 +56,10 @@ jobs:
             echo "the lovesac article is linked from another page"
             exit 1
           fi
+          if find dist -iname '*.zip' | grep -E 'Zebra3-Theme-|KyleBeck-Zebra3-Themes'; then
+            echo "paid theme zips must not be published in the site build"
+            exit 1
+          fi
           if grep -R -n "LS_VARIANT_ID_TODO" dist --include='*.html'; then
             echo "placeholder Lemon Squeezy URL is linked in the build"
             exit 1
@@ -78,8 +82,13 @@ jobs:
           test ! -e dist/plus3-doremidi-guide.html
           test ! -e dist/.nojekyll
           test ! -e .nojekyll
-          grep -q "Coming soon" dist/index.html
           grep -q "Coming soon" dist/packs/chordspeak-tonverk/index.html
+          grep -q "buy.polar.sh/polar_cl_" dist/packs/zebra3-themes-vol1/index.html
+          grep -q "buy.polar.sh/polar_cl_" dist/index.html
+          if grep -q "Coming soon" dist/packs/zebra3-themes-vol1/index.html; then
+            echo "Vol 1 pack page still says Coming soon"
+            exit 1
+          fi
           grep -q "Musician" dist/about/index.html
           grep -qx "kyle-beck.com" dist/CNAME
           test -f dist/fonts/archivo/archivo-latin-wdth-normal.woff2
