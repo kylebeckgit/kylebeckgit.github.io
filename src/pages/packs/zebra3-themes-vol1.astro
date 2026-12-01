@@ -184,7 +184,6 @@ function priceLabel(item) {
               ? <a class="buy" id="ts-buy" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
               : <span class="soon" id="ts-soon">Coming soon</span>}
             {!hull.checkoutLive && <a class="buy" id="ts-buy" hidden href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>}
-            {hull.checkoutLive && <span class="soon" id="ts-soon" hidden>Coming soon</span>}
           </div>
         </div>
       </article>
