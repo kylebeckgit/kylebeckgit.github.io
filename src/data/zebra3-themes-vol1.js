@@ -55,13 +55,13 @@ function theme(fields) {
 
 export const themes = [
   theme({
-    name: 'Tau Ceti Hull',
+    name: 'Tau Ceti',
     slug: 'tau-ceti-hull',
     price: 0,
     buyLabel: 'Download free',
     polarCheckoutUrl: POLAR_CHECKOUT_TAU_CETI_HULL,
     polarCheckoutConstant: 'POLAR_CHECKOUT_TAU_CETI_HULL',
-    description: 'Cool charcoal with pale graph lines that are easy to read. This one is free.',
+    description: 'One of my personal favorites. Cool charcoal with pale graph lines that are easy to read. This one is free.',
   }),
   theme({
     name: 'Zebralettish',
@@ -124,7 +124,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_GRAPHITE,
     polarCheckoutConstant: 'POLAR_CHECKOUT_GRAPHITE',
-    description: 'Cool grey, with very little extra colour.',
+    description: 'Cool grey, with very little extra color.',
   }),
   theme({
     name: 'Graphite Ember',
@@ -195,7 +195,7 @@ export const bundle = {
   cover: '/packs/zebra3-themes-vol1/cover.jpg',
   coverSquare: '/packs/zebra3-themes-vol1/cover-square.jpg',
   description:
-    'One download with all 13 themes: Tau Ceti Hull, Zebralettish, Hollow Wing, Moss, Moss Brass, Burgundy Teal, Burgundy Ivory, Graphite, Graphite Ember, Terracotta, Terracotta Sage, Midnight Plum and Midnight Lilac. Hull is also free on its own.',
+    'One download with all 13 themes: Tau Ceti, Zebralettish, Hollow Wing, Moss, Moss Brass, Burgundy Teal, Burgundy Ivory, Graphite, Graphite Ember, Terracotta, Terracotta Sage, Midnight Plum and Midnight Lilac. Tau Ceti is also free on its own.',
 };
 
 export const paidThemes = themes.filter((t) => t.price > 0);
@@ -203,4 +203,4 @@ export const paidThemes = themes.filter((t) => t.price > 0);
 export const checkoutLive = bundle.checkoutLive || themes.some((t) => t.checkoutLive);
 
 export const reopenWindowNote =
-  'After you switch themes, close the Zebra window and open it again. Until you do, some graphics, mostly the filter curves, keep the old theme\'s colours.';
+  'After you switch themes, close the Zebra window and open it again. Until you do, some graphics, mostly the filter curves, keep the old theme\'s colors.';

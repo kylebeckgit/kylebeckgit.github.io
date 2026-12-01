@@ -23,7 +23,7 @@ function priceLabel(item) {
 <Base
   title="Zebra 3 Themes Vol 1"
   path="/packs/zebra3-themes-vol1/"
-  description="13 colour themes for u-he Zebra 3 by Kyle Beck. Tau Ceti Hull is free. The others are $1 each, or $7 for all 13."
+  description="13 color themes for u-he Zebra 3 by Kyle Beck. Tau Ceti is free. The others are $1 each, or $7 for all 13."
   ogImage={packOg}
 >
   <p class="crumb"><a href="/packs/">Packs</a></p>
@@ -35,8 +35,8 @@ function priceLabel(item) {
     </picture>
     <div class="hero-body">
       <h1>Zebra 3 Themes Vol 1</h1>
-      <p class="pitch">I made 13 colour themes for u-he Zebra 3. Tau Ceti Hull is free. The other 12 are $1 each, or $7 for all 13.</p>
-      <p class="price">Hull free · $1 each · $7 for all 13</p>
+      <p class="pitch">13 color themes for u-he Zebra 3.</p>
+      <p class="price">Tau Ceti free · $1 each · $7 for all 13</p>
       <div class="buyrow">
         {bundle.checkoutLive
           ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
@@ -45,7 +45,7 @@ function priceLabel(item) {
           ? <a class="sec-link" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
           : <a class="sec-link" href="#themes">See the themes</a>}
       </div>
-      <p class="fine">You need u-he Zebra 3. Checkout is on Polar, and the download link comes by email.</p>
+      <p class="fine">Zebra 3 required (if that wasn't obvious :P). Checkout through my shop on Polar to get the downloads.</p>
       <nav class="jump" aria-label="On this page">
         <a href="#viewer">Compare</a>
         <a href="#themes">The themes</a>
@@ -97,7 +97,7 @@ function priceLabel(item) {
 
   <section class="block" id="themes">
     <h2>The themes</h2>
-    <p class="note">Each clip is a screen recording of Zebra 3 with that theme loaded. Under it are the full editor and close-ups of the oscillator and filter, then the main colours sampled from the editor. Most themes come in pairs: a base colour and a version with different highlights. Hull is free, and the others are $1 each.</p>
+    <p class="note">Each clip is a screen recording of Zebra 3 with that theme loaded. Under it are the full editor and close-ups of the oscillator and filter, then the main colors sampled from the editor. Most themes come in pairs: a base color and a version with different highlights. Tau Ceti is free, and the others are $1 each.</p>
     {groups.map((g) => (
       <div class:list={['tgroup', { pair: g.length > 1 }]}>
         {g.map((t) => (
@@ -125,7 +125,7 @@ function priceLabel(item) {
                   <img src={`${t.filterThumb}.jpg`} alt={`${t.name}, filter close-up`} width="915" height="360" loading="lazy" decoding="async" /></picture>
                 </button></li>
               </ul>
-              <ul class="swatches" aria-label={`${t.name} colours`}>
+              <ul class="swatches" aria-label={`${t.name} colors`}>
                 {t.swatches.map((c) => <li><span class="sw" style={`background:${c}`}></span><code>{c}</code></li>)}
               </ul>
               <div class="buyrow inst-buy">
@@ -144,8 +144,8 @@ function priceLabel(item) {
     <section class="block box" id="inside">
       <h2>What's inside</h2>
       <table class="spec"><tbody>
-        <tr><th scope="row">Themes</th><td>13 colour themes for Zebra 3</td></tr>
-        <tr><th scope="row">Free theme</th><td>Tau Ceti Hull</td></tr>
+        <tr><th scope="row">Themes</th><td>13 color themes for Zebra 3</td></tr>
+        <tr><th scope="row">Free theme</th><td>Tau Ceti</td></tr>
         <tr><th scope="row">On their own</th><td>$1 each for the other twelve</td></tr>
         <tr><th scope="row">Bundle</th><td>All 13 for $7</td></tr>
         <tr><th scope="row">Format</th><td>Zebra 3 theme folders (plain text and SVG)</td></tr>
@@ -170,9 +170,9 @@ function priceLabel(item) {
     <h2>FAQ</h2>
     <dl class="faq">
       <dt>Do I have to buy the whole pack?</dt>
-      <dd>No. Tau Ceti Hull is free and the others are $1 each. The $7 bundle gets you all 13.</dd>
+      <dd>No. Tau Ceti is free and the others are $1 each. The $7 bundle gets you all 13.</dd>
       <dt>Why close the Zebra window after I switch themes?</dt>
-      <dd>Changing the theme in the menu doesn't redraw everything. Until you close the Zebra window and open it again, some graphics, mostly the filter curves, keep the old theme's colours.</dd>
+      <dd>Changing the theme in the menu doesn't redraw everything. Until you close the Zebra window and open it again, some graphics, mostly the filter curves, keep the old theme's colors.</dd>
       <dt>Can I use these in paid work?</dt>
       <dd>Yes. Use them on your own computers for any work, paid or not. Please don't sell, share or re-upload the theme files.</dd>
       <dt>Are these official u-he themes?</dt>

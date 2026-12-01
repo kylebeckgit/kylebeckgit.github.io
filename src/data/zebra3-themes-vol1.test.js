@@ -43,7 +43,7 @@ const CONSTANTS = {
 
 test('Vol 1 has 13 themes, Hull free, the rest $1, and a $7 bundle', () => {
   assert.equal(themes.length, 13);
-  assert.equal(hull.name, 'Tau Ceti Hull');
+  assert.equal(hull.name, 'Tau Ceti');
   assert.equal(hull.price, 0);
   assert.equal(themes.filter((t) => t.price === 1).length, 12);
   assert.equal(bundle.name, 'Zebra 3 Themes Vol 1 (all 13)');
