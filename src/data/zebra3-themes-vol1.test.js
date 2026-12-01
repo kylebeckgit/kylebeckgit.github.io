@@ -100,7 +100,13 @@ test('the pack page has a theme switcher, a no-JS list, and unchanged Polar link
   assert.match(page, /class="shot ts-main"/);
   assert.match(page, /data-view="clip"/);
   assert.match(page, /preload="none"/);
-  assert.match(page, /minmax\(0, 1\.8fr\) minmax\(20rem, 1fr\)/);
+  // Stacked hero: one column, image above the text.
+  assert.match(page, /#hero \{ grid-template-columns: 1fr;/);
+  assert.doesNotMatch(page, /minmax\(0, 1\.8fr\) minmax\(20rem, 1fr\)/);
+  const hero = page.slice(page.indexOf('id="hero"'), page.indexOf('id="themes"'));
+  assert.ok(hero.includes('<picture>'));
+  assert.ok(hero.includes('class="hero-body"'));
+  assert.ok(hero.indexOf('<picture>') < hero.indexOf('class="hero-body"'));
   assert.equal(page.includes('id={`theme-${t.slug}`}'), true);
   // Links stay bound to the named Polar constants in the data module.
   assert.match(page, /t\.polarCheckoutUrl/);
