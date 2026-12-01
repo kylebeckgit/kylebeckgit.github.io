@@ -23,7 +23,7 @@ astro/z3-describe-preview.PV4u4IDL.css
 astro/z3-describe-preview.astro_astro_type_script_index_0_lang.paQQlpp0.js
 astro/z3-webgpu.astro_astro_type_script_index_0_lang.Dmw-K1mO.js
 astro/z3-webgpu.kj1TRWLu.css
-astro/zebra3-themes-vol1.DupsRUyk.css
+astro/zebra3-themes-vol1.BC4nzsBP.css
 contact/index.html
 favicon.ico
 fonts/archivo/LICENSE
