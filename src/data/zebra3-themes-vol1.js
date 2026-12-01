@@ -12,6 +12,7 @@
  * Do not put paid zip files in this repository. Polar hosts and delivers them.
  */
 import { isPolarCheckoutUrl } from '../lib/polar.js';
+import swatchMap from './zebra3-themes-vol1-swatches.js';
 
 export const POLAR_CHECKOUT_TAU_CETI_HULL = 'https://buy.polar.sh/polar_cl_8K2atf7zpNmyCkAetoTB1aYWd1yi65xbXpcks1j8zHK';
 export const POLAR_CHECKOUT_ZEBRALETTISH = 'https://buy.polar.sh/polar_cl_o2KzZYv2VKMiPVCWD3wwlmwCfnjMYmKwXJXcD04r5PA';
@@ -29,6 +30,7 @@ export const POLAR_CHECKOUT_MIDNIGHT_LILAC = 'https://buy.polar.sh/polar_cl_pgRD
 export const POLAR_CHECKOUT_BUNDLE = 'https://buy.polar.sh/polar_cl_VYc6jTzTxjShxXbiistYUODGuhpASLR4Ia76T0qAkVj';
 
 const PREV = '/packs/zebra3-themes-vol1/previews';
+const GAL = '/packs/zebra3-themes-vol1/gallery';
 
 function theme(fields) {
   const live = isPolarCheckoutUrl(fields.polarCheckoutUrl);
@@ -37,6 +39,15 @@ function theme(fields) {
     currency: 'USD',
     previewMp4: `${PREV}/${fields.slug}.mp4`,
     previewStill: `${PREV}/${fields.slug}.jpg`,
+    // Stills captured from the Zebra 3 editor at 200% (2600x1820). Base paths: add .avif, .webp or .jpg.
+    frame: `${GAL}/${fields.slug}-1600`,
+    still: `${GAL}/${fields.slug}-800`,
+    full: `${GAL}/${fields.slug}-full.webp`,
+    oscThumb: `${GAL}/${fields.slug}-osc-thumb`,
+    oscFull: `${GAL}/${fields.slug}-osc-full.webp`,
+    filterThumb: `${GAL}/${fields.slug}-filter-thumb`,
+    filterFull: `${GAL}/${fields.slug}-filter-full.webp`,
+    swatches: swatchMap[fields.slug] || [],
     checkoutLive: live,
     ...fields,
   };
@@ -50,7 +61,7 @@ export const themes = [
     buyLabel: 'Download free',
     polarCheckoutUrl: POLAR_CHECKOUT_TAU_CETI_HULL,
     polarCheckoutConstant: 'POLAR_CHECKOUT_TAU_CETI_HULL',
-    description: 'A dark, quiet Zebra 3 skin in cool charcoal, with pale graph lines that stay easy to read. This is the free theme from Vol 1.',
+    description: 'Cool charcoal with pale graph lines that are easy to read. This one is free.',
   }),
   theme({
     name: 'Zebralettish',
@@ -59,7 +70,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_ZEBRALETTISH,
     polarCheckoutConstant: 'POLAR_CHECKOUT_ZEBRALETTISH',
-    description: 'A charcoal Zebra 3 skin with a faint stripe texture and lime-green highlights, in the spirit of Zebralette.',
+    description: 'Charcoal with a faint stripe texture and lime green highlights. A nod to Zebralette.',
   }),
   theme({
     name: 'Hollow Wing',
@@ -68,7 +79,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_HOLLOW_WING,
     polarCheckoutConstant: 'POLAR_CHECKOUT_HOLLOW_WING',
-    description: 'A dark Zebra 3 skin with a bold graphic grain and pale traces, kept high-contrast so the controls stay clear.',
+    description: 'Dark, with a bold grain texture and pale traces.',
   }),
   theme({
     name: 'Moss',
@@ -77,7 +88,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_MOSS,
     polarCheckoutConstant: 'POLAR_CHECKOUT_MOSS',
-    description: 'A deep forest-green Zebra 3 skin, calm and even, made for long sessions.',
+    description: 'Deep forest green all the way through.',
   }),
   theme({
     name: 'Moss Brass',
@@ -86,7 +97,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_MOSS_BRASS,
     polarCheckoutConstant: 'POLAR_CHECKOUT_MOSS_BRASS',
-    description: 'The warmer Moss variant, with brass-coloured highlights on the same green base.',
+    description: 'Moss with brass highlights.',
   }),
   theme({
     name: 'Burgundy Teal',
@@ -95,7 +106,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_BURGUNDY_TEAL,
     polarCheckoutConstant: 'POLAR_CHECKOUT_BURGUNDY_TEAL',
-    description: 'A wine-red Zebra 3 skin with teal accents on the graphs and controls.',
+    description: 'Wine red, with teal on the graphs and controls.',
   }),
   theme({
     name: 'Burgundy Ivory',
@@ -104,7 +115,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_BURGUNDY_IVORY,
     polarCheckoutConstant: 'POLAR_CHECKOUT_BURGUNDY_IVORY',
-    description: 'The lighter Burgundy variant, with ivory highlights on the same wine-red base.',
+    description: 'Burgundy with ivory highlights.',
   }),
   theme({
     name: 'Graphite',
@@ -113,7 +124,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_GRAPHITE,
     polarCheckoutConstant: 'POLAR_CHECKOUT_GRAPHITE',
-    description: 'A cool grey Zebra 3 skin, like a well-lit workbench, without extra colour getting in the way.',
+    description: 'Cool grey, with very little extra colour.',
   }),
   theme({
     name: 'Graphite Ember',
@@ -122,7 +133,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_GRAPHITE_EMBER,
     polarCheckoutConstant: 'POLAR_CHECKOUT_GRAPHITE_EMBER',
-    description: 'Graphite with a little ember-orange in the highlights, for a warmer grey skin.',
+    description: 'Graphite with ember orange highlights.',
   }),
   theme({
     name: 'Terracotta',
@@ -131,7 +142,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_TERRACOTTA,
     polarCheckoutConstant: 'POLAR_CHECKOUT_TERRACOTTA',
-    description: 'A warm clay and rust Zebra 3 skin, like working under a studio lamp.',
+    description: 'Warm clay and rust.',
   }),
   theme({
     name: 'Terracotta Sage',
@@ -140,7 +151,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_TERRACOTTA_SAGE,
     polarCheckoutConstant: 'POLAR_CHECKOUT_TERRACOTTA_SAGE',
-    description: 'Terracotta with sage-green highlights, a softer take on the same warm base.',
+    description: 'Terracotta with sage green highlights.',
   }),
   theme({
     name: 'Midnight Plum',
@@ -149,7 +160,7 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_MIDNIGHT_PLUM,
     polarCheckoutConstant: 'POLAR_CHECKOUT_MIDNIGHT_PLUM',
-    description: 'A dark purple Zebra 3 skin for late-night patching.',
+    description: 'Dark purple.',
   }),
   theme({
     name: 'Midnight Lilac',
@@ -158,11 +169,18 @@ export const themes = [
     buyLabel: 'Get for $1',
     polarCheckoutUrl: POLAR_CHECKOUT_MIDNIGHT_LILAC,
     polarCheckoutConstant: 'POLAR_CHECKOUT_MIDNIGHT_LILAC',
-    description: 'The lighter Midnight variant, with lilac highlights on the same plum base.',
+    description: 'Midnight Plum with lilac highlights.',
   }),
 ];
 
 export const hull = themes[0];
+
+// Base colour and its variant, shown next to each other.
+export const groups = [
+  ['tau-ceti-hull'], ['zebralettish'], ['hollow-wing'],
+  ['moss', 'moss-brass'], ['burgundy-teal', 'burgundy-ivory'], ['graphite', 'graphite-ember'],
+  ['terracotta', 'terracotta-sage'], ['midnight-plum', 'midnight-lilac'],
+].map((g) => g.map((slug) => themes.find((t) => t.slug === slug)));
 
 export const bundle = {
   kind: 'bundle',
@@ -177,7 +195,7 @@ export const bundle = {
   cover: '/packs/zebra3-themes-vol1/cover.jpg',
   coverSquare: '/packs/zebra3-themes-vol1/cover-square.jpg',
   description:
-    'All thirteen Zebra 3 colour themes in one download: Tau Ceti Hull (also free on its own), Zebralettish, Hollow Wing, Moss and Moss Brass, Burgundy Teal and Burgundy Ivory, Graphite and Graphite Ember, Terracotta and Terracotta Sage, and Midnight Plum and Midnight Lilac. After you switch themes, close the Zebra window and open it again so the filter curves pick up the new colours.',
+    'One download with all 13 themes: Tau Ceti Hull, Zebralettish, Hollow Wing, Moss, Moss Brass, Burgundy Teal, Burgundy Ivory, Graphite, Graphite Ember, Terracotta, Terracotta Sage, Midnight Plum and Midnight Lilac. Hull is also free on its own.',
 };
 
 export const paidThemes = themes.filter((t) => t.price > 0);
@@ -185,4 +203,4 @@ export const paidThemes = themes.filter((t) => t.price > 0);
 export const checkoutLive = bundle.checkoutLive || themes.some((t) => t.checkoutLive);
 
 export const reopenWindowNote =
-  'After you switch themes, close the Zebra window and open it again. Until you do, a few graphics (the filter curves, mostly) can keep the old theme\'s colours.';
+  'After you switch themes, close the Zebra window and open it again. Until you do, some graphics, mostly the filter curves, keep the old theme\'s colours.';
