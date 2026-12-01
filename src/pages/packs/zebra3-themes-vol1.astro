@@ -47,7 +47,6 @@ function priceLabel(item) {
       </div>
       <p class="fine">Zebra 3 required (if that wasn't obvious :P). Checkout through my shop on Polar to get the downloads.</p>
       <nav class="jump" aria-label="On this page">
-        <a href="#viewer">Compare</a>
         <a href="#themes">The themes</a>
         <a href="#bundle">The bundle</a>
         <a href="#works">How to install</a>
@@ -56,48 +55,9 @@ function priceLabel(item) {
     </div>
   </section>
 
-  <section class="block viewer" id="viewer">
-    <h2>Compare the themes</h2>
-    <p class="note">Same patch and layout in every picture, captured from Zebra 3 at 200%. Pick a theme to switch the editor. Click the picture to see it full size.</p>
-    <figure class="vframe">
-      <button class="vbtn" type="button" data-full={hull.full} data-caption={`${hull.name}, full editor`} aria-label="Open full size">
-        <picture>
-          <source type="image/avif" srcset={`${hull.still}.avif 800w, ${hull.frame}.avif 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
-          <source type="image/webp" srcset={`${hull.still}.webp 800w, ${hull.frame}.webp 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
-          <img id="vimg" src={`${hull.still}.jpg`} alt={`${hull.name} in the Zebra 3 editor`} width="1600" height="1120" loading="lazy" />
-        </picture>
-      </button>
-      <figcaption class="vcap">
-        <span class="vname" id="vname">{hull.name}</span>
-        <span class="vprice" id="vprice">{priceLabel(hull)}</span>
-        <a class="sec-link" id="vbuy" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
-      </figcaption>
-    </figure>
-    <div class="chips" role="group" aria-label="Choose a theme">
-      {themes.map((t, i) => (
-        <button type="button" class="chip" aria-pressed={i === 0 ? 'true' : 'false'}
-          data-slug={t.slug} data-name={t.name} data-price={priceLabel(t)} data-buy={t.polarCheckoutUrl} data-buylabel={t.buyLabel}
-          data-frame={t.frame} data-still={t.still} data-full={t.full}>
-          <span class="dot" style={`background: linear-gradient(135deg, ${t.swatches[0] || '#333'} 0 50%, ${t.swatches[3] || t.swatches[1] || '#777'} 50% 100%)`}></span>
-          {t.name}
-        </button>
-      ))}
-    </div>
-  </section>
-
-  <section class="block sampler bundle-slot" id="bundle">
-    <div>
-      <h2>All 13 for $10</h2>
-      <p>{bundle.description}</p>
-    </div>
-    {bundle.checkoutLive
-      ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
-      : <span class="soon">Coming soon</span>}
-  </section>
-
   <section class="block" id="themes">
     <h2>The themes</h2>
-    <p class="note">Pick a theme to see the full editor, a closer clip, and close-ups of the oscillator and filter, plus the main colors sampled from the editor. Most themes come in pairs: a base color and a version with different highlights. Tau Ceti is free, and the others are $1 each.</p>
+    <p class="note">Pick a theme to see the full editor, a closer clip, and close-ups of the oscillator and filter, plus the main colors sampled from the editor. Same patch and layout in every picture, captured from Zebra 3 at 200%. Click a picture to see it full size. Most themes come in pairs: a base color and a version with different highlights. Tau Ceti is free, and the others are $1 each.</p>
 
     <div class="theme-switcher" id="theme-switcher" hidden>
       <div class="chips ts-tabs" role="tablist" aria-label="Choose a theme">
@@ -180,10 +140,7 @@ function priceLabel(item) {
             {hull.swatches.map((c) => <li><span class="sw" style={`background:${c}`}></span><code>{c}</code></li>)}
           </ul>
           <div class="buyrow inst-buy">
-            {hull.checkoutLive
-              ? <a class="buy" id="ts-buy" href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
-              : <span class="soon" id="ts-soon">Coming soon</span>}
-            {!hull.checkoutLive && <a class="buy" id="ts-buy" hidden href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>}
+            <a class="buy" id="ts-buy" hidden={!hull.checkoutLive} href={hull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{hull.buyLabel}</a>
           </div>
         </div>
       </article>
@@ -231,6 +188,16 @@ function priceLabel(item) {
       </div>
     ))}
     </div>
+  </section>
+
+  <section class="block sampler bundle-slot" id="bundle">
+    <div>
+      <h2>All 13 for $10</h2>
+      <p>{bundle.description}</p>
+    </div>
+    {bundle.checkoutLive
+      ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
+      : <span class="soon">Coming soon</span>}
   </section>
 
   <div class="two">
@@ -320,7 +287,6 @@ function priceLabel(item) {
     const priceEl = document.getElementById('ts-price');
     const descEl = document.getElementById('ts-desc');
     const buy = document.getElementById('ts-buy');
-    const soon = document.getElementById('ts-soon');
     const clipStill = document.getElementById('ts-clip-still');
     const clipBtn = document.getElementById('ts-view-clip');
     const oscBtn = document.getElementById('ts-view-osc');
@@ -359,12 +325,9 @@ function priceLabel(item) {
       priceEl.textContent = d.price;
       descEl.textContent = d.desc;
 
-      if (buy) {
-        buy.href = d.buy;
-        buy.textContent = d.buylabel;
-        buy.hidden = !d.live;
-      }
-      if (soon) soon.hidden = !!d.live;
+      buy.href = d.buy;
+      buy.textContent = d.buylabel;
+      buy.hidden = !d.live;
 
       clipStill.src = d.clipStill;
       clipBtn.dataset.clip = d.clip;
@@ -479,27 +442,9 @@ function priceLabel(item) {
     <div class="lbnav"><button type="button" id="lbprev">Previous</button><button type="button" id="lbnext">Next</button></div>
   </dialog>
   <script>
-    // Theme viewer: one frame, chips switch it.
-    const vimg = document.getElementById('vimg');
-    const vpic = vimg.closest('picture');
-    const vbtn = document.querySelector('.vbtn');
-    const chips = document.querySelectorAll('.chip');
-    chips.forEach((c) => c.addEventListener('click', () => {
-      const d = c.dataset;
-      const [avif, webp] = vpic.querySelectorAll('source');
-      avif.srcset = `${d.still}.avif 800w, ${d.frame}.avif 1600w`;
-      webp.srcset = `${d.still}.webp 800w, ${d.frame}.webp 1600w`;
-      vimg.src = `${d.still}.jpg`; vimg.alt = `${d.name} in the Zebra 3 editor`;
-      vbtn.dataset.full = d.full; vbtn.dataset.caption = `${d.name}, full editor`;
-      document.getElementById('vname').textContent = d.name;
-      document.getElementById('vprice').textContent = d.price;
-      const b = document.getElementById('vbuy'); b.href = d.buy; b.textContent = d.buylabel;
-      chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
-    }));
-
-    // Lightbox for the viewer and every gallery shot.
+    // Lightbox for the theme switcher shots (and the no-JS list if it stays visible).
     const lb = document.getElementById('lb'), lbimg = document.getElementById('lbimg'), lbcap = document.getElementById('lbcap');
-    const shots = [...document.querySelectorAll('.vbtn, #theme-switcher .shot:not([data-view="clip"]), #theme-list:not([hidden]) .shot')];
+    const shots = [...document.querySelectorAll('#theme-switcher .shot:not([data-view="clip"]), #theme-list:not([hidden]) .shot')];
     let cur = 0;
     function show(i) {
       cur = (i + shots.length) % shots.length;
@@ -542,15 +487,9 @@ function priceLabel(item) {
   }
   .bundle-slot { align-items: flex-start; }
   .bundle-slot p { margin: .4rem 0 0; }
-  .vframe { margin: 1.25rem 0 0; }
-  .vbtn { all: unset; cursor: zoom-in; display: block; width: 100%; }
-  .vbtn img { width: 100%; height: auto; aspect-ratio: 1600 / 1120; display: block; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.22); background: var(--ink); }
-  .vcap { display: flex; gap: 1rem; align-items: baseline; margin-top: .8rem; flex-wrap: wrap; }
-  .vname { font-weight: 650; font-size: 1.2rem; }
-  .vprice { color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
   .chip { font: inherit; font-size: .95rem; display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .8rem .45rem .5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); cursor: pointer; }
-  .chip[aria-pressed="true"], .chip[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .chip[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .dot { width: 1.3rem; height: 1.3rem; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
   .tgroup { display: grid; gap: 1.25rem; margin-top: 1.5rem; grid-template-columns: 1fr; }
   .tgroup.pair { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
