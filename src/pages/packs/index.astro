@@ -5,7 +5,7 @@ import packs from '../../data/packs.json';
 ---
 <Base title="Packs" path="/packs/" description="Zebra 3 themes and Tonverk sample packs by Kyle Beck.">
   <h1>Packs</h1>
-  <p class="note">Colour themes for u-he Zebra 3, and sounds for the Elektron Tonverk.</p>
+  <p class="note">Color themes for u-he Zebra 3, and sounds for the Elektron Tonverk.</p>
   <ul class="packlist">{packs.map((p) => (
     <li><a href={`/packs/${p.slug}/`} class="pl-cover"><Cover p={p} size="sm" /></a>
       <div><a class="pl-title" href={`/packs/${p.slug}/`}>{p.title}</a><p>{p.subtitle}</p></div><span class="pl-price">{p.price}</span></li>))}
