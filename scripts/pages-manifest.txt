@@ -50,6 +50,8 @@ fonts/young-serif/young-serif-latin-400-normal.woff2
 index.html
 jam-room-admin.html
 jam-room-preview.html
+labs/index.html
+labs/style-room/index.html
 library/index.html
 library/tonverk-presets/index.html
 making-lovesac-stealthtech-smart/index.html
