@@ -696,9 +696,26 @@ export const A4_HZ = 440;
 export const ZEBRA_PARTIAL_LIMIT_HZ = 6000;
 export const ZEBRA_DECAY_MAX = 2 ** ((100 - 50) / 10);
 
-export function zebraDecayKnob(seconds) {
+// Zebra reads the Decay column as a fraction of its Decay knob. Measured in
+// Zebra 3.0.2 with Position 0: knob = 50 + 10 * log2(longest T60 in s).
+// The knob runs 0 to 100, so it reaches about 0.031 s to 32 s.
+export const ZEBRA_DECAY_MIN = 2 ** ((0 - 50) / 10);
+
+export function zebraDecayKnobExact(seconds) {
   if (!(seconds > 0)) return 50;
-  return Math.min(100, Math.max(0, Math.round(50 + 10 * Math.log2(seconds))));
+  return 50 + 10 * Math.log2(seconds);
+}
+
+export function zebraDecayKnob(seconds) {
+  return Math.min(100, Math.max(0, Math.round(zebraDecayKnobExact(seconds))));
+}
+
+// Knob for the longest partial, and whether it had to clamp.
+export function zebraDecayKnobInfo(seconds) {
+  const exact = zebraDecayKnobExact(seconds);
+  const knob = zebraDecayKnob(seconds);
+  const clamped = exact < -0.5 ? 'short' : exact > 100.5 ? 'long' : null;
+  return { knob, exact, clamped, zebraSeconds: 2 ** ((knob - 50) / 10) };
 }
 
 export function zebraDecaySeconds(unit, knob) {
@@ -731,21 +748,43 @@ export function audiblePartials(partials, { fundamental = A4_HZ, sampleRate = 48
 }
 
 export function decayKnobFromName(name) {
-  // Chrome saves a second download as "name_decay79 (1).csv". The knob is the
-  // last _decayN in the name, not only a file that ends exactly at .csv.
-  const matches = [...String(name || '').matchAll(/_decay(\d+)/gi)];
+  // Chrome saves a second download as "name-decay79-... (1).csv". The knob is
+  // the last decayN in the name. Older files used "_decay79".
+  const matches = [...String(name || '').matchAll(/[-_]decay(\d+)(?=[-_.\s(]|$)/gi)];
   if (!matches.length) return null;
   const knob = Number(matches[matches.length - 1][1]);
   return knob >= 0 && knob <= 100 ? knob : null;
 }
 
-export function exportFileName(description, knob, referenceHz) {
+export function profileSlug(description) {
   let slug = String(description || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (slug.length > 48) slug = slug.slice(0, 48).replace(/-[^-]*$/, '');
+  return slug || 'modal-profile';
+}
+
+function dateStamp(date) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Short id from the file contents: the same sound gets the same id,
+// a different sound on the same day gets a different one.
+export function shortId(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0').slice(0, 6);
+}
+
+// <slug>[-at-<note>]-decay<knob>-<yyyymmdd>-<id>.csv, lowercase with hyphens.
+export function exportFileName(description, knob, referenceHz, { date, id } = {}) {
   const pitch = referenceHz > 0 && Math.abs(Math.log2(referenceHz / A4_HZ)) >= 0.04
-    ? `_at-${noteNameFromHz(referenceHz).toLowerCase().replace('#', 's').replace(/[^a-z0-9]+/g, '')}`
+    ? `-at-${noteNameFromHz(referenceHz).toLowerCase().replace('#', 's').replace(/[^a-z0-9]+/g, '')}`
     : '';
-  return `${slug || 'modal-profile'}${pitch}_decay${knob}.csv`;
+  const tail = String(id || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 8);
+  return `${profileSlug(description)}${pitch}-decay${knob}-${dateStamp(date)}${tail ? `-${tail}` : ''}.csv`;
 }
 
 // Zebra 3 measurement with the fundamental at A4 (440 Hz). Rows above
@@ -791,29 +830,74 @@ function compensateForZebra(partial, referenceHz) {
   };
 }
 
-export function zebraHint(knob, fundamental = A4_HZ, referenceHz) {
-  const base = `In Zebra, set Decay to ${knob}, Position 0, other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4.`;
+export function zebraHint(knob, fundamental = A4_HZ, referenceHz, info = null) {
+  let text = `In Zebra's Modal Resonator, set Decay to ${knob} and Position to 0 so the ring times match this page. Leave the other modal knobs at 0.`;
+  if (info?.clamped === 'short') {
+    text += ` This sound is shorter than Decay 0 reaches: its longest partial rings ${formatSeconds(info.tmax)} here and about ${formatSeconds(ZEBRA_DECAY_MIN)} in Zebra.`;
+  } else if (info?.capped) {
+    text += ` Partials longer than ${formatSeconds(ZEBRA_DECAY_MAX)} were shortened to ${formatSeconds(ZEBRA_DECAY_MAX)}, the longest Decay 100 reaches.`;
+  }
   if (referenceHz > 0 && Math.abs(Math.log2(referenceHz / A4_HZ)) >= 0.04) {
     const note = noteNameFromHz(referenceHz);
-    return `In Zebra, set Decay to ${knob}, Position 0, other modal knobs at 0. Play at ${note} (${Math.round(referenceHz)} Hz). Rows stay under 6 kHz at that note.`;
+    return `${text} Play at ${note} (${Math.round(referenceHz)} Hz). Rows stay under 6 kHz at that note.`;
   }
+  const base = `${text} Rows stop at 6 kHz when the fundamental is A4.`;
   if (!(fundamental > 0) || Math.abs(Math.log2(fundamental / A4_HZ)) < 0.04) return base;
   return `${base} Play the note near ${Math.round(fundamental)} Hz.`;
 }
 
+function formatSeconds(seconds) {
+  if (seconds >= 10) return `${Math.round(seconds)} s`;
+  if (seconds >= 0.1) return `${Number(seconds.toFixed(2))} s`;
+  return `${Number(seconds.toFixed(3))} s`;
+}
+
+// Zebra's default mode count is 64, and the file always has 64 rows.
+export const ZEBRA_EXPORT_ROWS = 64;
+export const EXPORT_LIMITS = {
+  ratio: [0.01, 1000],
+  gainDb: [-96, 24],
+  decay: [0.000001, 1],
+};
+const SILENT_DB = -96;
+
+function clampTo(value, [low, high], fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(high, Math.max(low, n));
+}
+
 function decayCell(unit, longest) {
   if (longest) return '1.000000';
-  const text = unit.toFixed(6);
+  const text = clampTo(unit, EXPORT_LIMITS.decay, EXPORT_LIMITS.decay[0]).toFixed(6);
   if (text === '1.000000') return '0.999999';
   if (text === '0.000000') return '0.000001';
   return text;
 }
 
+// One export path for every route (generator, designer, recording, Describe).
+// Decay is normalized by the longest T60, so the column tops out at exactly 1
+// and the hint names the Decay knob that restores the times.
 export function zebraExport(partials, options = {}) {
   const referenceHz = options.referenceHz;
-  const audible = audiblePartials(partials, options).map((partial) => compensateForZebra(partial, referenceHz));
+  const capAt = referenceHz > 0 ? referenceHz : A4_HZ;
+  const capped = (partials || []).some((partial) => partial.ratio > 0 && partial.ratio * capAt <= ZEBRA_PARTIAL_LIMIT_HZ && partial.decay > ZEBRA_DECAY_MAX);
+  let audible = audiblePartials(partials, options)
+    .map((partial) => compensateForZebra(partial, referenceHz))
+    .map((partial) => ({
+      ...partial,
+      ratio: clampTo(partial.ratio, EXPORT_LIMITS.ratio, 1),
+      gainDb: clampTo(partial.gainDb, EXPORT_LIMITS.gainDb, SILENT_DB),
+      decay: clampTo(partial.decay, [0.001, ZEBRA_DECAY_MAX], 0.001),
+    }));
+  // Nothing usable: write a plain 1 s fundamental so the file still loads.
+  if (!audible.length) audible = [{ ratio: 1, gainDb: 0, decay: 1 }];
+  if (audible.length > ZEBRA_EXPORT_ROWS) {
+    audible = [...audible].sort((a, b) => b.gainDb - a.gainDb).slice(0, ZEBRA_EXPORT_ROWS).sort((a, b) => a.ratio - b.ratio);
+  }
   const tmax = audible.reduce((max, partial) => Math.max(max, partial.decay), 0);
-  const knob = zebraDecayKnob(tmax);
+  const info = { ...zebraDecayKnobInfo(tmax), tmax, capped };
+  const knob = info.knob;
   let longest = 0;
   audible.forEach((partial, index) => {
     if (partial.decay > audible[longest].decay) longest = index;
@@ -823,11 +907,25 @@ export function zebraExport(partials, options = {}) {
     const unit = tmax > 0 ? partial.decay / tmax : 1;
     lines.push(`${partial.ratio.toFixed(4)};${partial.gainDb.toFixed(2)};${decayCell(unit, index === longest)}`);
   });
+  // Silent rows (-96 dB) fill the file to 64. They step up 0.001 in ratio
+  // from the last printed row, so the same sound always pads the same way.
+  const missing = ZEBRA_EXPORT_ROWS - audible.length;
+  if (missing > 0) {
+    const last = Number((audible.length ? audible[audible.length - 1].ratio : 1).toFixed(4));
+    for (let k = 1; k <= missing; k++) {
+      const ratio = clampTo(last + 0.001 * k, EXPORT_LIMITS.ratio, last);
+      lines.push(`${ratio.toFixed(4)};${SILENT_DB.toFixed(2)};${decayCell(0.001, false)}`);
+    }
+  }
+  const csv = lines.join('\n') + '\n';
   return {
-    csv: lines.join('\n') + '\n',
+    csv,
     knob,
-    hint: zebraHint(knob, options.fundamental, referenceHz),
-    filename: exportFileName(options.description, knob, referenceHz),
+    knobExact: info.exact,
+    clamped: info.clamped,
+    capped,
+    hint: zebraHint(knob, options.fundamental, referenceHz, info),
+    filename: exportFileName(options.description, knob, referenceHz, { date: options.date, id: options.id ?? shortId(csv) }),
     partials: audible,
     tmax,
   };
@@ -855,6 +953,8 @@ export function fromCsv(text, options = {}) {
     const gainDb = Number(cells[gainAt]);
     const decay = Number(cells[decayAt]);
     if (![ratio, gainDb, decay].every(Number.isFinite) || ratio <= 0) continue;
+    // Our exports pad to 64 rows with silent -96 dB rows; they carry no sound.
+    if (gainDb <= -96) continue;
     partials.push({ ratio, gainDb, decay });
     if (partials.length === 256) break;
   }

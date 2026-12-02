@@ -283,7 +283,7 @@ test('objects that thin at A4 name a reference pitch and keep at least six rows,
     const exported = zebraExport(object.partials, exportOptions(object, { description: object.name }));
     assert.equal(exported.partials.length, atRef.length);
     assert.match(exported.hint, new RegExp(`Play at ${object.refNote.replace('#', '#')} \\(${Math.round(object.refHz)} Hz\\)`));
-    assert.match(exported.filename, /_at-[a-g]s?\d_decay\d+\.csv$/);
+    assert.match(exported.filename, /-at-[a-g]s?\d-decay\d+-\d{8}-[0-9a-f]{6}\.csv$/);
     assert.ok(objectNoteText(object).includes(`Played at ${object.refNote}`));
     assert.ok(objectNoteText(object).includes(object.refReason));
   }
@@ -296,11 +296,11 @@ test('objects without a reference pitch, and material rolls, stay at A4', () => 
     assert.equal(exportOptions(object).fundamental, 440);
     const exported = zebraExport(object.partials, exportOptions(object, { description: object.name }));
     assert.match(exported.hint, /Rows stop at 6 kHz when the fundamental is A4\./);
-    assert.equal(exported.filename.includes('_at-'), false);
+    assert.equal(exported.filename.includes('-at-'), false);
   }
   const material = zebraExport(previewPartials(defaultControls()), { description: 'Long bell strike' });
   assert.match(material.hint, /Rows stop at 6 kHz when the fundamental is A4\./);
-  assert.equal(material.filename.includes('_at-'), false);
+  assert.equal(material.filename.includes('-at-'), false);
 });
 
 test('each object note has a short source line built from its sources', () => {
@@ -328,7 +328,7 @@ test('picking an object does not retarget the export until that profile is loade
   assert.equal(sitting.playReferenceHz, 0);
   assert.equal(sitting.note, 'A4');
   const before = zebraExport(current, { fundamental: sitting.hz, description: 'current sound' });
-  assert.equal(before.filename.includes('_at-'), false);
+  assert.equal(before.filename.includes('-at-'), false);
   const loaded = profilePitch(slinky);
   assert.equal(loaded.note, slinky.refNote);
   assert.equal(loaded.playReferenceHz, slinky.refHz);
@@ -337,7 +337,7 @@ test('picking an object does not retarget the export until that profile is loade
     referenceHz: loaded.playReferenceHz,
     description: slinky.name,
   });
-  assert.match(after.filename, /_at-/);
+  assert.match(after.filename, /-at-/);
   assert.match(after.hint, new RegExp(`Play at ${slinky.refNote.replace('#', '#')}`));
 });
 
@@ -357,5 +357,5 @@ test('a keyboard note keeps the table to the rows the export will keep', () => {
   assert.equal(noteReferenceHz(null, A4_HZ), 0);
   const material = zebraExport(profile, { fundamental: A4_HZ, description: 'material roll' });
   assert.equal(material.partials.length, audiblePartials(profile, { fundamental: A4_HZ }).length);
-  assert.equal(material.filename.includes('_at-'), false);
+  assert.equal(material.filename.includes('-at-'), false);
 });

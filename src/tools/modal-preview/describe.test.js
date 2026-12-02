@@ -60,7 +60,7 @@ function pagePartial(prompt) {
   const restored = exported.csv.trim().split('\n').slice(1).map((line) => {
     const [ratio, gainDb, decay] = line.split(';').map(Number);
     return { ratio, gainDb, decay: zebraDecaySeconds(decay, exported.knob) };
-  });
+  }).filter((row) => row.gainDb > -96);
   return { recipe, controls, partials: heard, restored, fundamental, features: features(heard, fundamental) };
 }
 
