@@ -2,13 +2,84 @@
 import Base from '../../layouts/Base.astro';
 import Cover from '../../components/Cover.astro';
 import packs from '../../data/packs.json';
+
+const listings = packs.map((p) => ({
+  p,
+  href: `/packs/${p.slug}/`,
+  label: p.slug === 'zebra3-themes-vol1' ? 'View themes' : 'View pack',
+}));
 ---
 <Base title="Packs" path="/packs/" description="Zebra 3 themes and Tonverk sample packs by Kyle Beck.">
   <h1>Packs</h1>
   <p class="note">Color themes for u-he Zebra 3, and sounds for the Elektron Tonverk.</p>
-  <ul class="packlist">{packs.map((p) => (
-    <li><a href={`/packs/${p.slug}/`} class="pl-cover"><Cover p={p} size="sm" /></a>
-      <div><a class="pl-title" href={`/packs/${p.slug}/`}>{p.title}</a><p>{p.subtitle}</p></div><span class="pl-price">{p.price}</span></li>))}
+  <ul class="packlist">{listings.map(({ p, href, label }) => (
+    <li>
+      <a href={href} class="pl-cover"><Cover p={p} size="sm" /></a>
+      <div>
+        <a class="pl-title" href={href}>{p.title}</a>
+        <p>{p.subtitle}</p>
+      </div>
+      <div class="pl-actions">
+        <a class="pl-view" href={href}><span>{label}</span></a>
+      </div>
+    </li>
+  ))}
   </ul>
   <p class="note">Free single Tonverk instruments are on the <a href="/tonverk/">Tonverk page</a>.</p>
 </Base>
+
+<style>
+  .packlist li {
+    grid-template-columns: 7rem 1fr auto;
+    gap: 1.5rem;
+    padding: 1.5rem 0;
+  }
+  .packlist :global(.cover.sm) {
+    padding: 0;
+  }
+  .pl-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  /* Same filled accent look as a.buy, compacted for the listing.
+     Named pl-view so the class is not a purchase hook. */
+  .pl-actions .pl-view {
+    display: inline-grid;
+    justify-items: center;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 0.95rem;
+    padding: 0.55rem 1.3rem;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  /* Invisible "View themes" strut so every button is at least
+     as wide as the longest current label, in this font. */
+  .pl-actions .pl-view::before {
+    content: "View themes";
+    grid-area: 1 / 1;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .pl-actions .pl-view span {
+    grid-area: 1 / 1;
+  }
+  .pl-actions .pl-view:hover {
+    background: #b3360f;
+  }
+  @media (max-width: 820px) {
+    .packlist li {
+      grid-template-columns: 5.5rem 1fr;
+    }
+    .pl-actions {
+      grid-column: 1 / -1;
+      justify-content: flex-start;
+      margin-top: 0.15rem;
+    }
+  }
+</style>
