@@ -804,6 +804,19 @@ export function partialsForHear(snap, sampleRate = 48000) {
   return kept;
 }
 
+// Samples Hear would play, or null when the frequency cut leaves no rows.
+// Null means stay quiet: do not render or level a silent buffer.
+export function bufferForHear(snap, sampleRate = 48000) {
+  const partials = partialsForHear(snap, sampleRate);
+  if (!partials.length) return null;
+  const seconds = ringSeconds(partials, { fundamental: snap?.fundamental, sampleRate });
+  return levelForHear(renderRing(partials, {
+    fundamental: snap?.fundamental,
+    sampleRate,
+    seconds,
+  }), sampleRate, { seconds });
+}
+
 function playSnapshot(audioState, snap) {
   const AudioCtx = audioContextClass();
   if (!AudioCtx || !snap?.partials?.length) return;
@@ -820,13 +833,9 @@ function playSnapshot(audioState, snap) {
     if (audioState.hint) audioState.hint.textContent = SILENT_MODE_HINT;
   });
   // Ring to the -60 dB point (32 s at most), at preview loudness, faded at the end.
-  const partials = partialsForHear(snap, ctx.sampleRate);
-  const seconds = ringSeconds(partials, { fundamental: snap.fundamental, sampleRate: ctx.sampleRate });
-  const samples = levelForHear(renderRing(partials, {
-    fundamental: snap.fundamental,
-    sampleRate: ctx.sampleRate,
-    seconds,
-  }), ctx.sampleRate, { seconds });
+  // No rows under the frequency cut: stay quiet instead of throwing on silence.
+  const samples = bufferForHear(snap, ctx.sampleRate);
+  if (!samples) return;
   try { audioState.source?.stop(); } catch { /* already stopped */ }
   const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
   if (buffer.copyToChannel) buffer.copyToChannel(samples, 0);

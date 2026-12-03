@@ -6,7 +6,7 @@ import { liveVoiceStats } from './hear-live.js';
 import { renderKeys, renderRing } from './hear-render.js';
 import { renderPreview } from './resonator.js';
 import { describePrompt } from './recipes.js';
-import { partialsForHear, snapshotVariation } from './generator.js';
+import { bufferForHear, partialsForHear, snapshotVariation } from './generator.js';
 import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, audiblePartials, previewPartials } from './engine.js';
 import { cutoffNote, decayBadgeText, exportFromSound } from './export-file.js';
 import { NO_MATCH } from './studio.js';
@@ -172,6 +172,29 @@ test('Hear keeps snapshot decays and only drops rows by frequency', () => {
     referenceHz: 100,
   }, SR);
   assert.deepEqual(nyquist, []);
+});
+
+test('Hear stays quiet when every row is above 6 kHz', () => {
+  const snap = snapshotVariation({
+    name: 'Only high',
+    partials: [{ ratio: 20, gainDb: 0, decay: 4 }, { ratio: 30, gainDb: -6, decay: 1 }],
+    fundamental: 440,
+    controls: { preset: 'plate' },
+  });
+  assert.equal(partialsForHear(snap, SR).length, 0);
+  const silent = renderRing([], { fundamental: 440, sampleRate: SR, seconds: 0.35 });
+  assert.throws(() => levelForHear(silent, SR, { seconds: 0.35 }), /Playback produced silence/);
+  assert.equal(bufferForHear(snap, SR), null);
+  assert.equal(snap.partials.length, 2);
+  assert.equal(exportFromSound(snap).partials.length, 1);
+  const kept = bufferForHear(snapshotVariation({
+    name: 'Low row',
+    partials: [{ ratio: 1, gainDb: 0, decay: 1.5 }],
+    fundamental: 440,
+    controls: { preset: 'plate' },
+  }), SR);
+  assert.ok(kept.length > 0);
+  for (const sample of kept) assert.ok(Number.isFinite(sample));
 });
 
 test('Hear drops rows above 6 kHz the same way the file does', () => {
