@@ -18,8 +18,9 @@ export const WINDOW_MAX_SECONDS = 3;
 export const WINDOW_MIN_SECONDS = 0.4;
 // The limiter may take at most this much off the loudest peaks.
 export const MAX_LIMIT_DB = 12;
-// The keyboard runs live through tanh, so it gets less push past the ceiling.
-export const LIVE_PEAK_DRIVE = 1.6;
+// The keyboard runs live through tanh. Short rings are peak bound, so this
+// sets their top: tanh(0.9) is about -2.9 dBFS. At 1.6 they reached -0.7.
+export const LIVE_PEAK_DRIVE = 0.9;
 
 export function dbToGain(db) {
   return 10 ** (db / 20);

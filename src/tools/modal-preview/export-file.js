@@ -2,7 +2,7 @@
 // The CSV, filename, and hint come from zebraExport so both tabs
 // write the same file for the same sound.
 
-import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, zebraExport } from './engine.js';
+import { audiblePartials, zebraExport } from './engine.js';
 
 export function exportDescription(sound) {
   return String(sound?.description || sound?.name || sound?.profileName || 'Modal profile');
@@ -13,21 +13,69 @@ export function decayBadgeText(exported) {
   return `Decay will be ${exported.knob}`;
 }
 
-// Profiles stop at 6 kHz at A4 (ZEBRA_PARTIAL_LIMIT_HZ). Say how many of
-// this body's partials that leaves out. The export itself is unchanged.
-// both: the generator's Hear is cut at 6 kHz too, so say that plainly.
-export function cutoffNote(partials, { referenceHz, both = false } = {}) {
-  const capAt = referenceHz > 0 ? referenceHz : A4_HZ;
-  const above = (partials || []).filter((partial) => partial.ratio > 0
-    && partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ
-    && Number.isFinite(partial.gainDb) && partial.gainDb > -90).length;
-  if (!above) return '';
-  const one = above === 1;
-  const rows = one ? '1 partial' : `${above} partials`;
-  const them = one ? 'it' : 'them';
-  return both
-    ? `This body has ${rows} above 6 kHz. Hear and the file both leave ${them} out, so it is darker than the real object.`
-    : `This sound has ${rows} above 6 kHz. The file leaves ${them} out, so it will sound darker in Zebra than on the keys here.`;
+// Profiles stop at 6 kHz at A4 (ZEBRA_PARTIAL_LIMIT_HZ). Count the rows of
+// this list that the 6 kHz limit leaves out of the file. This runs the same
+// filter the export runs (audiblePartials), once as is and once with the
+// 6 kHz limit moved out of reach, so rows dropped for other reasons (above
+// Nyquist, or too short to ring) are never counted. The export is unchanged.
+export function partialsLeftOut(partials, { fundamental, sampleRate = 48000, referenceHz } = {}) {
+  const list = partials || [];
+  if (!list.length) return 0;
+  const options = { fundamental, sampleRate };
+  const kept = audiblePartials(list, { ...options, referenceHz: referenceHz > 0 ? referenceHz : undefined });
+  const uncapped = audiblePartials(list, { ...options, referenceHz: NO_LIMIT_REFERENCE_HZ });
+  return Math.max(0, uncapped.length - kept.length);
+}
+
+// A reference this low puts every row under 6 kHz, which turns the limit off.
+const NO_LIMIT_REFERENCE_HZ = 1e-9;
+
+// Bold note under the Decay badge. Empty when nothing is left out.
+export function leftOutNote(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (!n) return '';
+  return n === 1
+    ? '1 partial above 6 kHz is left out, so this will sound darker than the real object.'
+    : `${n} partials above 6 kHz are left out, so this will sound darker than the real object.`;
+}
+
+// Kept for older callers: the same note, counted with the shared filter.
+export function cutoffNote(partials, options = {}) {
+  return leftOutNote(partialsLeftOut(partials, options));
+}
+
+// Real cymbals, gongs, saw blades, and glass bowls ring far above 6 kHz, so
+// even a few dropped rows make these clearly darker than the object. Other
+// bodies (wine glass, marimba, singing bowl, plate) sound close enough.
+const DARKER_OBJECT_IDS = { 'saw-blade': 'saw blade', cymbal: 'cymbal', 'bowed-cymbal': 'cymbal' };
+const DARKER_NAMES = [
+  [/\bcymbals?\b|\bhi-?\s?hat\b/, 'cymbal'],
+  [/\bgong\b|\btam[\s-]?tam\b/, 'gong'],
+  [/\bsaw\s?blade\b|\bcircular saw\b/, 'saw blade'],
+  [/^soft glass bowl$/, 'glass bowl'],
+];
+
+export function darkerObject(sound) {
+  if (!sound) return '';
+  if (sound.random) return '';
+  const id = String(sound.objectId || '');
+  if (DARKER_OBJECT_IDS[id]) return DARKER_OBJECT_IDS[id];
+  const names = [sound.objectName, sound.name].map((text) => String(text || '').trim().toLowerCase());
+  for (const [pattern, noun] of DARKER_NAMES) {
+    if (names.some((name) => pattern.test(name))) return noun;
+  }
+  return '';
+}
+
+// The clear label for those four, with the real count.
+export function darkerLabel(sound, count) {
+  const noun = darkerObject(sound);
+  if (!noun) return '';
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  const rows = n === 1 ? '1 partial' : `${n} partials`;
+  return n
+    ? `Darker than a real ${noun}: Zebra profiles stop at 6 kHz, so ${rows} of its bright ring are left out.`
+    : `Darker than a real ${noun}: Zebra profiles stop at 6 kHz, so none of its ring above that is in this profile.`;
 }
 
 export function exportFromSound(sound, extra = {}) {

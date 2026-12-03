@@ -7,6 +7,31 @@ const VARIATION_CAP = 12;
 // Said when a description names no object or material we know.
 export const NO_MATCH = "I couldn't match that to an object or material. Try a word like bell, glass, wood, or plate.";
 
+// "Use a random body anyway": the unmatched words still seed a body, named
+// for what it is. Each later click salts the words so it rolls a new body
+// without retyping. The thread and the reading keep the words as typed.
+export function randomBodies(prompt, round = 1) {
+  const start = Math.max(1, Math.floor(Number(round) || 1));
+  for (let salt = start; salt < start + 8; salt++) {
+    const key = salt === 1 ? prompt : `${prompt} ~${salt}`;
+    const variations = describePrompt(key, null);
+    if (variations[0]?.fallback) return variations.map((variation) => asRandomBody(variation, key, prompt));
+  }
+  return describePrompt(prompt, null).map((variation) => asRandomBody(variation, prompt, prompt));
+}
+
+export function asRandomBody(variation, key = '', prompt = key) {
+  const named = String(variation?.name || '').replace(/\bunknown\b/i, (word) => (word[0] === 'U' ? 'Random body' : 'random body'));
+  const reading = variation?.reading ? `Random body. ${key ? variation.reading.split(key).join(prompt) : variation.reading}` : variation?.reading;
+  return {
+    ...variation,
+    name: /random body/i.test(named) ? named : 'Random body',
+    objectName: 'Random body',
+    random: true,
+    reading,
+  };
+}
+
 export function mountStudio(root, api) {
   const askText = root.querySelector('[data-ask]');
   const askButton = root.querySelector('[data-ask-btn]');
@@ -18,6 +43,10 @@ export function mountStudio(root, api) {
   const thread = root.querySelector('[data-thread]');
   const anyway = root.querySelector('[data-gen-anyway]');
   let pending = null;
+  // The prompt and click count behind the last random body, so the next
+  // click on the same words rolls a different one.
+  let randomPrompt = null;
+  let randomRound = 0;
   const status = root.querySelector('[data-studio-status]');
   const nameInput = root.querySelector('[data-name]');
   if (!askText || !cards) return;
@@ -79,9 +108,9 @@ export function mountStudio(root, api) {
     if (hear) root.querySelector('[data-visualizer]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  function pushTurn(prompt, current, { force = false } = {}) {
+  function pushTurn(prompt, current, { force = false, variations: given = null } = {}) {
     offerAnyway(null);
-    let variations = describePrompt(prompt, current);
+    let variations = given || describePrompt(prompt, current);
     // Nothing matched: say so, and keep the sound on screen, instead of
     // quietly reading it as an unlisted body that Export would then save.
     if (!current && !force && variations[0]?.fallback) {
@@ -100,6 +129,7 @@ export function mountStudio(root, api) {
       thread: previous ? [...previous.thread, prompt] : [prompt],
       variations,
       selected: 0,
+      random: Boolean(variations[0]?.random),
     });
     selected = 0;
     choose(0, true);
@@ -109,12 +139,12 @@ export function mountStudio(root, api) {
   // A fresh description replaces the stack only once a sound is actually
   // applied. An unmatched prompt leaves the previous turn, its cards, and
   // any forward history in place, and repaints the warning.
-  function askFresh(prompt, { force = false } = {}) {
+  function askFresh(prompt, { force = false, variations = null } = {}) {
     const keptTurns = turns.slice();
     const keptSelected = selected;
     const keptResultsHidden = Boolean(results?.hidden);
     turns.length = 0;
-    if (pushTurn(prompt, null, { force })) return true;
+    if (pushTurn(prompt, null, { force, variations })) return true;
     turns.splice(0, turns.length, ...keptTurns);
     selected = keptSelected;
     render();
@@ -126,7 +156,12 @@ export function mountStudio(root, api) {
   anyway?.addEventListener('click', () => {
     if (pending == null) return;
     const prompt = pending;
-    askFresh(prompt, { force: true });
+    const round = prompt === randomPrompt ? randomRound + 1 : 1;
+    if (!askFresh(prompt, { force: true, variations: randomBodies(prompt, round) })) return;
+    randomPrompt = prompt;
+    randomRound = round;
+    // Keep the button for another body. Any other sound clears it (choose).
+    offerAnyway(prompt);
   });
   askButton?.addEventListener('click', () => {
     const prompt = askText.value.trim();
@@ -159,7 +194,8 @@ export function mountStudio(root, api) {
       }
     }
     const prompt = turn.thread[turn.thread.length - 1] || '';
-    const extra = moreVariations(prompt, turn.variations, base);
+    const more = moreVariations(prompt, turn.variations, base);
+    const extra = turn.random ? more.map((variation) => asRandomBody(variation)) : more;
     if (!extra.length) {
       const moreButton = root.querySelector('[data-more-variations]');
       if (moreButton) moreButton.hidden = true;
