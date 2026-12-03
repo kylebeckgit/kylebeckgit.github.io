@@ -16,7 +16,7 @@ import { objectById, searchObjects, sourceLine } from './objects.js';
 import { loadObject, rollObject } from './objects-randomize.js';
 import { chosenObjectState, objectFromSearchEnter, resolveObject, variationFromLoaded } from './objects-chips.js';
 import { assessQuality, createRollHistory, defaultLocks, identityKnobs, pushRoll, redoRoll, rollSound, undoRoll } from './randomize.js';
-import { cutoffNote, decayBadgeText, downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
 
 const EVERYDAY = [
   'wood block', 'glass bowl', 'gong', 'marimba', 'ceramic bowl', 'prayer bell', 'cowbell',
@@ -458,6 +458,23 @@ function restingSnap() {
       decay: partial.decay,
     })),
   };
+}
+
+// Rows of this sound the 6 kHz limit keeps out of the file. The snapshot of
+// a described body is already cut, so count against the full body, through
+// the same filter the export runs.
+export function leftOutForSnap(snap, variation) {
+  const full = variation?.partials?.length ? variation.partials : previewPartials(snap.controls);
+  return partialsLeftOut(full, {
+    fundamental: snap.fundamental,
+    sampleRate: 48000,
+    referenceHz: snap.referenceHz || undefined,
+  });
+}
+
+export function leftOutText(snap, variation) {
+  const count = leftOutForSnap(snap, variation);
+  return { count, note: leftOutNote(count), label: darkerLabel(variation || snap, count) };
 }
 
 export function createGeneratorSession() {
@@ -988,10 +1005,11 @@ export function mountGenerator(root, { openInDesigner } = {}) {
   const exportWhere = root.querySelector('[data-gen-export-where]');
   const decayBadge = root.querySelector('[data-gen-decay-badge]');
   const cutoff = root.querySelector('[data-gen-cutoff-note]');
+  const darker = root.querySelector('[data-gen-darker]');
 
   // The Decay knob, the hint and the 6 kHz note follow the sound on screen,
   // before any export.
-  function showExportInfo(snap) {
+  function showExportInfo(snap, variation = controller?.current?.()) {
     const exported = exportFromSound(snap);
     if (decayBadge) {
       decayBadge.textContent = decayBadgeText(exported);
@@ -1001,11 +1019,14 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       exportHint.textContent = exported.hint;
       exportHint.hidden = false;
     }
+    const left = leftOutText(snap, variation);
     if (cutoff) {
-      // The snapshot is already cut at 6 kHz, so count against the full body.
-      const variation = controller?.current?.();
-      const full = variation?.partials?.length ? variation.partials : previewPartials(snap.controls);
-      cutoff.textContent = cutoffNote(full, { referenceHz: snap.referenceHz, both: true });
+      cutoff.textContent = left.note;
+      cutoff.hidden = !left.note;
+    }
+    if (darker) {
+      darker.textContent = left.label;
+      darker.hidden = !left.label;
     }
     if (exportWhere) exportWhere.hidden = true;
   }
@@ -1014,7 +1035,7 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     const snap = snapshotVariation(variation);
     audioState.snap = snap;
     if (hearButton) hearButton.disabled = false;
-    showExportInfo(snap);
+    showExportInfo(snap, variation);
     if (audioState.frame) cancelAnimationFrame(audioState.frame);
     audioState.frame = 0;
     if (!hear) audioState.strike = 0;

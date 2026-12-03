@@ -2,6 +2,7 @@
 import Base from '../../../layouts/Base.astro';
 import { OBJECTS } from '../../../tools/modal-preview/objects.js';
 import { featuredObjects, moreObjects, objectChipLabel } from '../../../tools/modal-preview/objects-chips.js';
+import { STARTERS } from '../../../tools/modal-preview/recipes.js';
 
 const featured = featuredObjects();
 const more = moreObjects();
@@ -174,8 +175,9 @@ const more = moreObjects();
         </label>
         <button type="button" class="btn solid" data-export>Export profile</button>
         <span class="decay-badge" data-decay-badge aria-live="polite">Decay will be 50</span>
+        <p class="cutoff-note leftout-note" data-cutoff-note aria-live="polite" hidden></p>
+        <p class="darker-label" data-darker hidden></p>
         <p class="quiet export-hint" data-export-hint>In Zebra's Modal Resonator, set Decay to 50 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0.</p>
-        <p class="quiet cutoff-note" data-cutoff-note></p>
         <div class="export-where" data-export-where role="status" hidden></div>
       </div>
     </section>
@@ -296,7 +298,16 @@ const more = moreObjects();
           <button type="button" data-example="wooden marimba bar">Marimba bar</button>
           <button type="button" data-example="cymbal">Cymbal</button>
         </div>
+        <div class="starters-inline" role="group" aria-labelledby="starters-heading">
+          <h3 id="starters-heading" class="starters-label">Starters</h3>
+          <div class="examples starter-chips" data-starters>
+            {STARTERS.map((recipe, index) => (
+              <button type="button" class="btn" data-starter={index}>{recipe.name}</button>
+            ))}
+          </div>
+        </div>
         <div class="gen-objects">
+          <h3 class="starters-label">Objects</h3>
           <div class="examples object-chips" data-gen-objects role="group" aria-label="Objects">
             {featured.map((object) => (
               <button type="button" data-gen-object-id={object.id} aria-pressed="false">{objectChipLabel(object)}</button>
@@ -330,10 +341,14 @@ const more = moreObjects();
           <p class="object-caption" data-gen-caption hidden></p>
         </div>
         <div class="gen-actions">
-          <button type="button" class="btn" data-gen-hear disabled>Hear</button>
+          <div class="gen-bar" data-gen-bar>
+            <button type="button" class="btn" data-gen-hear disabled>Hear</button>
+            <button type="button" class="btn" data-gen-export disabled>Export profile</button>
+            <span class="decay-badge" data-gen-decay-badge aria-live="polite" hidden></span>
+          </div>
+          <p class="cutoff-note leftout-note" data-gen-cutoff-note aria-live="polite" hidden></p>
+          <p class="darker-label" data-gen-darker hidden></p>
           <button type="button" class="btn" data-gen-share>Share this sound</button>
-          <button type="button" class="btn" data-gen-export disabled>Export profile</button>
-          <span class="decay-badge" data-gen-decay-badge aria-live="polite" hidden></span>
           <button type="button" class="btn solid" data-open-designer disabled>Open in designer</button>
           <label class="knob volume">Volume <span data-gen-volume-out>100%</span>
             <input data-gen-volume type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
@@ -341,7 +356,6 @@ const more = moreObjects();
           <p class="status" data-gen-share-status role="status"></p>
           <input class="share-fallback" data-gen-share-fallback hidden readonly aria-label="Shared link">
           <p class="quiet export-hint" data-gen-export-hint>Pick a sound first.</p>
-          <p class="quiet cutoff-note" data-gen-cutoff-note></p>
           <div class="export-where" data-gen-export-where role="status" hidden></div>
           <p class="status" data-gen-audio role="status"></p>
         </div>
@@ -360,11 +374,6 @@ const more = moreObjects();
             <button type="button" class="btn" data-refine-btn>Refine</button>
             <button type="button" class="btn" data-step-back disabled>Step back</button>
           </div>
-      </div>
-      <div class="more-block starters-block">
-        <h3>Starters</h3>
-        <p class="quiet">Fixed recipes, when you want a known object before writing your own.</p>
-        <div class="starter-row" data-starters></div>
       </div>
       <div class="roll gen-roll">
         <label class="knob">Wildness <span data-gen-wild-out>0.30</span>
@@ -415,6 +424,9 @@ const more = moreObjects();
     .generator-top { grid-template-columns: minmax(0, 1fr) minmax(18rem, 34rem); }
   }
   .viz-title { font-size: 1.35rem; margin: 0 0 .45rem; }
+  /* section{margin-top:4rem} from the site CSS pushed Describe below the fold. */
+  #tool-generator { margin-top: 1rem; }
+  .generator-top > .describe { margin-top: 0; }
   .generator-top .gen-preview { margin-top: 0; }
   @media (max-width: 720px) {
     #modal-app { margin-top: .6rem; }
@@ -437,8 +449,14 @@ const more = moreObjects();
     .generator-top .gen-preview { grid-template-columns: 1fr; }
   }
   canvas[data-gen-view], canvas[data-gen-object] { width: min(100%, 34rem); }
+  /* Two columns: a slightly smaller visualizer keeps Hear, Export and the
+     badge above the fold on a 900 px tall screen. */
+  @media (min-width: 980px) {
+    canvas[data-gen-view], canvas[data-gen-object] { width: min(100%, 30rem); }
+  }
   .stage-view { min-width: 0; }
   .view-switch { display: flex; gap: .4rem; margin-bottom: .45rem; }
+  .view-switch .btn { min-height: 2.75rem; min-width: 2.75rem; }
   .view-switch .btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
   canvas[hidden] { display: none; }
   canvas[data-object], canvas[data-gen-object] { touch-action: pan-y; cursor: default; }
@@ -446,6 +464,57 @@ const more = moreObjects();
   .object-caption[hidden] { display: none; }
   .gen-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
   .gen-actions .btn { min-height: 2.75rem; }
+  .gen-bar { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .starters-inline { margin-top: .6rem; }
+  .starters-label { font-size: .95rem; font-weight: 650; margin: 0 0 .3rem; }
+  .starter-chips { margin-top: 0; }
+  #modal-app .starter-chips :global(button.btn) {
+    color: var(--fg);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: .35rem .85rem;
+    min-height: 2.75rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  #modal-app .starter-chips :global(button.btn:hover),
+  #modal-app .starter-chips :global(button.btn:focus-visible) { border-color: var(--accent); color: var(--accent); }
+  /* One column: Describe, examples and starters, then Hear, Export and the
+     Decay badge, then the visualizer and the object chips. Everything up to
+     the badge fits the first 844 px screen at 390 px wide. */
+  @media (max-width: 979px) {
+    #tool-generator { margin-top: .35rem; }
+    .generator-top { display: flex; flex-direction: column; gap: 0; }
+    .generator-top > .describe, .generator-top > .gen-preview { display: contents; }
+    .describe > .tool-title { order: 1; margin: 0; font-size: 1.3rem; }
+    .describe > .ask-bar { order: 2; }
+    .describe > .examples { order: 3; }
+    .describe > .starters-inline { order: 4; }
+    .describe > .status, .describe > [data-gen-anyway] { order: 5; }
+    .gen-preview > .gen-actions { order: 6; margin-top: .7rem; }
+    .gen-preview > .stage-view { order: 7; margin-top: 1rem; }
+    .describe > .gen-objects { order: 8; margin-top: .9rem; }
+  }
+  @media (max-width: 720px) {
+    .ask-bar { grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: .5rem; }
+    .describe .ask-bar textarea, .ask-bar textarea { min-height: 3.4rem; height: 3.4rem; }
+    .ask-bar .btn { align-self: end; }
+    .starters-inline { margin-top: .45rem; }
+    .examples { gap: .35rem; }
+    .examples button, #modal-app .starter-chips :global(button.btn) { padding: .3rem .7rem; }
+    /* Hear, Export and the badge share one row at 390 px. */
+    .gen-bar { gap: .4rem; }
+    .gen-bar .btn { padding: .55rem .8rem; }
+    .gen-bar .decay-badge { font-size: 1rem; padding: .3rem .6rem; }
+    /* The tab above already says Modal generator, so the repeated title is
+       kept for screen readers only. That leaves room for the whole bar. */
+    .describe > .tool-title {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+    }
+    .describe > .ask-bar { margin-top: .7rem; }
+  }
   .gen-actions .export-hint { flex: 1 1 100%; margin: 0; }
   .gen-roll { margin-top: 1.25rem; }
   .gen-roll > .quiet { grid-column: 1 / -1; margin-top: 0; }
@@ -524,7 +593,7 @@ const more = moreObjects();
   }
   .object-search input {
     width: 100%;
-    min-height: 2.4rem;
+    min-height: 2.75rem;
     padding: .35rem .75rem;
     font: inherit;
     color: inherit;
@@ -749,7 +818,20 @@ const more = moreObjects();
   .save .btn { min-height: 2.75rem; }
   .export-hint { flex: 1 1 100%; margin: 0; }
   .cutoff-note { flex: 1 1 100%; margin: 0; }
-  .cutoff-note:empty { display: none; }
+  .cutoff-note:empty, .cutoff-note[hidden] { display: none; }
+  /* The 6 kHz note sits right under the Decay badge, in bold. */
+  .leftout-note { font-weight: 700; color: var(--fg); max-width: 44rem; }
+  .darker-label {
+    flex: 1 1 100%;
+    margin: 0;
+    max-width: 44rem;
+    padding: .4rem .7rem;
+    border-left: 3px solid var(--accent);
+    background: var(--card);
+    font-size: .95rem;
+  }
+  .darker-label[hidden], .darker-label:empty { display: none; }
+  .save .decay-badge { order: 0; }
   .decay-badge {
     display: inline-flex;
     align-items: center;
@@ -785,16 +867,14 @@ const more = moreObjects();
   .model { display: flex; flex-direction: column; gap: 1rem; margin-top: .75rem; }
   .seed-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
   .seed-row input { width: 7rem; }
-  .starter-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
-  .starters-block { margin-top: 1.25rem; }
-  .starter-row :global(.btn) { min-height: 2.75rem; }
   .partial-scroll { margin-top: .75rem; max-height: 22rem; overflow: auto; border-top: 1px solid var(--fg); }
   table.partials { width: 100%; border-collapse: collapse; }
   table.partials th, table.partials td { text-align: left; padding: .45rem .6rem .45rem 0; border-bottom: 1px solid var(--line); }
   table.partials th { color: var(--muted); font-weight: 500; }
-  table.partials input { width: 7rem; max-width: 100%; padding: .35rem .4rem; border: 1px solid var(--line); background: var(--bg); border-radius: 4px; font: inherit; color: inherit; min-height: 2.4rem; }
+  /* The rows are written by ui.js, so these rules are global to reach them. */
+  :global(table.partials input) { width: 7rem; max-width: 100%; padding: .35rem .4rem; border: 1px solid var(--line); background: var(--bg); border-radius: 4px; font: inherit; color: inherit; min-height: 2.75rem; box-sizing: border-box; }
   :global(tr.is-selected) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  :global(button.partial-index) { font: inherit; color: inherit; background: none; border: 0; padding: .35rem 0; cursor: pointer; text-decoration: underline; text-underline-offset: .15em; min-height: 2.4rem; }
+  :global(button.partial-index) { font: inherit; color: inherit; background: none; border: 0; padding: .35rem 0; cursor: pointer; text-decoration: underline; text-underline-offset: .15em; min-height: 2.75rem; min-width: 2.75rem; text-align: left; }
   .analyze-grid { display: grid; gap: 1rem; margin-top: .75rem; }
   @media (min-width: 700px) { .analyze-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .drop {
@@ -808,7 +888,7 @@ const more = moreObjects();
   .btn:disabled { opacity: .4; }
   @media (max-width: 700px) {
     .panel { padding: .9rem .8rem 1rem; }
-    table.partials input { width: 4.6rem; }
+    #modal-app :global(table.partials input) { width: 4.6rem; }
     table.partials th, table.partials td { padding-right: .35rem; }
   }
 </style>

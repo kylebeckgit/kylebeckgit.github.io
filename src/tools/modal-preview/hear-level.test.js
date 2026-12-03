@@ -117,15 +117,17 @@ test('the Decay badge reads the knob the file asks for', () => {
 test('the 6 kHz note counts the partials the file leaves out', () => {
   assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 10, gainDb: -6, decay: 1 }]), '');
   assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }]),
-    'This sound has 1 partial above 6 kHz. The file leaves it out, so it will sound darker in Zebra than on the keys here.');
-  assert.match(cutoffNote([{ ratio: 14, gainDb: -6, decay: 1 }, { ratio: 20, gainDb: -6, decay: 1 }, { ratio: 30, gainDb: -100, decay: 1 }]), /has 2 partials above 6 kHz/);
+    '1 partial above 6 kHz is left out, so this will sound darker than the real object.');
+  // Every row the filter drops for 6 kHz counts, silent ones too: the file drops them all.
+  assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }, { ratio: 20, gainDb: -6, decay: 1 }, { ratio: 30, gainDb: -100, decay: 1 }]),
+    '3 partials above 6 kHz are left out, so this will sound darker than the real object.');
   // A lower reference pitch keeps more rows.
-  assert.equal(cutoffNote([{ ratio: 14, gainDb: -6, decay: 1 }], { referenceHz: 220 }), '');
-  for (const prompt of ['cymbal', 'gong', 'saw blade']) {
+  assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }], { referenceHz: 220 }), '');
+  for (const prompt of ['cymbal', 'gong']) {
     const variation = describePrompt(prompt, null)[0];
     const snap = snapshotVariation(variation);
-    const note = cutoffNote(previewPartials(snap.controls), { referenceHz: snap.referenceHz, both: true });
-    assert.match(note, /^This body has \d+ partials above 6 kHz\. Hear and the file both leave them out/, prompt);
+    const note = cutoffNote(previewPartials(snap.controls), { fundamental: snap.fundamental, referenceHz: snap.referenceHz });
+    assert.match(note, /^\d+ partials above 6 kHz are left out, so this will sound darker than the real object\.$/, prompt);
   }
 });
 

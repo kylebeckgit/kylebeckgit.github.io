@@ -15,7 +15,7 @@ import { loadObject, rollObject } from './objects-randomize.js';
 import { decodeProfile } from './studio.js';
 import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
-import { cutoffNote, decayBadgeText, downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
 
 export function mount(root) {
   const flatTrack = trackFlatModes(() => {
@@ -322,14 +322,34 @@ export function mount(root) {
     return source;
   }
 
+  function designerSound() {
+    return {
+      objectId: state.soundObjectId || '',
+      objectName: state.bodyMeta?.objectName || '',
+      name: state.bodyMeta || state.soundObjectId ? state.profileName || '' : '',
+    };
+  }
+
   function render() {
     const hint = root.querySelector('[data-export-hint]');
     const exported = zebraExport(exportList(), heardOptions());
     if (hint) hint.textContent = exported.hint;
     const badge = root.querySelector('[data-decay-badge]');
     if (badge) badge.textContent = decayBadgeText(exported);
+    // state.partials is already cut at 6 kHz. Count against the list the
+    // export reads, with the export's own filter, so Tune moves the count.
+    const left = designerLeftOut(exportList(), heardOptions());
     const cutoff = root.querySelector('[data-cutoff-note]');
-    if (cutoff) cutoff.textContent = cutoffNote(state.partials, { referenceHz: heardOptions().referenceHz });
+    if (cutoff) {
+      cutoff.textContent = left.note;
+      cutoff.hidden = !left.note;
+    }
+    const darker = root.querySelector('[data-darker]');
+    if (darker) {
+      const label = darkerLabel(designerSound(), left.count);
+      darker.textContent = label;
+      darker.hidden = !label;
+    }
     const where = root.querySelector('[data-export-where]');
     if (where && where.dataset.csv && where.dataset.csv !== exported.csv) where.hidden = true;
     draw(canvas, state.partials, state);
@@ -516,7 +536,7 @@ export function mount(root) {
     paintDesignerObject();
   });
 
-  fields.preset.addEventListener('change', () => { state.bodyMeta = null; pushHistory(); rebuild(); });
+  fields.preset.addEventListener('change', () => { state.bodyMeta = null; state.soundObjectId = ''; pushHistory(); rebuild(); });
   for (const name of ['stiffness', 'brightness', 'damping', 'oddEven']) {
     fields[name].addEventListener('pointerdown', () => pushHistory());
     fields[name].addEventListener('input', rebuild);
@@ -804,6 +824,7 @@ export function mount(root) {
   let loadedObject = null;
   const setPlayPitch = (object) => {
     loadedObject = object?.refHz > 0 ? object : null;
+    state.soundObjectId = object?.id || '';
     const pitch = profilePitch(object);
     state.note = pitch.note;
     state.hearFundamental = playedFundamental(state.controls?.pitchScale, pitch.hz);
@@ -813,6 +834,7 @@ export function mount(root) {
   const clearObjectPitch = () => {
     loadedObject = null;
     state.playReferenceHz = 0;
+    state.soundObjectId = '';
   };
   const syncObject = () => {
     const object = chosenObject();
@@ -1356,6 +1378,7 @@ export function mount(root) {
       objectName: payload.objectName || payload.name || '',
     };
     state.profileName = payload.name || 'From generator';
+    state.soundObjectId = payload.objectId || '';
     state.shareDescription = payload.description || '';
     fields.preset.value = controls.preset;
     fields.stiffness.value = String(controls.stiffness);
@@ -1621,6 +1644,12 @@ function canvasColors() {
 function setPlayError(root, message) {
   const el = root?.querySelector?.('[data-play-error]');
   if (el) el.textContent = message || '';
+}
+
+// The designer's 6 kHz count and note, for the list its export reads.
+export function designerLeftOut(list, options) {
+  const count = partialsLeftOut(list, options);
+  return { count, note: leftOutNote(count) };
 }
 
 function capAudible(partials) {

@@ -4,6 +4,9 @@ import { renderPreview } from './resonator.js';
 import { measure, ringSeconds } from './hear-level.js';
 
 const MEASURE_RATE = 22050;
+const BURST_PEAK_RATE = 48000;
+// The burst is over well inside this, so its peak is too.
+const BURST_PEAK_SECONDS = 0.5;
 const cache = new Map();
 
 export function liveVoiceStats(partials, options = {}) {
@@ -28,7 +31,25 @@ export function liveVoiceStats(partials, options = {}) {
     seconds,
     impulse: false,
   });
-  const stats = measure(samples, sampleRate, { seconds: ring });
+  let stats = measure(samples, sampleRate, { seconds: ring });
+  // A noise burst peaks higher at the page rate than at the measuring rate,
+  // so its peak alone is read again at 48 kHz. Loudness stays as measured,
+  // so levels do not move; only bursts near the ceiling get less drive.
+  if (options.exciter === 'burst' && !options.measureRate) {
+    const full = renderPreview(partials, {
+      fundamental: options.fundamental,
+      velocity: options.velocity,
+      position: options.position,
+      exciter: options.exciter,
+      hardness: options.hardness,
+      sampleRate: BURST_PEAK_RATE,
+      seconds: Math.min(seconds, BURST_PEAK_SECONDS),
+      impulse: false,
+    });
+    let peak = 0;
+    for (const value of full) peak = Math.max(peak, Math.abs(value));
+    if (peak > stats.peak) stats = { ...stats, peak };
+  }
   if (cache.size > 48) cache.clear();
   cache.set(key, stats);
   return stats;

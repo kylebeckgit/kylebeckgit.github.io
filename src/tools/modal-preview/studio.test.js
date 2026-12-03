@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { STARTERS } from './recipes.js';
-import { NO_MATCH, mountStudio } from './studio.js';
+import { STARTERS, describePrompt as describePromptForTest } from './recipes.js';
+import { NO_MATCH, asRandomBody, mountStudio, randomBodies } from './studio.js';
 
 function el(attrs = {}) {
   const node = {
@@ -203,7 +203,8 @@ test('the random-body button still applies the unmatched text when nothing else 
   click(nodes['data-gen-anyway']);
   assert.notEqual(controller.current(), bell);
   assert.equal(controller.current().fallback, true);
-  assert.equal(nodes['data-gen-anyway'].hidden, true);
+  // Round 3: the button stays for another random body.
+  assert.equal(nodes['data-gen-anyway'].hidden, false);
   assert.equal(nodes['data-step-back'].disabled, true);
 });
 
@@ -217,4 +218,103 @@ test('a later successful description replaces the stack and hides the random-bod
   assert.equal(nodes['data-studio-status'].textContent.includes("couldn't match"), false);
   assert.notEqual(controller.current()?.fallback, true);
   assert.equal(nodes['data-step-back'].disabled, true);
+});
+
+function starter(nodes, index) {
+  const button = el({ 'data-starter': String(index) });
+  button.parent = nodes['data-starters'];
+  click(nodes['data-starters'], button);
+}
+
+function example(nodes, prompt) {
+  const chip = el({ 'data-example': prompt });
+  chip.parent = nodes['data-examples'];
+  click(nodes['data-examples'], chip);
+}
+
+test('a random body is named Random body, never Unknown', () => {
+  const { nodes, controller, applied } = mount();
+  ask(nodes, 'asdf qwerty');
+  click(nodes['data-gen-anyway']);
+  const body = controller.current();
+  assert.equal(body.name, 'Random body');
+  assert.equal(body.objectName, 'Random body');
+  assert.equal(body.random, true);
+  assert.equal(applied.at(-1).variation, body);
+  assert.doesNotMatch(nodes['data-cards'].innerHTML, /unknown/i);
+  assert.match(nodes['data-cards'].innerHTML, /Bright random body/);
+  assert.equal(nodes['data-name'].value, 'Random body');
+  assert.match(nodes['data-studio-status'].textContent, /^Random body\. /);
+  assert.doesNotMatch(nodes['data-studio-status'].textContent, /~\d/);
+  for (const variation of randomBodies('qwzx blorp', 1)) assert.doesNotMatch(variation.name, /unknown/i);
+  assert.equal(asRandomBody({ name: 'Dark unknown', reading: '' }).name, 'Dark random body');
+});
+
+test('the random-body button stays, and a second click rolls a new body without retyping', () => {
+  const { nodes, controller } = mount();
+  ask(nodes, 'asdf qwerty');
+  nodes['data-ask'].value = '';
+  click(nodes['data-gen-anyway']);
+  const first = controller.current();
+  assert.equal(nodes['data-gen-anyway'].hidden, false);
+  click(nodes['data-gen-anyway']);
+  const second = controller.current();
+  assert.notEqual(second, first);
+  assert.equal(second.name, 'Random body');
+  assert.notEqual(second.controls.seed, first.controls.seed, 'a different body');
+  // The thread shows the words as typed, never the salt.
+  assert.match(nodes['data-thread'].innerHTML, /asdf qwerty/);
+  assert.doesNotMatch(nodes['data-thread'].innerHTML, /~/);
+  click(nodes['data-gen-anyway']);
+  assert.notEqual(controller.current().controls.seed, second.controls.seed);
+});
+
+test('the round 1 random body is the same body as round 2, renamed', () => {
+  const [plain] = describePromptForTest('asdf qwerty');
+  const [body] = randomBodies('asdf qwerty', 1);
+  assert.deepEqual(body.controls, plain.controls);
+  assert.equal(body.name, 'Random body');
+});
+
+test('any other sound clears the random-body button after a random body', () => {
+  for (const other of ['example', 'starter', 'ask', 'more', 'showTurn', 'card']) {
+    const { nodes, controller } = mount();
+    ask(nodes, 'asdf qwerty');
+    click(nodes['data-gen-anyway']);
+    assert.equal(nodes['data-gen-anyway'].hidden, false, other);
+    if (other === 'example') example(nodes, 'gong');
+    if (other === 'starter') starter(nodes, 0);
+    if (other === 'ask') ask(nodes, 'wine glass');
+    if (other === 'more') click(nodes['data-more-variations']);
+    if (other === 'showTurn') controller.showTurn('Cowbell', [{ name: 'Cowbell', line: '', controls: {} }], false);
+    if (other === 'card') click(nodes['data-cards'], { closest: (sel) => (sel === '[data-hear]' ? { dataset: { hear: '1' } } : null) });
+    assert.equal(nodes['data-gen-anyway'].hidden, true, other);
+    // A stale click does nothing.
+    const now = controller.current();
+    click(nodes['data-gen-anyway']);
+    assert.equal(controller.current(), now, other);
+  }
+});
+
+test('More variations on a random body keep the Random body name', () => {
+  const { nodes, controller } = mount();
+  ask(nodes, 'asdf qwerty');
+  click(nodes['data-gen-anyway']);
+  click(nodes['data-more-variations']);
+  assert.doesNotMatch(nodes['data-cards'].innerHTML, /unknown/i);
+  assert.equal(controller.current().name, 'Random body');
+});
+
+test('an unmatched prompt after a random body keeps the random body on screen', () => {
+  const { nodes, controller } = mount();
+  ask(nodes, 'asdf qwerty');
+  click(nodes['data-gen-anyway']);
+  const body = controller.current();
+  ask(nodes, 'zzzz plorf');
+  assert.equal(controller.current(), body);
+  assert.equal(nodes['data-studio-status'].textContent, NO_MATCH);
+  assert.match(nodes['data-cards'].innerHTML, /Random body/);
+  click(nodes['data-gen-anyway']);
+  assert.equal(controller.current().name, 'Random body');
+  assert.match(nodes['data-thread'].innerHTML, /zzzz plorf/);
 });
