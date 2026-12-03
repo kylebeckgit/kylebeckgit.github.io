@@ -785,6 +785,17 @@ function paintPreview(canvas, partials, { detune = 0, position = 0.18, selected 
   });
 }
 
+// Rows Hear plays. The same cutoff as the export (6 kHz at the reference
+// pitch, else A4, and Nyquist), so a body that already has its own partials
+// is not brighter in Hear than in the file. The snapshot itself stays whole.
+export function partialsForHear(snap, sampleRate = 48000) {
+  return audiblePartials(snap?.partials, {
+    fundamental: snap?.fundamental,
+    sampleRate,
+    referenceHz: snap?.referenceHz,
+  });
+}
+
 function playSnapshot(audioState, snap) {
   const AudioCtx = audioContextClass();
   if (!AudioCtx || !snap?.partials?.length) return;
@@ -801,8 +812,9 @@ function playSnapshot(audioState, snap) {
     if (audioState.hint) audioState.hint.textContent = SILENT_MODE_HINT;
   });
   // Ring to the -60 dB point (32 s at most), at preview loudness, faded at the end.
-  const seconds = ringSeconds(snap.partials, { fundamental: snap.fundamental, sampleRate: ctx.sampleRate });
-  const samples = levelForHear(renderRing(snap.partials, {
+  const partials = partialsForHear(snap, ctx.sampleRate);
+  const seconds = ringSeconds(partials, { fundamental: snap.fundamental, sampleRate: ctx.sampleRate });
+  const samples = levelForHear(renderRing(partials, {
     fundamental: snap.fundamental,
     sampleRate: ctx.sampleRate,
     seconds,

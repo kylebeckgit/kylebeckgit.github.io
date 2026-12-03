@@ -6,10 +6,12 @@ import { liveVoiceStats } from './hear-live.js';
 import { renderKeys, renderRing } from './hear-render.js';
 import { renderPreview } from './resonator.js';
 import { describePrompt } from './recipes.js';
-import { snapshotVariation } from './generator.js';
-import { previewPartials } from './engine.js';
+import { partialsForHear, snapshotVariation } from './generator.js';
+import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, audiblePartials, previewPartials } from './engine.js';
 import { cutoffNote, decayBadgeText, exportFromSound } from './export-file.js';
 import { NO_MATCH } from './studio.js';
+import { objectById } from './objects.js';
+import { loadObjectVariation } from './objects-chips.js';
 
 const SR = 48000;
 
@@ -125,6 +127,51 @@ test('the 6 kHz note counts the partials the file leaves out', () => {
     const note = cutoffNote(previewPartials(snap.controls), { referenceHz: snap.referenceHz, both: true });
     assert.match(note, /^This body has \d+ partials above 6 kHz\. Hear and the file both leave them out/, prompt);
   }
+});
+
+test('Hear drops rows above 6 kHz the same way the file does', () => {
+  const partials = [
+    { ratio: 1, gainDb: 0, decay: 1.5 },
+    { ratio: 3, gainDb: -8, decay: 1 },
+    { ratio: 14, gainDb: -6, decay: 2 },
+  ];
+  const snap = snapshotVariation({
+    name: 'High row',
+    partials,
+    fundamental: 440,
+    controls: { preset: 'plate' },
+  });
+  // The snapshot stays whole. Only Hear and the file cut the row.
+  assert.equal(snap.partials.length, 3);
+  const heard = partialsForHear(snap, SR);
+  const exported = exportFromSound(snap);
+  assert.deepEqual(heard.map((partial) => partial.ratio), [1, 3]);
+  assert.deepEqual(exported.partials.map((partial) => partial.ratio), heard.map((partial) => partial.ratio));
+  // 14 × 440 Hz is under Nyquist, so the old Hear path would have played it.
+  const high = renderRing([partials[2]], { fundamental: 440, sampleRate: SR, seconds: 0.05 });
+  let energy = 0;
+  for (const sample of high) energy += sample * sample;
+  assert.ok(energy > 0);
+  // A lower reference pitch keeps that row in both Hear and the file.
+  const low = { ...snap, referenceHz: 220 };
+  const heardLow = partialsForHear(low, SR);
+  assert.deepEqual(heardLow.map((partial) => partial.ratio), [1, 3, 14]);
+  assert.deepEqual(exportFromSound(low).partials.map((partial) => partial.ratio), [1, 3, 14]);
+});
+
+test('a body that already has partials is cut in Hear at the same rows as its file', () => {
+  const bowl = snapshotVariation(loadObjectVariation(objectById('singing-bowl')));
+  const capAt = bowl.referenceHz > 0 ? bowl.referenceHz : A4_HZ;
+  const above = bowl.partials.filter((partial) => partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ && partial.gainDb > -90);
+  assert.ok(above.length > 0);
+  const heard = partialsForHear(bowl, SR);
+  assert.equal(heard.some((partial) => partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ), false);
+  assert.deepEqual(heard.map((partial) => partial.ratio), exportFromSound(bowl).partials.map((partial) => partial.ratio));
+  const glass = snapshotVariation(loadObjectVariation(objectById('wine-glass')));
+  const heardGlass = partialsForHear(glass, SR);
+  const atA4 = audiblePartials(glass.partials, { fundamental: glass.fundamental, sampleRate: SR });
+  assert.ok(heardGlass.length > atA4.length);
+  assert.deepEqual(heardGlass.map((partial) => partial.ratio), exportFromSound(glass).partials.map((partial) => partial.ratio));
 });
 
 test('gibberish is flagged as no match, real objects are not', () => {

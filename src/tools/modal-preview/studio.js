@@ -67,6 +67,8 @@ export function mountStudio(root, api) {
   }
 
   function choose(index, hear) {
+    // A card, Back, Forward, or a roll loads a sound of its own.
+    offerAnyway(null);
     const turn = turns[turns.length - 1];
     const variation = turn?.variations[index];
     if (!variation) return;
@@ -104,11 +106,24 @@ export function mountStudio(root, api) {
     return true;
   }
 
+  // A fresh description replaces the stack only once a sound is actually
+  // applied. An unmatched prompt leaves the previous turn, its cards, and
+  // any forward history in place, and repaints the warning.
+  function askFresh(prompt, { force = false } = {}) {
+    const keptTurns = turns.slice();
+    const keptSelected = selected;
+    turns.length = 0;
+    if (pushTurn(prompt, null, { force })) return true;
+    turns.splice(0, turns.length, ...keptTurns);
+    selected = keptSelected;
+    render();
+    return false;
+  }
+
   anyway?.addEventListener('click', () => {
     if (pending == null) return;
     const prompt = pending;
-    turns.length = 0;
-    pushTurn(prompt, null, { force: true });
+    askFresh(prompt, { force: true });
   });
   askButton?.addEventListener('click', () => {
     const prompt = askText.value.trim();
@@ -116,8 +131,7 @@ export function mountStudio(root, api) {
       setStatus('Try describing an object.');
       return;
     }
-    turns.length = 0;
-    pushTurn(prompt, null);
+    askFresh(prompt);
   });
   root.querySelector('[data-examples]')?.addEventListener('click', (event) => {
     const chip = event.target.closest('[data-example]');
@@ -125,8 +139,7 @@ export function mountStudio(root, api) {
     const prompt = chip.dataset.example.trim();
     if (!prompt) return;
     askText.value = prompt;
-    turns.length = 0;
-    pushTurn(prompt, null);
+    askFresh(prompt);
   });
   root.querySelector('[data-more-variations]')?.addEventListener('click', () => {
     const turn = turns[turns.length - 1];
@@ -136,6 +149,7 @@ export function mountStudio(root, api) {
     if (wild >= 0.7 && api.moreWild) {
       const cards = api.moreWild();
       if (cards?.length) {
+        offerAnyway(null);
         turn.variations.push(...cards);
         render();
         return;
@@ -148,6 +162,7 @@ export function mountStudio(root, api) {
       if (moreButton) moreButton.hidden = true;
       return;
     }
+    offerAnyway(null);
     turn.variations.push(...extra);
     render();
   });
@@ -216,6 +231,7 @@ export function mountStudio(root, api) {
     if (!button) return;
     const recipe = STARTERS[Number(button.dataset.starter)];
     if (!recipe) return;
+    offerAnyway(null);
     turns.length = 0;
     future.length = 0;
     selected = 0;
