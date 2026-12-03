@@ -35,7 +35,7 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
 
   <section class="block" aria-labelledby="h-instruments">
     <h2 id="h-instruments">Free instruments</h2>
-    <p class="note">{data.pricingNote} Each one is a multisample instrument for the Tonverk.</p>
+    <p class="note">{data.pricingNote}</p>
     {groups.map((g) => (
       <div class="inst-group">
         <div class="sechead"><h3>{g.name}</h3></div>
@@ -46,24 +46,17 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
               <li>
                 <h3 id={instrumentAnchorId(i.name)}>{i.name}</h3>
                 <p>{i.description}</p>
-                <div class="buyrow inst-buy">
-                  {polar
-                    ? <a class="buy" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
-                    : <a class="buy" href={i.gumroadUrl}>Get on Gumroad</a>}
-                  {polar && <a class="sec-link" href={i.gumroadUrl}>Also on Gumroad</a>}
-                </div>
+                {polar && (
+                  <div class="buyrow inst-buy">
+                    <a class="buy" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
       </div>
     ))}
-  </section>
-
-  <section class="block" aria-labelledby="h-unusual">
-    <h2 id="h-unusual">{data.instrumentsSite.label}</h2>
-    <p class="note">{data.instrumentsSite.note} They live on a separate site.</p>
-    <p><a class="sec-link" href={data.instrumentsSite.url}>{data.instrumentsSite.url.replace(/^https:\/\//, '')}</a></p>
   </section>
 
   {loadPolarEmbed && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}

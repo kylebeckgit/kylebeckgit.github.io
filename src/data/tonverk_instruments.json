@@ -2,10 +2,10 @@
  "source": {
   "polarCatalog": "https://api.polar.sh/v1/customer-portal/organizations/kyle-beck",
   "retrieved": "2026-11-26",
-  "note": "Product names, descriptions, IDs, visibility and pay-what-you-want amounts come from Polar's public customer-portal catalog for org slug kyle-beck, retrieved 2026-11-26. Checkout links (https://buy.polar.sh/polar_cl_...) were created in the Polar dashboard and verified the same day: each URL loaded (HTTP 200 after a normal redirect to a Polar checkout session) and the checkout page title matched Tonverk Multisample Instrument: <name>. Do not invent checkout URLs. A Polar product ID is not a checkout link. Session URLs under polar.sh/checkout/polar_c_ expire and were not stored. Gumroad URLs are the existing public listings already on kyle-beck.com; those listings were not edited. The hidden VSCO kit is omitted.",
+  "note": "Product names, descriptions, IDs, visibility and pay-what-you-want amounts come from Polar's public customer-portal catalog for org slug kyle-beck, retrieved 2026-11-26. Checkout links (https://buy.polar.sh/polar_cl_...) were created in the Polar dashboard and verified the same day: each URL loaded (HTTP 200 after a normal redirect to a Polar checkout session) and the checkout page title matched Tonverk Multisample Instrument: <name>. Do not invent checkout URLs. A Polar product ID is not a checkout link. Session URLs under polar.sh/checkout/polar_c_ expire and were not stored. The hidden VSCO kit is omitted.",
   "checkoutLinksVerified": "2026-11-26"
  },
- "pricingNote": "Pay what you want, $0 minimum, $2 suggested.",
+ "pricingNote": "Multi-sampled instruments for your Tonverk.",
  "demo": {
   "title": "Chordspeak for Tonverk",
   "pitch": "64 wavetables for the Tonverk's Wavefinder machine, built around chords that move like speech.",
@@ -19,11 +19,6 @@
    "That product's Polar checkout link, typically a https://buy.polar.sh/polar_cl_... URL"
   ]
  },
- "instrumentsSite": {
-  "url": "https://kyle-instruments.kbsound.workers.dev/",
-  "label": "Unusual instruments",
-  "note": "Browser instruments, including a live Wasatch weather stream."
- },
  "instruments": [
   {
    "name": "Chip Pulse Bass",
@@ -32,7 +27,6 @@
    "group": "Bass",
    "description": "Standard chiptuney bass made with pulse waves",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_7IAbcjw3QDLXZtOjcqxugJZENw4JfPA20E8Tk4YBImK",
-   "gumroadUrl": "https://kylebeck.gumroad.com/l/gtxnt",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -43,7 +37,6 @@
    "group": "Bass",
    "description": "Short stab, great for bass stab duties.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_A5XFb4AJhdarAPwbYSLVFptdewP8c6kNzVVeh0SmyR1",
-   "gumroadUrl": "https://1408294465511.gumroad.com/l/ucokem",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -54,7 +47,6 @@
    "group": "Pianos & Keyboards",
    "description": "Modulated pulse width pluck with a pseudo delay tail. No Delay FX were used, but the 'delay' effect achieved in the oscillator was set to 120 bpm.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_kypU7t1YTqWUxFwKd5UEns8QKybHy46y1LgDF1AUzf5",
-   "gumroadUrl": "https://1408294465511.gumroad.com/l/udcnma",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -65,7 +57,6 @@
    "group": "Pianos & Keyboards",
    "description": "3 microphone studio grand. Recorded with 3 note intervals & 3 velocity layers.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_6Iw7M25RxXeW9KPKqumTKWFDcRSMDXip6Qq693fDwY8",
-   "gumroadUrl": "https://1408294465511.gumroad.com/l/ecmyzxh",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -76,7 +67,6 @@
    "group": "Pianos & Keyboards",
    "description": "3 microphone vintage upright. Recorded with 3 note intervals & 3 velocity layers.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_yKpbLgmifPVijkq1dTpqOCinogqhCXhBPsTnH2I37Im",
-   "gumroadUrl": "https://1408294465511.gumroad.com/l/yiutin",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -87,7 +77,6 @@
    "group": "Mallets",
    "description": "Synthesized Glockenspiel with a closed filter for a muted, darker sound.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_IRbUV8uaNCQvLIsRrIJaof4f9VKGGhqRfzdLF0vE20Y",
-   "gumroadUrl": "https://kylebeck.gumroad.com/l/mgzbm",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -98,7 +87,6 @@
    "group": "Mallets",
    "description": "Synthesized Glockenspiel",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_VJIWwdmfHjg9pxQhbwlfFOqIJAvvZqJoHzP3s1zz0ZL",
-   "gumroadUrl": "https://kylebeck.gumroad.com/l/rlkyx",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -109,7 +97,6 @@
    "group": "Mallets",
    "description": "Synthesized Glockenspiel with inharmonic overtones.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_W79mTDjh3ULs9st9aVBSkXO3MnC0Ia9YV15FW06kTI2",
-   "gumroadUrl": "https://kylebeck.gumroad.com/l/phcmv",
    "minimumAmount": 0,
    "presetAmount": 200
   },
@@ -120,7 +107,6 @@
    "group": "Mallets",
    "description": "Synthesized metallic sounding Glockenspiel.",
    "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_agoNVcLYHw531Xp9PLNLEO4q4DC9jnGovhsT446HnQM",
-   "gumroadUrl": "https://kylebeck.gumroad.com/l/ifmmnn",
    "minimumAmount": 0,
    "presetAmount": 200
   }

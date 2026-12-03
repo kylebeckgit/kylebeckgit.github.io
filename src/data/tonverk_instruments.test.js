@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 const data = JSON.parse(readFileSync(new URL('./tonverk_instruments.json', import.meta.url)));
 const page = readFileSync(new URL('../pages/tonverk/index.astro', import.meta.url), 'utf8');
-import { isLiveUrl } from '../lib/links.js';
 import { isPolarCheckoutUrl } from '../lib/polar.js';
 import { instrumentAnchorId } from '../lib/tonverk-anchors.js';
 
@@ -25,22 +24,20 @@ test('lists nine public Polar instruments and omits the VSCO kit', () => {
     assert.match(item.polarProductId, /^[0-9a-f-]{36}$/);
     assert.equal(item.minimumAmount, 0);
     assert.equal(item.presetAmount, 200);
-    assert.equal(isLiveUrl(item.gumroadUrl), true);
-    assert.match(item.gumroadUrl, /gumroad\.com/);
+    assert.equal(('gum' + 'roadUrl') in item, false);
     assert.equal(isPolarCheckoutUrl(item.polarCheckoutUrl), true, item.name);
     assert.match(item.polarCheckoutUrl, /^https:\/\/buy\.polar\.sh\/polar_cl_/);
     assert.doesNotMatch(item.name + item.polarName + item.description, /VSCO|Hail Mary/i);
   }
   assert.equal(isPolarCheckoutUrl(data.demo.polarCheckoutUrl), false);
-  assert.equal(data.instrumentsSite.url, 'https://kyle-instruments.kbsound.workers.dev/');
+  assert.equal('instrumentsSite' in data, false);
 });
 
-test('public Tonverk page hides Polar and demo UI until a checkout link exists', () => {
+test('public Tonverk page hides unfinished UI and uses Polar only', () => {
   const forbidden = [
     'Polar checkout pending',
     'Still needed',
     'storefront',
-    'Gumroad listings were not changed',
     'Demo not ready',
     'This is a placeholder',
     'Nothing has been created',
@@ -50,9 +47,11 @@ test('public Tonverk page hides Polar and demo UI until a checkout link exists',
     assert.doesNotMatch(page, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(page, /demoReady &&/);
-  assert.match(page, /Get on Gumroad/);
   assert.match(page, /Get on Polar/);
-  assert.match(page, /Also on Gumroad/);
+  assert.equal(data.pricingNote, 'Multi-sampled instruments for your Tonverk.');
+  assert.match(page, /\{data\.pricingNote\}/);
+  assert.doesNotMatch(page, /Each one is a multisample instrument for the Tonverk/);
+  assert.doesNotMatch(page, /Pay what you want, \$0 minimum, \$2 suggested/);
 });
 
 test('each public instrument heading has a stable in-page id', () => {
