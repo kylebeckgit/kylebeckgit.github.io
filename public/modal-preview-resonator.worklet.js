@@ -219,7 +219,7 @@ class ModalBank extends AudioWorkletProcessor {
       }
       if (this.report) {
         this.report = false;
-        this.port.postMessage({ type: 'level', peak });
+        this.port.postMessage({ type: 'level', peak, modes: this.voice.modes.length });
       }
     } catch (error) {
       channel.fill(0);
