@@ -817,6 +817,15 @@ export function bufferForHear(snap, sampleRate = 48000) {
   }), sampleRate, { seconds });
 }
 
+// Stop the ring that is already playing. A quiet Hear (no rows left under
+// the frequency cut) has to do this too, or that ring continues.
+export function stopPreviousHear(audioState, samples) {
+  try { audioState?.source?.stop(); } catch { /* already stopped */ }
+  if (samples) return true;
+  if (audioState) audioState.source = null;
+  return false;
+}
+
 function playSnapshot(audioState, snap) {
   const AudioCtx = audioContextClass();
   if (!AudioCtx || !snap?.partials?.length) return;
@@ -833,10 +842,9 @@ function playSnapshot(audioState, snap) {
     if (audioState.hint) audioState.hint.textContent = SILENT_MODE_HINT;
   });
   // Ring to the -60 dB point (32 s at most), at preview loudness, faded at the end.
-  // No rows under the frequency cut: stay quiet instead of throwing on silence.
+  // No rows under the frequency cut: stop the previous ring, then stay quiet.
   const samples = bufferForHear(snap, ctx.sampleRate);
-  if (!samples) return;
-  try { audioState.source?.stop(); } catch { /* already stopped */ }
+  if (!stopPreviousHear(audioState, samples)) return;
   const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
   if (buffer.copyToChannel) buffer.copyToChannel(samples, 0);
   else buffer.getChannelData(0).set(samples);

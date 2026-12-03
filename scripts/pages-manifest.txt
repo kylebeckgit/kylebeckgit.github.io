@@ -13,7 +13,7 @@ assets/images/og.png
 astro/about.oOMaHAyN.css
 astro/esm.BRsBttbU.js
 astro/index.B_rHeG04.css
-astro/index.astro_astro_type_script_index_0_lang.C__4XBOO.js
+astro/index.astro_astro_type_script_index_0_lang.XP-iAOxG.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.BOnIxL_m.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.DNDGTGSe.js
 astro/mode-solve-worker-B-VFC4jz.js

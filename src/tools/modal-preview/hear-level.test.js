@@ -6,7 +6,7 @@ import { liveVoiceStats } from './hear-live.js';
 import { renderKeys, renderRing } from './hear-render.js';
 import { renderPreview } from './resonator.js';
 import { describePrompt } from './recipes.js';
-import { bufferForHear, partialsForHear, snapshotVariation } from './generator.js';
+import { bufferForHear, partialsForHear, snapshotVariation, stopPreviousHear } from './generator.js';
 import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, audiblePartials, previewPartials } from './engine.js';
 import { cutoffNote, decayBadgeText, exportFromSound } from './export-file.js';
 import { NO_MATCH } from './studio.js';
@@ -195,6 +195,39 @@ test('Hear stays quiet when every row is above 6 kHz', () => {
   }), SR);
   assert.ok(kept.length > 0);
   for (const sample of kept) assert.ok(Number.isFinite(sample));
+});
+
+test('a quiet Hear stops the ring that was already playing', () => {
+  const snap = snapshotVariation({
+    name: 'Only high',
+    partials: [{ ratio: 20, gainDb: 0, decay: 40 }],
+    fundamental: 440,
+    controls: { preset: 'plate' },
+  });
+  assert.equal(snap.partials[0].decay, 40);
+  const samples = bufferForHear(snap, SR);
+  assert.equal(samples, null);
+  let stopped = 0;
+  const audioState = { source: { stop() { stopped += 1; } } };
+  assert.equal(stopPreviousHear(audioState, samples), false);
+  assert.equal(stopped, 1);
+  assert.equal(audioState.source, null);
+  const already = { source: { stop() { throw new Error('already stopped'); } } };
+  assert.doesNotThrow(() => stopPreviousHear(already, null));
+  assert.equal(already.source, null);
+  const kept = bufferForHear(snapshotVariation({
+    name: 'Low row',
+    partials: [{ ratio: 1, gainDb: 0, decay: 40 }],
+    fundamental: 440,
+    controls: { preset: 'plate' },
+  }), SR);
+  assert.ok(kept?.length > 0);
+  let replaced = 0;
+  const previous = { stop() { replaced += 1; } };
+  const playing = { source: previous };
+  assert.equal(stopPreviousHear(playing, kept), true);
+  assert.equal(replaced, 1);
+  assert.equal(playing.source, previous);
 });
 
 test('Hear drops rows above 6 kHz the same way the file does', () => {
