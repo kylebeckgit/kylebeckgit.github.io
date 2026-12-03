@@ -16,7 +16,7 @@ import { objectById, searchObjects, sourceLine } from './objects.js';
 import { loadObject, rollObject } from './objects-randomize.js';
 import { chosenObjectState, objectFromSearchEnter, resolveObject, variationFromLoaded } from './objects-chips.js';
 import { assessQuality, createRollHistory, defaultLocks, identityKnobs, pushRoll, redoRoll, rollSound, undoRoll } from './randomize.js';
-import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
 
 const EVERYDAY = [
   'wood block', 'glass bowl', 'gong', 'marimba', 'ceramic bowl', 'prayer bell', 'cowbell',
@@ -460,21 +460,26 @@ function restingSnap() {
   };
 }
 
-// Rows of this sound the 6 kHz limit keeps out of the file. The snapshot of
-// a described body is already cut, so count against the full body, through
-// the same filter the export runs.
+// The list the export reads for this sound: the snapshot's rows, which carry
+// any shape-solved ratios. A described body's snapshot is already cut at
+// 6 kHz, so for those the export input is the full body it was cut from.
+function exportInput(snap, variation) {
+  return variation?.partials?.length ? snap.partials : previewPartials(snap.controls);
+}
+
+function leftOutOptions(snap) {
+  return { fundamental: snap.fundamental, sampleRate: 48000, referenceHz: snap.referenceHz || undefined };
+}
+
+// Audible rows of that list the 6 kHz limit keeps out of the file.
 export function leftOutForSnap(snap, variation) {
-  const full = variation?.partials?.length ? variation.partials : previewPartials(snap.controls);
-  return partialsLeftOut(full, {
-    fundamental: snap.fundamental,
-    sampleRate: 48000,
-    referenceHz: snap.referenceHz || undefined,
-  });
+  return partialsLeftOut(exportInput(snap, variation), leftOutOptions(snap));
 }
 
 export function leftOutText(snap, variation) {
   const count = leftOutForSnap(snap, variation);
-  return { count, note: leftOutNote(count), label: darkerLabel(variation || snap, count) };
+  const moved = exportMovesRow(exportInput(snap, variation), leftOutOptions(snap));
+  return { count, moved, note: leftOutNote(count, { moved }), label: darkerLabel(variation || snap, count) };
 }
 
 export function createGeneratorSession() {
@@ -899,6 +904,8 @@ export function mountGenerator(root, { openInDesigner } = {}) {
             decay: partial.decay,
           }));
         }
+        // The export now reads the solved rows, so the badge and note follow.
+        showExportInfo(snap, variation);
       }
     }
     const hot = hotIndex();
