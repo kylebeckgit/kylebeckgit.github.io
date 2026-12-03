@@ -22,17 +22,25 @@ import { objectById } from './objects.js';
 import { snapshotVariation } from './generator.js';
 import { sharedPitch } from './share.js';
 
-function rowsOf(csv) {
+function allRowsOf(csv) {
   return csv.trim().split('\n').slice(1).map((line) => {
     const [ratio, gainDb, decay] = line.split(';').map(Number);
     return { ratio, gainDb, decay };
   });
 }
 
+// The rows that carry sound; the rest are -96 dB padding up to 64.
+function rowsOf(csv) {
+  return allRowsOf(csv).filter((row) => row.gainDb > -96);
+}
+
+const NAME_TAIL = String.raw`-\d{8}-[0-9a-f]{6}\.csv$`;
+
 function assertRoundTrip(partials, description) {
   const preview = audiblePartials(partials);
   const exported = zebraExport(partials, { description });
   const rows = rowsOf(exported.csv);
+  assert.equal(allRowsOf(exported.csv).length, 64);
   assert.equal(exported.knob, zebraDecayKnob(exported.tmax));
   assert.ok(exported.knob >= 0 && exported.knob <= 100);
   assert.equal(Math.max(...rows.map((row) => row.decay)), 1);
@@ -48,9 +56,9 @@ function assertRoundTrip(partials, description) {
     const error = Math.abs(rendered - target) / target;
     assert.ok(error <= step + 1e-9, `${description} ${error} knob ${exported.knob}`);
   });
-  assert.match(exported.filename, new RegExp(`_decay${exported.knob}\\.csv$`));
+  assert.match(exported.filename, new RegExp(`-decay${exported.knob}${NAME_TAIL}`));
   assert.equal(exported.filename.includes('zebra3_ai_profile'), false);
-  assert.equal(exported.hint, `In Zebra, set Decay to ${exported.knob}, Position 0, other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4.`);
+  assert.equal(exported.hint, `In Zebra's Modal Resonator, set Decay to ${exported.knob} and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4.`);
   return exported;
 }
 
@@ -75,7 +83,9 @@ test('a decay longer than Zebra can play caps at knob 100', () => {
   ], { description: 'Long bell strike' });
   assert.equal(exported.knob, 100);
   assert.equal(exported.tmax, ZEBRA_DECAY_MAX);
-  assert.equal(exported.filename, 'long-bell-strike_decay100.csv');
+  assert.match(exported.filename, new RegExp(`^long-bell-strike-decay100${NAME_TAIL}`));
+  assert.equal(exported.capped, true);
+  assert.match(exported.hint, /Partials longer than 32 s were shortened to 32 s, the longest Decay 100 reaches\./);
   const rows = rowsOf(exported.csv);
   assert.equal(Math.max(...rows.map((row) => row.decay)), 1);
   const rendered = rows.map((row) => zebraDecaySeconds(row.decay, 100));
@@ -253,7 +263,7 @@ test('rows above 6 kHz at A4 and above Nyquist stay out of the file', () => {
     assert.ok(row.ratio * A4_HZ <= ZEBRA_PARTIAL_LIMIT_HZ);
     assert.ok(row.ratio * 8000 <= 24000);
   }
-  assert.equal(exported.filename.startsWith('bright-metal-ring_decay'), true);
+  assert.equal(exported.filename.startsWith('bright-metal-ring-decay'), true);
 });
 
 
@@ -281,13 +291,13 @@ test('generator export matches the designer export for the same sound', () => {
     assert.equal(fromGenerator.hint, fromDesigner.hint, variation.name);
     assert.ok(fromGenerator.csv.startsWith('Ratio;GainDB;Decay\n'));
     assert.ok(fromGenerator.csv.length > 'Ratio;GainDB;Decay\n'.length);
-    assert.match(fromGenerator.filename, /_decay\d+\.csv$/);
+    assert.match(fromGenerator.filename, new RegExp(`-decay\\d+${NAME_TAIL}`));
   }
   const slinky = exportFromSound(snapshotVariation(loadObjectVariation(objectById('slinky'))));
-  assert.equal(slinky.filename, 'slinky-or-tension-spring_at-fs2_decay' + slinky.knob + '.csv');
+  assert.match(slinky.filename, new RegExp(`^slinky-or-tension-spring-at-fs2-decay${slinky.knob}${NAME_TAIL}`));
   assert.match(slinky.hint, /Play at F#2/);
   const described = exportFromSound(snapshotVariation(describePrompt('Glass bowl struck softly, slightly detuned, long shimmer')[0]));
-  assert.match(described.filename, /_decay\d+\.csv$/);
+  assert.match(described.filename, new RegExp(`-decay\\d+${NAME_TAIL}`));
   assert.equal(described.filename.includes('zebra3_ai_profile'), false);
 });
 
@@ -319,7 +329,7 @@ test('downloadExport uses a blob and an anchor, and opens the blob when download
       return link;
     },
   };
-  const exported = { csv: 'Ratio;GainDB;Decay\n1.0000;0.00;1.000000\n', filename: 'slinky-or-tension-spring_at-fs2_decay50.csv' };
+  const exported = { csv: 'Ratio;GainDB;Decay\n1.0000;0.00;1.000000\n', filename: 'slinky-or-tension-spring-at-fs2-decay50-20261203-1a2b3c.csv' };
   downloadExport(exported, doc, { open(url) { opened.push(url); return true; } });
   assert.equal(clicks.length, 1);
   assert.equal(clicks[0].href, 'blob:export-test');

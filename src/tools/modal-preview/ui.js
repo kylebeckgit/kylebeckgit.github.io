@@ -12,7 +12,7 @@ import { loadObject, rollObject } from './objects-randomize.js';
 import { decodeProfile } from './studio.js';
 import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
-import { downloadExport, exportFromSound } from './export-file.js';
+import { downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
 
 export function mount(root) {
   const flatTrack = trackFlatModes(() => {
@@ -986,7 +986,9 @@ export function mount(root) {
   });
 
   root.querySelector('[data-export]').addEventListener('click', () => {
-    const description = root.querySelector('[data-ask]')?.value
+    const named = root.querySelector('[data-name]')?.value?.trim();
+    const description = (named && named !== 'Modal profile' ? named : '')
+      || root.querySelector('[data-ask]')?.value
       || root.querySelector('[data-roll-read]')?.textContent
       || state.profileName;
     const exported = exportFromSound({
@@ -998,6 +1000,7 @@ export function mount(root) {
     downloadExport(exported);
     const hint = root.querySelector('[data-export-hint]');
     if (hint) hint.textContent = exported.hint;
+    showExportInstructions(root.querySelector('[data-export-where]'), exported);
   });
 
   root.querySelector('[data-import]').addEventListener('change', async (event) => {
