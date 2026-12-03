@@ -14,6 +14,8 @@ Lots of details below. Some of it is nerdy, fair warning. I've tried to explain 
 
 This isn't affiliated with Lovesac. It works by talking to the system in a way Lovesac doesn't officially support, so try it at your own risk. I’ve used it with great success however so take that for what it's worth. 
 
+As an Amazon Associate I earn from qualifying purchases.
+
 ## Quick glossary
 
 Skip this if you already speak Home Assistant.
@@ -44,8 +46,8 @@ Let's get into the nerdier bits.
 
 | Piece | What it's for |
 |---|---|
-| [WiiM Mini](https://www.amazon.com/dp/B09HC5GRKY) | A small streamer that adds AirPlay, Spotify Connect and app playback, and feeds the StealthTech over optical |
-| Optical cable (the one that came with your StealthTech works fine; if you've misplaced it, [this Amazon Basics 6 ft cable](https://www.amazon.com/dp/B00NH11H38) will do. Aux works too, but optical sounds best) | Connects the WiiM to the StealthTech center channel |
+| [WiiM Mini](https://www.amazon.com/dp/B09HC5GRKY?tag=kylebeck-20) | A small streamer that adds AirPlay, Spotify Connect and app playback, and feeds the StealthTech over optical |
+| Optical cable (the one that came with your StealthTech works fine; if you've misplaced it, [this Amazon Basics 6 ft cable](https://www.amazon.com/dp/B00NH11H38?tag=kylebeck-20) will do. Aux works too, but optical sounds best) | Connects the WiiM to the StealthTech center channel |
 | [M5Stack ATOM Lite](https://shop.m5stack.com/products/atom-lite-esp32-development-kit) (a tiny ESP32 board) | The Bluetooth proxy. Plug it in somewhere close to the sound bar |
 | [Home Assistant OS](https://www.home-assistant.io/installation/) | The Home Assistant software. Mine runs in a virtual machine on my Mac Studio |
 | [lovesac_stealthtech](https://github.com/ojiudezue/ha-lovesac-stealthtech) | A community integration that controls power, volume, mute, input, sound mode, EQ and Quiet Couch over Bluetooth |
@@ -56,11 +58,13 @@ Let's get into the nerdier bits.
 
 Amazon prices as of November 2026:
 
-- [WiiM Mini](https://www.amazon.com/dp/B09HC5GRKY): $99.00
-- [M5Stack ATOM Lite](https://www.amazon.com/dp/B0D6LDXRJ4): $15.10
-- [Amazon Basics 6 ft optical cable](https://www.amazon.com/dp/B00NH11H38): $9.40, or free if you still have the one that came with your StealthTech
+- [WiiM Mini](https://www.amazon.com/dp/B09HC5GRKY?tag=kylebeck-20): $99.00
+- [M5Stack ATOM Lite](https://www.amazon.com/dp/B0D6LDXRJ4?tag=kylebeck-20): $15.10
+- [Amazon Basics 6 ft optical cable](https://www.amazon.com/dp/B00NH11H38?tag=kylebeck-20): $9.40, or free if you still have the one that came with your StealthTech
 
 That's about $114 to $124 in hardware. Home Assistant, ESPHome, the StealthTech integration and the Companion app are all free.
+
+As an Amazon Associate I earn from qualifying purchases.
 
 ## WiiM into optical, HomePods in the group
 
