@@ -95,6 +95,67 @@ test('a configure while a note rings does not change the next press', () => {
   assert.equal(run(bank, 0.3), first);
 });
 
+// Audio is not running yet, so strike() waits on resume(). The same promise
+// stands in for a resume that settles late.
+function waitingPage(sent) {
+  let settle;
+  const gate = new Promise((resolve) => { settle = resolve; });
+  const audio = {
+    state: 'suspended',
+    sampleRate: RATE,
+    destination: {},
+    resume: () => gate,
+  };
+  const state = {
+    partials: [{ ratio: 1, gainDb: 0, decay: 1 }],
+    note: 'A4', hearFundamental: 440, velocity: 0.8, position: 0.18, exciter: 'click', hardness: 0.5,
+    workletReady: true, workletFailed: false, holdingNote: false, userHolding: false, fallback: [],
+    audio,
+    node: { port: { postMessage: (message) => sent.push(message.type) } },
+  };
+  return { state, audio, settle };
+}
+
+test('a late resume does not replay a down a later live press already sent', async () => {
+  const previous = globalThis.window;
+  globalThis.window = { AudioContext: class AudioContext {} };
+  const sent = [];
+  const { state, audio, settle } = waitingPage(sent);
+  try {
+    const first = strike(state, true);
+    assert.deepEqual(sent, [], 'the first down is still waiting on resume()');
+    audio.state = 'running';
+    strike(state, true);
+    strike(state, false);
+    assert.deepEqual(sent, ['down', 'up'], 'the later press posts through the live path');
+    settle();
+    await first;
+    assert.deepEqual(sent, ['down', 'up'], 'the first resume must not post another down');
+  } finally {
+    globalThis.window = previous;
+  }
+});
+
+test('a tap that lifts before audio is ready still posts down then up', async () => {
+  const previous = globalThis.window;
+  globalThis.window = { AudioContext: class AudioContext {} };
+  const sent = [];
+  const { state, settle } = waitingPage(sent);
+  try {
+    const down = strike(state, true);
+    const up = strike(state, false);
+    assert.deepEqual(sent, [], 'nothing posts while resume() is still pending');
+    settle();
+    await down;
+    await up;
+    assert.equal(sent.filter((type) => type === 'down').length, 1);
+    assert.equal(sent[0], 'down');
+    assert.ok(sent.includes('up'));
+  } finally {
+    globalThis.window = previous;
+  }
+});
+
 test('a quiet level from a voice with no modes does not fail the worklet', () => {
   const { bank, replies } = loadWorklet();
   bank.port.onmessage({ data: { type: 'down', partials: [{ ratio: 200, gainDb: 0, decay: 1 }], fundamental: 440, velocity: 0.8, exciter: 'click' } });

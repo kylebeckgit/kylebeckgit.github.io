@@ -47,18 +47,19 @@ function underLimit(partial, { fundamental, referenceHz } = {}) {
   return kept.length === 1 && kept[0].ratio === partial.ratio;
 }
 
-// A row the export filter always keeps: far below 6 kHz and Nyquist.
-const ALWAYS_KEPT = { ratio: 1e-9, gainDb: 0, decay: 1 };
-
-// True when no row is under the 6 kHz limit, so the export writes one row:
-// the lowest partial moved down to 6 kHz (Zebra needs a row to load the file).
-// Asked of the export's own filter: with a row it always keeps added,
-// nothing else survives.
+// True only when audiblePartials writes one row and that row's ratio is lower
+// than the original lowest row: the fallback moved it down to the 6 kHz cap.
+// A short row under the cap is written at its own ratio by that same fallback,
+// so it is not a move. audiblePartials and zebraExport are unchanged.
 export function exportMovesRow(partials, { fundamental, sampleRate = 48000, referenceHz } = {}) {
   const list = partials || [];
-  if (!list.some((partial) => partial.ratio > 0)) return false;
+  const lowest = list.reduce((best, partial) => (
+    partial.ratio > 0 && (!best || partial.ratio < best.ratio) ? partial : best
+  ), null);
+  if (!lowest) return false;
   const options = { fundamental, sampleRate, referenceHz: referenceHz > 0 ? referenceHz : undefined };
-  return audiblePartials([...list, ALWAYS_KEPT], options).length === 1;
+  const written = audiblePartials(list, options);
+  return written.length === 1 && written[0].ratio < lowest.ratio;
 }
 
 // Bold note under the Decay badge. Empty when nothing is left out.

@@ -1878,8 +1878,12 @@ export async function strike(state, down, source = 'user') {
   }
   // Once the worklet runs, every key down is a fresh voice sent at once.
   // Waiting on resume() here can hold a re-press back in some browsers.
+  // A press that did wait must not post after a newer one already did:
+  // that second down retriggers the current note, and a late up cuts it off.
+  const seq = (state.strikeSeq = (state.strikeSeq || 0) + 1);
   if (workletLive(state)) {
     postStrike(state, down, false);
+    if (down) state.strikePosted = seq;
     return;
   }
   try {
@@ -1888,12 +1892,16 @@ export async function strike(state, down, source = 'user') {
     return;
   }
   // A quick tap can lift before the first load finishes. Strike it anyway
-  // and release it at once, instead of dropping the first note.
+  // and release it at once, instead of dropping the first note — unless a
+  // newer press has already posted through the live path.
   const tapped = down && !state.holdingNote && source === 'user';
+  if (state.strikePosted > seq) return;
+  if (state.strikeSeq !== seq && !tapped) return;
   if (down && !state.holdingNote && !tapped) return;
   if (!down && source === 'auto' && (state.userHolding || state.holdingNote)) return;
   if (state.workletReady && !state.workletFailed) {
     postStrike(state, down, tapped);
+    if (down) state.strikePosted = seq;
     return;
   }
   if (!down) {

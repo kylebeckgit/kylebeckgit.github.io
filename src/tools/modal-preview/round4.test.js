@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { defaultControls, previewPartials, sanitizeControls, zebraExport } from './engine.js';
-import { exportMovesRow } from './export-file.js';
+import { cutoffNote, exportMovesRow, leftOutNote, partialsLeftOut } from './export-file.js';
 import { shapePartials } from './shape.js';
 import { designerLeftOut } from './ui.js';
 
@@ -24,6 +24,25 @@ test('String at Tune +48: the note says the file keeps one row moved down to 6 k
   // One step lower, a row is really under 6 kHz, so there is no move and no lead.
   const lower = shapePartials(base, { absorb: 0, disperse: 0, decay: 0, decayKf: 0, normalize: 0, tune: 44, density: base.length });
   assert.equal(designerLeftOut(lower, options).moved, false);
+});
+
+test('a short under-6 kHz row stays at its own ratio and the note does not say it was moved', () => {
+  const partials = [
+    { ratio: 2, gainDb: 0, decay: 0.004 },
+    { ratio: 20, gainDb: -6, decay: 1 },
+    { ratio: 30, gainDb: -12, decay: 1 },
+  ];
+  const options = { fundamental: 440, sampleRate: 48000 };
+  const exported = zebraExport(partials, options);
+  assert.equal(exported.partials.length, 1);
+  assert.equal(exported.partials[0].ratio, 2);
+  assert.equal(exported.csv.split('\n')[1].startsWith('2.0000;'), true);
+  const moved = exportMovesRow(partials, options);
+  assert.equal(moved, false);
+  const note = leftOutNote(partialsLeftOut(partials, options), { moved });
+  assert.equal(cutoffNote(partials, options), note);
+  assert.equal(note.includes('moved down to 6 kHz'), false);
+  assert.match(note, /2 audible partials above 6 kHz are left out/);
 });
 
 test('a key down sends no configure before its fresh down', () => {
