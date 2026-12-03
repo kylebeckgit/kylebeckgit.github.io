@@ -13,7 +13,7 @@ const catalog = presets.flatMap((c) =>
   c.subcategories.flatMap((s) => s.items.map((i) => i.name.replace(/^Tonverk Multisample Instrument:\s*/, ''))),
 );
 const homeList = catalog.filter((name) => !/VSCO/i.test(name));
-const reservedIds = ['h-chordspeak', 'h-instruments', 'h-unusual', 'main'];
+const reservedIds = ['h-chordspeak', 'h-instruments', 'main'];
 
 test('home omits the VSCO kit and leaves the library catalog unchanged', () => {
   assert.equal(catalog.filter((name) => /VSCO/i.test(name)).length, 1);
@@ -48,6 +48,40 @@ test('home Get buttons use Tonverk page anchors and keep the Free wording', () =
   assert.match(home, /<h2 id="h-free">Free Tonverk instruments<\/h2>/);
   assert.match(home, /Free, or pay what you want/);
   assert.match(tonverk, /id=\{instrumentAnchorId\(i\.name\)\}/);
-  // Get goes to the on-page destination, not a new Polar or Gumroad URL.
-  assert.doesNotMatch(home, /fg-get[^>]*(polar\.sh|gumroad\.com)/);
+  // Name links and Get buttons share the on-page Tonverk destination.
+  assert.match(home, /i\.getHref \? <a href=\{i\.getHref\}>\{i\.name\}<\/a>/);
+  assert.doesNotMatch(home, /href=\{i\.url\}/);
+  assert.doesNotMatch(home, /fg-get[^>]*polar\.sh/);
+});
+
+test('library catalog points public instruments at Tonverk anchors and leaves the VSCO kit unlinked', () => {
+  const items = presets.flatMap((c) => c.subcategories.flatMap((s) => s.items));
+  const vsco = items.filter((i) => /VSCO/i.test(i.name));
+  const publicItems = items.filter((i) => !/VSCO/i.test(i.name));
+  assert.equal(vsco.length, 1);
+  assert.equal(vsco[0].url, undefined);
+  assert.match(library, /i\.url \? <a href=\{i\.url\}>/);
+  assert.match(library, /: <h3>\{clean\(i\.name\)\}<\/h3>/);
+  assert.doesNotMatch(library, /opens on /);
+  const byName = new Map(instruments.map((item) => [item.name, item]));
+  for (const item of publicItems) {
+    const name = item.name.replace(/^Tonverk Multisample Instrument:\s*/, '');
+    const match = byName.get(name);
+    assert.ok(match, name);
+    assert.equal(item.url, instrumentPagePath(match.name));
+  }
+});
+
+test('Labs lists Unusual instruments with the external kyle-instruments link', () => {
+  const labs = readFileSync(new URL('../pages/labs/index.astro', import.meta.url), 'utf8');
+  assert.match(
+    labs,
+    /<a href="https:\/\/kyle-instruments\.kbsound\.workers\.dev\/" rel="noopener"><h3>Unusual instruments<\/h3><\/a><p>Browser based instruments for you to tinker around with\.<\/p>/,
+  );
+  assert.match(labs, /<a href="\/labs\/style-room\/"><h3>Style room<\/h3><\/a>/);
+  assert.match(labs, /<a href="\/labs\/modal-generator\/"><h3>Modal generator<\/h3><\/a>/);
+  assert.doesNotMatch(tonverk, /h-unusual|instrumentsSite|They live on a separate site/);
+  assert.equal(home.includes('<a href="([^"]+)"[^>]*>'), true);
+  assert.equal(home.includes("item.href !== '/labs/'"), true);
+  assert.equal(home.includes("rel={item.href.startsWith('http') ? 'noopener' : undefined}"), true);
 });

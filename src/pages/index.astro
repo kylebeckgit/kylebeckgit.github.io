@@ -26,7 +26,7 @@ if (!/^Experiments in progress$/.test(labsHeading) || !labsChange) {
 }
 const labsNote = `${labsHeading} that ${labsChange.replace(/^they /i, '')}.`;
 const labsList = labsSource.match(/<ul class="list"[\s\S]*?<\/ul>/)?.[0] ?? '';
-const labsExperiments = [...labsList.matchAll(/<a href="([^"]+)">\s*<h3>([^<]+)<\/h3>\s*<\/a>\s*<p>([^<]+)<\/p>/g)]
+const labsExperiments = [...labsList.matchAll(/<a href="([^"]+)"[^>]*>\s*<h3>([^<]+)<\/h3>\s*<\/a>\s*<p>([^<]+)<\/p>/g)]
   .map((match) => {
     const paragraph = match[3].replace(/\s+/g, ' ').trim();
     return {
@@ -35,7 +35,7 @@ const labsExperiments = [...labsList.matchAll(/<a href="([^"]+)">\s*<h3>([^<]+)<
       description: paragraph.split(/(?<=[.!?])\s+/)[0],
     };
   })
-  .filter((item) => item.href.startsWith('/labs/') && item.href !== '/labs/');
+  .filter((item) => item.href !== '/labs/');
 if (labsExperiments.length === 0) throw new Error('Labs index has no experiments to list on the home page.');
 const funStuff = [{ href: '/labs/', title: 'Labs', description: labsNote }, ...labsExperiments];
 const f = packs.find((p) => p.slug === 'zebra3-themes-vol1') || packs[0];
@@ -101,7 +101,7 @@ const freebies = presets
     <p class="note">Multisample instruments I've made for the Tonverk. Free, or pay what you want. The same instruments, with Polar checkout, are on the <a href="/tonverk/">Tonverk page</a>.</p>
     <ul class="freelist">{freebies.map((i) => (
       <li>
-        <a href={i.url}>{i.name}</a>
+        {i.getHref ? <a href={i.getHref}>{i.name}</a> : i.name}
         <span class="fg">{i.group}</span>
         <span class="fd">{i.description}</span>
         {i.getHref
@@ -114,7 +114,7 @@ const freebies = presets
   <section class="block" aria-labelledby="h-fun">
     <h2 id="h-fun">Other fun stuff</h2>
     <ul class="plain">
-      {funStuff.map((item) => <li><a href={item.href}>{item.title}</a> <span>{item.description}</span></li>)}
+      {funStuff.map((item) => <li><a href={item.href} rel={item.href.startsWith('http') ? 'noopener' : undefined}>{item.title}</a> <span>{item.description}</span></li>)}
     </ul>
   </section>
 

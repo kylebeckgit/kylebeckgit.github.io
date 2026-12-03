@@ -5,9 +5,9 @@ const clean = (n) => n.replace(/^Tonverk Multisample Instrument:\s*/,'');
 ---
 <Base title="Tonverk Presets" path="/library/tonverk-presets/" description="Multisample instruments for the Elektron Tonverk: bass, keys, mallets and percussion.">
   <p class="eyebrow"><a href="/library/">Library</a></p><h1>Tonverk presets</h1>
-  <p class="lede">Multisample instruments for the Elektron Tonverk. Each one opens on Gumroad. Polar checkout for the nine public instruments is on the <a href="/tonverk/">Tonverk page</a>.</p>
+  <p class="lede">Multisample instruments for the Elektron Tonverk. Polar checkout for the nine public instruments is on the <a href="/tonverk/">Tonverk page</a>.</p>
   {data.map((cat) => cat.subcategories.map((s) => (
     <section aria-label={s.name}><div class="sechead"><h2>{s.name}</h2></div>
-      <ul class="list">{s.items.map((i) => <li><a href={i.url}><h3>{clean(i.name)}</h3></a>{i.description && <p>{i.description}</p>}</li>)}</ul>
+      <ul class="list">{s.items.map((i) => <li>{i.url ? <a href={i.url}><h3>{clean(i.name)}</h3></a> : <h3>{clean(i.name)}</h3>}{i.description && <p>{i.description}</p>}</li>)}</ul>
     </section>)))}
 </Base>
