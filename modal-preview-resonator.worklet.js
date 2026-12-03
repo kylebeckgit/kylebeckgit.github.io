@@ -71,7 +71,8 @@ function createVoice(partials, options, sampleRate) {
   }
   return {
     modes,
-    norm: 0.45 / Math.max(ampSum, 1e-8),
+    // drive brings the voice to preview loudness. tanh below rounds off its peaks.
+    norm: (0.45 / Math.max(ampSum, 1e-8)) * (Number(options.drive) > 0 ? Number(options.drive) : 1),
     exciter,
     sampleRate,
     pos: 0,
@@ -178,6 +179,7 @@ class ModalBank extends AudioWorkletProcessor {
         position: msg.position,
         exciter: msg.exciter,
         hardness: msg.hardness,
+        drive: msg.drive,
         file: this.file,
       }, sampleRate);
       if (msg.type === 'configure') {

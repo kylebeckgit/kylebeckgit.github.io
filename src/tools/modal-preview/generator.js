@@ -2,20 +2,21 @@
 // until Open in designer copies the chosen partials across.
 
 import { SILENT_MODE_HINT, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture, audioContextClass } from './audio-session.js';
-import { audiblePartials, defaultControls, heardSeconds, playedFundamental, previewPartials, sanitizeControls } from './engine.js';
+import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, audiblePartials, defaultControls, playedFundamental, previewPartials, sanitizeControls } from './engine.js';
 import { combHeights, defaultCamera, hitPartial, paintModalView, sliceFromPartial, spaceByLog } from './modal-view.js';
 import { bodySignature, hitObjectMode, objectCaption, paintObject } from './object-view.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
 import { cachedModes, flatSpec, patternNote, solveMs, trackFlatModes } from './mode-client.js';
 import { describePrompt } from './recipes.js';
 import { presentShare, shareUrl } from './share.js';
-import { renderPreview, scaleToPeak } from './resonator.js';
+import { renderRing } from './hear-render.js';
+import { bindVolume, levelForHear, masterOut, ringSeconds } from './hear-level.js';
 import { mountStudio } from './studio.js';
 import { objectById, searchObjects, sourceLine } from './objects.js';
 import { loadObject, rollObject } from './objects-randomize.js';
 import { chosenObjectState, objectFromSearchEnter, resolveObject, variationFromLoaded } from './objects-chips.js';
 import { assessQuality, createRollHistory, defaultLocks, identityKnobs, pushRoll, redoRoll, rollSound, undoRoll } from './randomize.js';
-import { downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
+import { cutoffNote, decayBadgeText, downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
 
 const EVERYDAY = [
   'wood block', 'glass bowl', 'gong', 'marimba', 'ceramic bowl', 'prayer bell', 'cowbell',
@@ -784,6 +785,47 @@ function paintPreview(canvas, partials, { detune = 0, position = 0.18, selected 
   });
 }
 
+// Rows Hear plays. Frequency only: 6 kHz at the reference pitch, else A4,
+// plus Nyquist, the same cut the file uses. Decays stay as they are on the
+// snapshot. ringSeconds still caps playback at 32 s. No substitute row.
+export function partialsForHear(snap, sampleRate = 48000) {
+  const rate = sampleRate > 0 ? sampleRate : 48000;
+  const nyquist = rate / 2;
+  const note = snap?.fundamental > 0 ? snap.fundamental : A4_HZ;
+  const capAt = snap?.referenceHz > 0 ? snap.referenceHz : A4_HZ;
+  const kept = [];
+  for (const partial of snap?.partials || []) {
+    if (!(partial.ratio > 0)) continue;
+    if (partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ) continue;
+    if (partial.ratio * note > nyquist) continue;
+    kept.push({ ...partial });
+  }
+  kept.sort((a, b) => a.ratio - b.ratio);
+  return kept;
+}
+
+// Samples Hear would play, or null when the frequency cut leaves no rows.
+// Null means stay quiet: do not render or level a silent buffer.
+export function bufferForHear(snap, sampleRate = 48000) {
+  const partials = partialsForHear(snap, sampleRate);
+  if (!partials.length) return null;
+  const seconds = ringSeconds(partials, { fundamental: snap?.fundamental, sampleRate });
+  return levelForHear(renderRing(partials, {
+    fundamental: snap?.fundamental,
+    sampleRate,
+    seconds,
+  }), sampleRate, { seconds });
+}
+
+// Stop the ring that is already playing. A quiet Hear (no rows left under
+// the frequency cut) has to do this too, or that ring continues.
+export function stopPreviousHear(audioState, samples) {
+  try { audioState?.source?.stop(); } catch { /* already stopped */ }
+  if (samples) return true;
+  if (audioState) audioState.source = null;
+  return false;
+}
+
 function playSnapshot(audioState, snap) {
   const AudioCtx = audioContextClass();
   if (!AudioCtx || !snap?.partials?.length) return;
@@ -799,24 +841,16 @@ function playSnapshot(audioState, snap) {
   }).catch(() => {
     if (audioState.hint) audioState.hint.textContent = SILENT_MODE_HINT;
   });
-  const seconds = heardSeconds(snap.partials, { exciter: snap.exciter });
-  const samples = scaleToPeak(renderPreview(snap.partials, {
-    fundamental: snap.fundamental,
-    velocity: snap.velocity,
-    position: snap.position,
-    exciter: snap.exciter,
-    hardness: snap.hardness,
-    sampleRate: ctx.sampleRate,
-    seconds,
-    matchGains: true,
-  }), 0.45);
-  try { audioState.source?.stop(); } catch { /* already stopped */ }
+  // Ring to the -60 dB point (32 s at most), at preview loudness, faded at the end.
+  // No rows under the frequency cut: stop the previous ring, then stay quiet.
+  const samples = bufferForHear(snap, ctx.sampleRate);
+  if (!stopPreviousHear(audioState, samples)) return;
   const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
   if (buffer.copyToChannel) buffer.copyToChannel(samples, 0);
   else buffer.getChannelData(0).set(samples);
   const source = ctx.createBufferSource();
   source.buffer = buffer;
-  source.connect(ctx.destination);
+  source.connect(masterOut(ctx) || ctx.destination);
   source.start();
   audioState.source = source;
 }
@@ -949,9 +983,38 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     ensureGenIdle();
   }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 
+  const hearButton = root.querySelector('[data-gen-hear]');
+  const exportHint = root.querySelector('[data-gen-export-hint]');
+  const exportWhere = root.querySelector('[data-gen-export-where]');
+  const decayBadge = root.querySelector('[data-gen-decay-badge]');
+  const cutoff = root.querySelector('[data-gen-cutoff-note]');
+
+  // The Decay knob, the hint and the 6 kHz note follow the sound on screen,
+  // before any export.
+  function showExportInfo(snap) {
+    const exported = exportFromSound(snap);
+    if (decayBadge) {
+      decayBadge.textContent = decayBadgeText(exported);
+      decayBadge.hidden = false;
+    }
+    if (exportHint) {
+      exportHint.textContent = exported.hint;
+      exportHint.hidden = false;
+    }
+    if (cutoff) {
+      // The snapshot is already cut at 6 kHz, so count against the full body.
+      const variation = controller?.current?.();
+      const full = variation?.partials?.length ? variation.partials : previewPartials(snap.controls);
+      cutoff.textContent = cutoffNote(full, { referenceHz: snap.referenceHz, both: true });
+    }
+    if (exportWhere) exportWhere.hidden = true;
+  }
+
   function showSnap(variation, { hear = false } = {}) {
     const snap = snapshotVariation(variation);
     audioState.snap = snap;
+    if (hearButton) hearButton.disabled = false;
+    showExportInfo(snap);
     if (audioState.frame) cancelAnimationFrame(audioState.frame);
     audioState.frame = 0;
     if (!hear) audioState.strike = 0;
@@ -990,19 +1053,22 @@ export function mountGenerator(root, { openInDesigner } = {}) {
   wild?.addEventListener('input', () => {
     if (wildOut) wildOut.textContent = Number(wild.value).toFixed(2);
   });
-  root.querySelector('[data-gen-hear]')?.addEventListener('click', () => {
+  hearButton?.addEventListener('click', () => {
     const variation = controller?.current();
-    if (!variation) return;
+    if (!variation) {
+      if (audioState.hint) audioState.hint.textContent = 'Pick a sound first.';
+      return;
+    }
     showSnap(variation, { hear: true });
   });
+  bindVolume(root.querySelector('[data-gen-volume]'), root.querySelector('[data-gen-volume-out]'));
   root.querySelector('[data-gen-export]')?.addEventListener('click', () => {
     const variation = controller?.current();
     if (!variation) return;
     const exported = exportFromSound(snapshotVariation(variation));
     downloadExport(exported);
-    const hint = root.querySelector('[data-gen-export-hint]');
-    if (hint) hint.hidden = true;
-    showExportInstructions(root.querySelector('[data-gen-export-where]'), exported);
+    if (exportHint) exportHint.hidden = true;
+    showExportInstructions(exportWhere, exported);
   });
   root.querySelector('[data-gen-share]')?.addEventListener('click', async () => {
     const variation = controller?.current();
@@ -1265,6 +1331,13 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     const age = audioState.strike ? (performance.now() - audioState.strike) / 1000 : null;
     paintCurrent(audioState.strike ? age : null);
   });
+  // First load: start on a church bell, shown but not played, so the
+  // visualizer, Hear and Export all have a sound.
+  if (!controller?.current()) controller?.showFresh('church bell', false);
+  // Redraw when the canvas gets its size, such as when the tab is first shown.
+  if (typeof ResizeObserver === 'function' && canvas) {
+    new ResizeObserver(() => paintCurrent(null)).observe(canvas);
+  }
   requestAnimationFrame(() => paintCurrent(null));
   return controller;
 }

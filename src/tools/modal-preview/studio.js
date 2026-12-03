@@ -2,9 +2,10 @@
 
 import { describePrompt, fileSlug, moreVariations, STARTERS } from './recipes.js';
 
-const ALLOWANCE = 24;
 const VARIATION_CAP = 12;
-const STORAGE_KEY = 'modal-describe-preview-uses';
+
+// Said when a description names no object or material we know.
+export const NO_MATCH = "I couldn't match that to an object or material. Try a word like bell, glass, wood, or plate.";
 
 export function mountStudio(root, api) {
   const askText = root.querySelector('[data-ask]');
@@ -15,7 +16,8 @@ export function mountStudio(root, api) {
   const cards = root.querySelector('[data-cards]');
   const results = root.querySelector('[data-results]');
   const thread = root.querySelector('[data-thread]');
-  const allowance = root.querySelector('[data-allowance]');
+  const anyway = root.querySelector('[data-gen-anyway]');
+  let pending = null;
   const status = root.querySelector('[data-studio-status]');
   const nameInput = root.querySelector('[data-name]');
   if (!askText || !cards) return;
@@ -30,16 +32,10 @@ export function mountStudio(root, api) {
     if (exportButton) exportButton.disabled = !enabled;
   }
 
-  const used = () => {
-    try { return Number(sessionStorage.getItem(STORAGE_KEY) || '0') || 0; } catch { return 0; }
-  };
-  const setUsed = (count) => {
-    try { sessionStorage.setItem(STORAGE_KEY, String(count)); } catch { /* private mode */ }
-  };
-  const showAllowance = () => {
-    const left = Math.max(0, ALLOWANCE - used());
-    if (allowance) allowance.textContent = `${left} of ${ALLOWANCE} describes left in this session. Nothing is sent.`;
-  };
+  function offerAnyway(prompt) {
+    pending = prompt;
+    if (anyway) anyway.hidden = prompt == null;
+  }
 
   function setStatus(text) {
     if (status) status.textContent = text;
@@ -71,6 +67,8 @@ export function mountStudio(root, api) {
   }
 
   function choose(index, hear) {
+    // A card, Back, Forward, or a roll loads a sound of its own.
+    offerAnyway(null);
     const turn = turns[turns.length - 1];
     const variation = turn?.variations[index];
     if (!variation) return;
@@ -81,13 +79,16 @@ export function mountStudio(root, api) {
     if (hear) root.querySelector('[data-visualizer]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  function pushTurn(prompt, current) {
-    const count = used();
-    if (count >= ALLOWANCE) {
-      setStatus(`This session has used its ${ALLOWANCE} describes. The starters under More still play.`);
+  function pushTurn(prompt, current, { force = false } = {}) {
+    offerAnyway(null);
+    let variations = describePrompt(prompt, current);
+    // Nothing matched: say so, and keep the sound on screen, instead of
+    // quietly reading it as an unlisted body that Export would then save.
+    if (!current && !force && variations[0]?.fallback) {
+      setStatus(NO_MATCH);
+      offerAnyway(prompt);
       return false;
     }
-    let variations = describePrompt(prompt, current);
     if (current?.partials?.length && api.decorateVariations) variations = api.decorateVariations(variations, current);
     if (variations[0].reading) setStatus(variations[0].reading);
     else if (!variations[0].recognized && !current) setStatus('No material was named, so this was read as a metal plate.');
@@ -101,20 +102,39 @@ export function mountStudio(root, api) {
       selected: 0,
     });
     selected = 0;
-    setUsed(count + 1);
-    showAllowance();
     choose(0, true);
     return true;
   }
 
+  // A fresh description replaces the stack only once a sound is actually
+  // applied. An unmatched prompt leaves the previous turn, its cards, and
+  // any forward history in place, and repaints the warning.
+  function askFresh(prompt, { force = false } = {}) {
+    const keptTurns = turns.slice();
+    const keptSelected = selected;
+    const keptResultsHidden = Boolean(results?.hidden);
+    turns.length = 0;
+    if (pushTurn(prompt, null, { force })) return true;
+    turns.splice(0, turns.length, ...keptTurns);
+    selected = keptSelected;
+    render();
+    // A starter leaves the variations panel closed. render() would open it.
+    if (results) results.hidden = keptResultsHidden;
+    return false;
+  }
+
+  anyway?.addEventListener('click', () => {
+    if (pending == null) return;
+    const prompt = pending;
+    askFresh(prompt, { force: true });
+  });
   askButton?.addEventListener('click', () => {
     const prompt = askText.value.trim();
     if (!prompt) {
       setStatus('Try describing an object.');
       return;
     }
-    turns.length = 0;
-    pushTurn(prompt, null);
+    askFresh(prompt);
   });
   root.querySelector('[data-examples]')?.addEventListener('click', (event) => {
     const chip = event.target.closest('[data-example]');
@@ -122,8 +142,7 @@ export function mountStudio(root, api) {
     const prompt = chip.dataset.example.trim();
     if (!prompt) return;
     askText.value = prompt;
-    turns.length = 0;
-    pushTurn(prompt, null);
+    askFresh(prompt);
   });
   root.querySelector('[data-more-variations]')?.addEventListener('click', () => {
     const turn = turns[turns.length - 1];
@@ -133,6 +152,7 @@ export function mountStudio(root, api) {
     if (wild >= 0.7 && api.moreWild) {
       const cards = api.moreWild();
       if (cards?.length) {
+        offerAnyway(null);
         turn.variations.push(...cards);
         render();
         return;
@@ -145,6 +165,7 @@ export function mountStudio(root, api) {
       if (moreButton) moreButton.hidden = true;
       return;
     }
+    offerAnyway(null);
     turn.variations.push(...extra);
     render();
   });
@@ -213,6 +234,7 @@ export function mountStudio(root, api) {
     if (!button) return;
     const recipe = STARTERS[Number(button.dataset.starter)];
     if (!recipe) return;
+    offerAnyway(null);
     turns.length = 0;
     future.length = 0;
     selected = 0;
@@ -245,7 +267,6 @@ export function mountStudio(root, api) {
     }
   });
 
-  showAllowance();
   const controller = {
     showFresh(prompt, hear = true) {
       const variations = describePrompt(prompt);
