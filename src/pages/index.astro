@@ -9,7 +9,33 @@ import copy from '../data/copy.json';
 import { isLiveUrl } from '../lib/links.js';
 import { POLAR_EMBED_SCRIPT } from '../lib/polar.js';
 import { bundle as themesBundle, hull as themesHull, checkoutLive as themesCheckoutLive } from '../data/zebra3-themes-vol1.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { aboutInNav, isPlaceholder, mediaSrc, visible } from '../lib/copy.js';
+
+// Titles and one-line descriptions come from src/pages/labs/index.astro.
+// A new experiment is listed when its link, h3, and paragraph follow that page's pattern.
+const labsSource = readFileSync(path.join(process.cwd(), 'src/pages/labs/index.astro'), 'utf8');
+const labsHeading = labsSource.match(/<h1>([^<]+)<\/h1>/)?.[1]?.replace(/\s+/g, ' ').trim() ?? '';
+const labsLede = labsSource.match(/<p class="lede">([^<]+)<\/p>/)?.[1]?.replace(/\s+/g, ' ').trim() ?? '';
+const labsChange = labsLede.match(/they change often and may break/i)?.[0];
+if (!/^Experiments in progress$/.test(labsHeading) || !labsChange) {
+  throw new Error('Labs index no longer uses the heading and lede this home note restates.');
+}
+const labsNote = `${labsHeading} that ${labsChange.replace(/^they /i, '')}.`;
+const labsList = labsSource.match(/<ul class="list"[\s\S]*?<\/ul>/)?.[0] ?? '';
+const labsExperiments = [...labsList.matchAll(/<a href="([^"]+)">\s*<h3>([^<]+)<\/h3>\s*<\/a>\s*<p>([^<]+)<\/p>/g)]
+  .map((match) => {
+    const paragraph = match[3].replace(/\s+/g, ' ').trim();
+    return {
+      href: match[1],
+      title: match[2].trim(),
+      description: paragraph.split(/(?<=[.!?])\s+/)[0],
+    };
+  })
+  .filter((item) => item.href.startsWith('/labs/') && item.href !== '/labs/');
+if (labsExperiments.length === 0) throw new Error('Labs index has no experiments to list on the home page.');
+const funStuff = [{ href: '/labs/', title: 'Labs', description: labsNote }, ...labsExperiments];
 const f = packs.find((p) => p.slug === 'zebra3-themes-vol1') || packs[0];
 const isThemesPack = f.slug === 'zebra3-themes-vol1';
 const buyLive = isThemesPack ? themesBundle.checkoutLive : isLiveUrl(f.buyUrl);
@@ -76,6 +102,13 @@ const freebies = presets
     <h2 id="h-tools">Tools</h2>
     <ul class="plain">
       <li><a href="/z3-webgpu.html">Modal generator for Zebra 3</a> <span>Edit the partials, listen, and save the file Zebra reads.</span></li>
+    </ul>
+  </section>
+
+  <section class="block" aria-labelledby="h-fun">
+    <h2 id="h-fun">Other fun stuff</h2>
+    <ul class="plain">
+      {funStuff.map((item) => <li><a href={item.href}>{item.title}</a> <span>{item.description}</span></li>)}
     </ul>
   </section>
 
