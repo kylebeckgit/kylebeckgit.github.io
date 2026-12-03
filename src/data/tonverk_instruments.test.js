@@ -5,6 +5,7 @@ const data = JSON.parse(readFileSync(new URL('./tonverk_instruments.json', impor
 const page = readFileSync(new URL('../pages/tonverk/index.astro', import.meta.url), 'utf8');
 import { isLiveUrl } from '../lib/links.js';
 import { isPolarCheckoutUrl } from '../lib/polar.js';
+import { instrumentAnchorId } from '../lib/tonverk-anchors.js';
 
 test('lists nine public Polar instruments and omits the VSCO kit', () => {
   assert.equal(data.instruments.length, 9);
@@ -53,3 +54,24 @@ test('public Tonverk page hides Polar and demo UI until a checkout link exists',
   assert.match(page, /Get on Polar/);
   assert.match(page, /Also on Gumroad/);
 });
+
+test('each public instrument heading has a stable in-page id', () => {
+  assert.match(page, /id=\{instrumentAnchorId\(i\.name\)\}/);
+  const ids = instrumentsDataIds();
+  assert.equal(ids.length, 9);
+  assert.deepEqual(ids, [
+    'chip-pulse-bass',
+    'sine-bass-stab',
+    'pulse-pluck-delay-at-120-bpm',
+    'studio-grand-piano',
+    'vintage-upright-piano',
+    'glocken-1',
+    'glocken-2',
+    'glocken-inharmonic',
+    'glocken-metallic',
+  ]);
+});
+
+function instrumentsDataIds() {
+  return data.instruments.map((item) => instrumentAnchorId(item.name));
+}

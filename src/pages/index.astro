@@ -12,6 +12,8 @@ import { bundle as themesBundle, hull as themesHull, checkoutLive as themesCheck
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { aboutInNav, isPlaceholder, mediaSrc, visible } from '../lib/copy.js';
+import instrumentsData from '../data/tonverk_instruments.json';
+import { instrumentPagePath } from '../lib/tonverk-anchors.js';
 
 // Titles and one-line descriptions come from src/pages/labs/index.astro.
 // A new experiment is listed when its link, h3, and paragraph follow that page's pattern.
@@ -49,9 +51,14 @@ const photoSrc = mediaSrc(copy.homePhoto);
 const showHomeAbout = Boolean(aboutText || photoSrc);
 const showAbout = aboutInNav(copy);
 const demos = (f.demos || []).filter((d) => !isPlaceholder(d.name));
+const tonverkByName = new Map(instrumentsData.instruments.map((item) => [item.name, item]));
 const freebies = presets
   .flatMap((c) => c.subcategories.flatMap((s) => s.items.map((i) => ({ ...i, group: s.name, name: i.name.replace(/^Tonverk Multisample Instrument:\s*/, '') }))))
-  .filter((i) => !/VSCO/i.test(i.name));
+  .filter((i) => !/VSCO/i.test(i.name))
+  .map((i) => {
+    const match = tonverkByName.get(i.name);
+    return { ...i, getHref: match ? instrumentPagePath(match.name) : '' };
+  });
 ---
 <Base path="/">
   {bioLine && <p class="voice hello">{bioLine}</p>}
@@ -75,7 +82,6 @@ const freebies = presets
         {samplerLive && <a class="sec-link lemonsqueezy-button" href={f.demo.lsCheckoutUrl}>Free sampler</a>}
         <a class="sec-link" href={`/packs/${f.slug}/`}>What's inside</a>
       </div>
-      {isThemesPack && <p class="fine">For u-he Zebra 3. Checkout is on Polar.</p>}
       {!isThemesPack && buyLive && f.buyNote && <p class="fine">{f.buyNote}</p>}
       {f.showDemos && demos.length > 0 && <DemoList demos={demos.slice(0, 1)} />}
     </div>
@@ -94,7 +100,14 @@ const freebies = presets
     <h2 id="h-free">Free Tonverk instruments</h2>
     <p class="note">Multisample instruments I've made for the Tonverk. Free, or pay what you want. The same instruments, with Polar checkout, are on the <a href="/tonverk/">Tonverk page</a>.</p>
     <ul class="freelist">{freebies.map((i) => (
-      <li><a href={i.url}>{i.name}</a><span class="fg">{i.group}</span><span class="fd">{i.description}</span><span class="ff">Free</span></li>))}
+      <li>
+        <a href={i.url}>{i.name}</a>
+        <span class="fg">{i.group}</span>
+        <span class="fd">{i.description}</span>
+        {i.getHref
+          ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get</a>
+          : <span class="ff">Free</span>}
+      </li>))}
     </ul>
   </section>
 
@@ -116,3 +129,26 @@ const freebies = presets
   {lemonCheckout && <script is:inline src="https://app.lemonsqueezy.com/js/lemon.js" defer></script>}
   {polarCheckout && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
 </Base>
+<style>
+  .freelist li { grid-template-columns: minmax(0, 1fr) auto; }
+  .freelist a.fg-get {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: end;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 1rem;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 0.95rem;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .freelist a.fg-get:hover { background: #b3360f; text-decoration: none; }
+</style>

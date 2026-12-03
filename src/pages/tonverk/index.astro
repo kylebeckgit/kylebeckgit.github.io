@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { isPolarCheckoutUrl, POLAR_EMBED_SCRIPT } from '../../lib/polar.js';
 import data from '../../data/tonverk_instruments.json';
+import { instrumentAnchorId } from '../../lib/tonverk-anchors.js';
 
 const groups = [];
 for (const item of data.instruments) {
@@ -43,7 +44,7 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
             const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
             return (
               <li>
-                <h3>{i.name}</h3>
+                <h3 id={instrumentAnchorId(i.name)}>{i.name}</h3>
                 <p>{i.description}</p>
                 <div class="buyrow inst-buy">
                   {polar
