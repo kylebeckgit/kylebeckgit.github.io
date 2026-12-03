@@ -1,7 +1,10 @@
-import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, playedFundamental, heardSeconds, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
+import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
 import { analyzeSamples, decodeRecording, resampleMono, parseRoot, frequencyToNote } from './analyze.js';
-import { renderPreview, scaleToPeak, strikeWeight } from './resonator.js';
+import { strikeWeight } from './resonator.js';
+import { bindVolume, levelForHear, liveDrive, masterOut, ringSeconds } from './hear-level.js';
+import { liveVoiceStats } from './hear-live.js';
+import { renderRing } from './hear-render.js';
 import { aimSlices, createFitMotion, createSliceMotion, defaultCamera, hitPartial, MORPH_MS, paintModalView, sampleSlices, slicesMoving } from './modal-view.js';
 import { bodySignature, hitObjectMode, objectCaption, paintObject } from './object-view.js';
 import { cachedModes, flatSpec, patternNote, solveMs, trackFlatModes } from './mode-client.js';
@@ -12,7 +15,7 @@ import { loadObject, rollObject } from './objects-randomize.js';
 import { decodeProfile } from './studio.js';
 import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
-import { downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
+import { cutoffNote, decayBadgeText, downloadExport, exportFromSound, showExportInstructions } from './export-file.js';
 
 export function mount(root) {
   const flatTrack = trackFlatModes(() => {
@@ -61,7 +64,10 @@ export function mount(root) {
     cameraAim: null,
   };
 
-  root.querySelector('[data-presets]').innerHTML = PRESETS.map((preset) => `<option value="${preset.id}">${preset.label}</option>`).join('');
+  // The first series is a plain harmonic one. Calling it String read oddly
+  // under a body that is not a string.
+  const presetLabel = (preset) => (preset.id === 'string' ? 'Harmonic' : preset.label);
+  root.querySelector('[data-presets]').innerHTML = PRESETS.map((preset) => `<option value="${preset.id}">${presetLabel(preset)}</option>`).join('');
   root.querySelector('[data-keys]').innerHTML = NOTE_BUTTONS.map((name) => `<button type="button" class="btn key" data-note="${name}">${name.replace('#', '♯')}</button>`).join('');
 
   const fields = {
@@ -179,8 +185,11 @@ export function mount(root) {
       // Share the profile while the shape is at rest so a table edit writes
       // the same objects the next publish reads.
       next = untouched ? profile : audible;
+      state.exportSource = profile;
     } else {
-      next = audiblePartials(shapePartials(state.profilePartials, shape), heardOptions());
+      const shaped = shapePartials(state.profilePartials, shape);
+      next = audiblePartials(shaped, heardOptions());
+      state.exportSource = shaped;
     }
     state.partials = next;
     const first = !state.slicesReady;
@@ -304,9 +313,25 @@ export function mount(root) {
     };
   }
 
+  // state.partials is already cut to 32 s, so the export would never see a
+  // longer partial or say it was shortened. Export from the list before that
+  // cut. zebraExport makes the same cut itself, so the file is unchanged.
+  function exportList() {
+    const source = state.exportSource;
+    if (!source || audiblePartials(source, heardOptions()).length !== state.partials.length) return state.partials;
+    return source;
+  }
+
   function render() {
     const hint = root.querySelector('[data-export-hint]');
-    if (hint) hint.textContent = zebraExport(state.partials, heardOptions()).hint;
+    const exported = zebraExport(exportList(), heardOptions());
+    if (hint) hint.textContent = exported.hint;
+    const badge = root.querySelector('[data-decay-badge]');
+    if (badge) badge.textContent = decayBadgeText(exported);
+    const cutoff = root.querySelector('[data-cutoff-note]');
+    if (cutoff) cutoff.textContent = cutoffNote(state.partials, { referenceHz: heardOptions().referenceHz });
+    const where = root.querySelector('[data-export-where]');
+    if (where && where.dataset.csv && where.dataset.csv !== exported.csv) where.hidden = true;
     draw(canvas, state.partials, state);
     paintDesignerObject();
     tableBody.innerHTML = state.partials.map((partial, index) => `
@@ -992,7 +1017,7 @@ export function mount(root) {
       || root.querySelector('[data-roll-read]')?.textContent
       || state.profileName;
     const exported = exportFromSound({
-      partials: state.partials,
+      partials: exportList(),
       name: description,
       fundamental: heardOptions().fundamental,
       referenceHz: heardOptions().referenceHz,
@@ -1000,7 +1025,10 @@ export function mount(root) {
     downloadExport(exported);
     const hint = root.querySelector('[data-export-hint]');
     if (hint) hint.textContent = exported.hint;
-    showExportInstructions(root.querySelector('[data-export-where]'), exported);
+    const where = root.querySelector('[data-export-where]');
+    showExportInstructions(where, exported);
+    // Hidden again once the sound changes, so it never shows a stale file.
+    if (where) where.dataset.csv = zebraExport(exportList(), heardOptions()).csv;
   });
 
   root.querySelector('[data-import]').addEventListener('change', async (event) => {
@@ -1385,7 +1413,20 @@ export function mount(root) {
   rebuild();
   updateHistoryButtons();
   showRoot();
-  root.addEventListener('pointerdown', () => primeAudio(state), true);
+  // Resume audio and start loading the worklet on the first touch anywhere
+  // in the designer, so the first quick tap on a key is not silent.
+  root.addEventListener('pointerdown', () => {
+    primeAudio(state);
+    ensureAudio(state, false).catch(() => {});
+  }, true);
+  bindVolume(root.querySelector('[data-volume]'), root.querySelector('[data-volume-out]'));
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      if (!canvas.clientWidth) return;
+      draw(canvas, state.partials, state);
+      paintDesignerObject();
+    }).observe(canvas);
+  }
   installGestureUnlock(root, () => {
     const ctx = beginAudio(state.audio);
     if (ctx) state.audio = ctx;
@@ -1604,36 +1645,27 @@ function playHeard(state, recipe) {
   // Safari stays silent unless a buffer is started in this gesture, before any await.
   const resumed = resumeInGesture(ctx);
   playSilentUnlock(ctx);
-  const exciter = recipe.exciter || state.exciter;
   const zebra = state.canvas?.dataset.view === 'zebra';
   const fundamental = state.hearFundamental || noteFrequency(state.note);
   const partials = audiblePartials(state.partials, { fundamental, sampleRate: ctx.sampleRate });
-  const seconds = heardSeconds(partials, { exciter, zebra });
-  const samples = renderPreview(partials, {
+  // Ring to the -60 dB point (32 s at most), at preview loudness, faded at the end.
+  const seconds = ringSeconds(partials, { fundamental, sampleRate: ctx.sampleRate });
+  // Hear plays the partial list itself, as Zebra rings it. The exciter model
+  // would collapse a gong or a chandelier to a click.
+  const samples = renderRing(partials, {
     fundamental,
-    velocity: state.velocity,
-    position: state.position,
-    exciter,
-    hardness: state.hardness,
-    file: state.file,
     sampleRate: ctx.sampleRate,
     seconds,
-    impulse: false,
-    // The exciter model collapses a gong or a chandelier to a click, so the
-    // Bright / Dark / Long partials never reach the speaker. Hear plays the
-    // partial list itself.
-    matchGains: true,
     glide: zebra && state.controls?.voice === 'gong' ? { cents: 35, seconds: 0.45, maxRatio: 6 } : undefined,
-    releaseAt: exciter === 'bow' ? Math.floor(ctx.sampleRate * 0.85) : undefined,
   });
-  const heard = scaleToPeak(samples, 0.45);
+  const heard = levelForHear(samples, ctx.sampleRate, { seconds });
   try { state.hearSource?.stop(); } catch { /* already stopped */ }
   const buffer = ctx.createBuffer(1, heard.length, ctx.sampleRate);
   if (buffer.copyToChannel) buffer.copyToChannel(heard, 0);
   else buffer.getChannelData(0).set(heard);
   const source = ctx.createBufferSource();
   source.buffer = buffer;
-  source.connect(ctx.destination);
+  source.connect(masterOut(ctx) || ctx.destination);
   source.start();
   state.hearSource = source;
   state.objectStrike = performance.now();
@@ -1704,7 +1736,7 @@ function draw(canvas, partials, state, frozen) {
 }
 
 function playMessage(state, type) {
-  return {
+  const message = {
     type,
     partials: state.partials.map((partial) => ({ ratio: partial.ratio, gainDb: partial.gainDb, decay: partial.decay })),
     fundamental: state.hearFundamental || noteFrequency(state.note),
@@ -1713,6 +1745,18 @@ function playMessage(state, type) {
     exciter: state.exciter,
     hardness: state.hardness,
   };
+  message.drive = keyDrive(state, message);
+  return message;
+}
+
+// The keys play at preview loudness: the voice is measured offline once per
+// sound and the worklet scales its sum by this before tanh.
+function keyDrive(state, message) {
+  try {
+    return liveDrive(liveVoiceStats(message.partials, { ...message, file: state.file }));
+  } catch {
+    return 1;
+  }
 }
 
 function sendModesFrom(state) {
@@ -1761,7 +1805,7 @@ async function ensureAudio(state, resume = true) {
         await state.audio.audioWorklet.addModule('/modal-preview-resonator.worklet.js');
         state.node = new AudioWorkletNode(state.audio, 'modal-bank', { numberOfOutputs: 1, outputChannelCount: [1] });
         watchWorklet(state);
-        state.node.connect(state.audio.destination);
+        state.node.connect(masterOut(state.audio) || state.audio.destination);
         state.workletReady = true;
         if (state.file) {
           const copy = new Float32Array(state.file);
@@ -1789,7 +1833,10 @@ async function strike(state, down, source = 'user') {
   } catch {
     return;
   }
-  if (down && !state.holdingNote) return;
+  // A quick tap can lift before the first load finishes. Strike it anyway
+  // and release it at once, instead of dropping the first note.
+  const tapped = down && !state.holdingNote && source === 'user';
+  if (down && !state.holdingNote && !tapped) return;
   if (!down && source === 'auto' && (state.userHolding || state.holdingNote)) return;
   if (state.workletReady && !state.workletFailed) {
     if (!down) {
@@ -1799,6 +1846,7 @@ async function strike(state, down, source = 'user') {
     silenceFallback(state);
     state.expectSound = true;
     state.node.port.postMessage(playMessage(state, 'down'));
+    if (tapped) state.node.port.postMessage({ type: 'up' });
     return;
   }
   if (!down) {
@@ -1807,6 +1855,9 @@ async function strike(state, down, source = 'user') {
     return;
   }
   playFallback(state);
+  if (tapped && state.fallbackSource?.loop) {
+    try { state.fallbackSource.stop(state.audio.currentTime + 0.3); } catch { /* already stopped */ }
+  }
 }
 
 function silence(state) {
@@ -1834,7 +1885,7 @@ function playFallback(state) {
   const fundamental = state.hearFundamental || noteFrequency(state.note);
   const shape = audio.createWaveShaper();
   shape.curve = limiterCurve();
-  shape.connect(audio.destination);
+  shape.connect(masterOut(audio) || audio.destination);
   state.fallback.push(shape);
   const master = audio.createGain();
   let ampSum = 0;
@@ -1844,7 +1895,7 @@ function playFallback(state) {
     ampSum += amp;
     return amp;
   });
-  master.gain.value = 0.45 / Math.max(ampSum, 1e-8);
+  master.gain.value = (0.45 / Math.max(ampSum, 1e-8)) * keyDrive(state, playMessage(state, 'down'));
   master.connect(shape);
   state.fallback.push(master);
   const buffer = exciterBuffer(state, audio.sampleRate);

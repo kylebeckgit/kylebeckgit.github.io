@@ -2,9 +2,10 @@
 
 import { describePrompt, fileSlug, moreVariations, STARTERS } from './recipes.js';
 
-const ALLOWANCE = 24;
 const VARIATION_CAP = 12;
-const STORAGE_KEY = 'modal-describe-preview-uses';
+
+// Said when a description names no object or material we know.
+export const NO_MATCH = "I couldn't match that to an object or material. Try a word like bell, glass, wood, or plate.";
 
 export function mountStudio(root, api) {
   const askText = root.querySelector('[data-ask]');
@@ -15,7 +16,8 @@ export function mountStudio(root, api) {
   const cards = root.querySelector('[data-cards]');
   const results = root.querySelector('[data-results]');
   const thread = root.querySelector('[data-thread]');
-  const allowance = root.querySelector('[data-allowance]');
+  const anyway = root.querySelector('[data-gen-anyway]');
+  let pending = null;
   const status = root.querySelector('[data-studio-status]');
   const nameInput = root.querySelector('[data-name]');
   if (!askText || !cards) return;
@@ -30,16 +32,10 @@ export function mountStudio(root, api) {
     if (exportButton) exportButton.disabled = !enabled;
   }
 
-  const used = () => {
-    try { return Number(sessionStorage.getItem(STORAGE_KEY) || '0') || 0; } catch { return 0; }
-  };
-  const setUsed = (count) => {
-    try { sessionStorage.setItem(STORAGE_KEY, String(count)); } catch { /* private mode */ }
-  };
-  const showAllowance = () => {
-    const left = Math.max(0, ALLOWANCE - used());
-    if (allowance) allowance.textContent = `${left} of ${ALLOWANCE} describes left in this session. Nothing is sent.`;
-  };
+  function offerAnyway(prompt) {
+    pending = prompt;
+    if (anyway) anyway.hidden = prompt == null;
+  }
 
   function setStatus(text) {
     if (status) status.textContent = text;
@@ -81,13 +77,16 @@ export function mountStudio(root, api) {
     if (hear) root.querySelector('[data-visualizer]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  function pushTurn(prompt, current) {
-    const count = used();
-    if (count >= ALLOWANCE) {
-      setStatus(`This session has used its ${ALLOWANCE} describes. The starters under More still play.`);
+  function pushTurn(prompt, current, { force = false } = {}) {
+    offerAnyway(null);
+    let variations = describePrompt(prompt, current);
+    // Nothing matched: say so, and keep the sound on screen, instead of
+    // quietly reading it as an unlisted body that Export would then save.
+    if (!current && !force && variations[0]?.fallback) {
+      setStatus(NO_MATCH);
+      offerAnyway(prompt);
       return false;
     }
-    let variations = describePrompt(prompt, current);
     if (current?.partials?.length && api.decorateVariations) variations = api.decorateVariations(variations, current);
     if (variations[0].reading) setStatus(variations[0].reading);
     else if (!variations[0].recognized && !current) setStatus('No material was named, so this was read as a metal plate.');
@@ -101,12 +100,16 @@ export function mountStudio(root, api) {
       selected: 0,
     });
     selected = 0;
-    setUsed(count + 1);
-    showAllowance();
     choose(0, true);
     return true;
   }
 
+  anyway?.addEventListener('click', () => {
+    if (pending == null) return;
+    const prompt = pending;
+    turns.length = 0;
+    pushTurn(prompt, null, { force: true });
+  });
   askButton?.addEventListener('click', () => {
     const prompt = askText.value.trim();
     if (!prompt) {
@@ -245,7 +248,6 @@ export function mountStudio(root, api) {
     }
   });
 
-  showAllowance();
   const controller = {
     showFresh(prompt, hear = true) {
       const variations = describePrompt(prompt);

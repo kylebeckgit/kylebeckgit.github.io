@@ -2,10 +2,32 @@
 // The CSV, filename, and hint come from zebraExport so both tabs
 // write the same file for the same sound.
 
-import { zebraExport } from './engine.js';
+import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, zebraExport } from './engine.js';
 
 export function exportDescription(sound) {
   return String(sound?.description || sound?.name || sound?.profileName || 'Modal profile');
+}
+
+// The Decay knob the file asks for, shown before any export.
+export function decayBadgeText(exported) {
+  return `Decay will be ${exported.knob}`;
+}
+
+// Profiles stop at 6 kHz at A4 (ZEBRA_PARTIAL_LIMIT_HZ). Say how many of
+// this body's partials that leaves out. The export itself is unchanged.
+// both: the generator's Hear is cut at 6 kHz too, so say that plainly.
+export function cutoffNote(partials, { referenceHz, both = false } = {}) {
+  const capAt = referenceHz > 0 ? referenceHz : A4_HZ;
+  const above = (partials || []).filter((partial) => partial.ratio > 0
+    && partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ
+    && Number.isFinite(partial.gainDb) && partial.gainDb > -90).length;
+  if (!above) return '';
+  const one = above === 1;
+  const rows = one ? '1 partial' : `${above} partials`;
+  const them = one ? 'it' : 'them';
+  return both
+    ? `This body has ${rows} above 6 kHz. Hear and the file both leave ${them} out, so it is darker than the real object.`
+    : `This sound has ${rows} above 6 kHz. The file leaves ${them} out, so it will sound darker in Zebra than on the keys here.`;
 }
 
 export function exportFromSound(sound, extra = {}) {

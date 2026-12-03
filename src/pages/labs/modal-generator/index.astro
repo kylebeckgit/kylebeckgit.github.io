@@ -27,8 +27,8 @@ const more = moreObjects();
           <button type="button" class="btn" data-view-mode="partials" aria-pressed="true">Partials</button>
           <button type="button" class="btn" data-view-mode="object" aria-pressed="false">Object</button>
         </div>
-        <canvas data-view="zebra" aria-label="Modal partials. Click a mode to highlight it."></canvas>
-        <canvas data-object hidden aria-label="Sounding object. Each partial is a mode of this body."></canvas>
+        <canvas data-view="zebra" role="img" aria-label="Modal partials of the current sound. Click a mode to highlight it."></canvas>
+        <canvas data-object hidden role="img" aria-label="Sounding object. Each partial is a mode of this body."></canvas>
         <p class="object-caption" data-object-caption hidden></p>
       </div>
       <div class="stage-play">
@@ -37,6 +37,9 @@ const more = moreObjects();
       <div class="keys" data-keys role="group" aria-label="Pitch"></div>
       <div class="play-tools">
         <button type="button" class="btn" data-stop>Stop</button>
+        <label class="knob volume">Volume <span data-volume-out>100%</span>
+          <input data-volume type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
+        </label>
         <label class="play-field">Exciter
           <select data-exciter>
             <option value="click">Click</option>
@@ -170,7 +173,9 @@ const more = moreObjects();
           <input data-name type="text" value="Modal profile">
         </label>
         <button type="button" class="btn solid" data-export>Export profile</button>
+        <span class="decay-badge" data-decay-badge aria-live="polite">Decay will be 50</span>
         <p class="quiet export-hint" data-export-hint>In Zebra's Modal Resonator, set Decay to 50 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0.</p>
+        <p class="quiet cutoff-note" data-cutoff-note></p>
         <div class="export-where" data-export-where role="status" hidden></div>
       </div>
     </section>
@@ -208,7 +213,7 @@ const more = moreObjects();
       <div class="more-block">
         <h3>Model</h3>
         <form class="model" onsubmit="return false">
-          <label class="play-field wide">Starting point
+          <label class="play-field wide">Mode series
             <select data-presets></select>
           </label>
           <div class="knobs knobs-4">
@@ -311,6 +316,7 @@ const more = moreObjects();
           <p class="object-note" data-gen-source hidden></p>
         </div>
         <p class="status" data-studio-status role="status"></p>
+        <button type="button" class="btn" data-gen-anyway hidden>Use a random body anyway</button>
       </section>
       <div class="gen-preview" data-visualizer>
         <div class="stage-view">
@@ -319,24 +325,28 @@ const more = moreObjects();
             <button type="button" class="btn" data-view-mode="partials" aria-pressed="true">Partials</button>
             <button type="button" class="btn" data-view-mode="object" aria-pressed="false">Object</button>
           </div>
-          <canvas data-gen-view aria-label="Partials visualizer"></canvas>
-          <canvas data-gen-object hidden aria-label="Object visualizer. Each partial is a mode of this body."></canvas>
+          <canvas data-gen-view role="img" aria-label="Partials of the current sound"></canvas>
+          <canvas data-gen-object hidden role="img" aria-label="Sounding object. Each partial is a mode of this body."></canvas>
           <p class="object-caption" data-gen-caption hidden></p>
         </div>
         <div class="gen-actions">
-          <button type="button" class="btn" data-gen-hear>Hear</button>
+          <button type="button" class="btn" data-gen-hear disabled>Hear</button>
           <button type="button" class="btn" data-gen-share>Share this sound</button>
           <button type="button" class="btn" data-gen-export disabled>Export profile</button>
+          <span class="decay-badge" data-gen-decay-badge aria-live="polite" hidden></span>
           <button type="button" class="btn solid" data-open-designer disabled>Open in designer</button>
+          <label class="knob volume">Volume <span data-gen-volume-out>100%</span>
+            <input data-gen-volume type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
+          </label>
           <p class="status" data-gen-share-status role="status"></p>
           <input class="share-fallback" data-gen-share-fallback hidden readonly aria-label="Shared link">
-          <p class="quiet export-hint" data-gen-export-hint hidden>In Zebra's Modal Resonator, set Decay to 50 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0.</p>
+          <p class="quiet export-hint" data-gen-export-hint>Pick a sound first.</p>
+          <p class="quiet cutoff-note" data-gen-cutoff-note></p>
           <div class="export-where" data-gen-export-where role="status" hidden></div>
           <p class="status" data-gen-audio role="status"></p>
         </div>
       </div>
       </div>
-      <p class="quiet" data-allowance></p>
       <p class="quiet">The sentence is read in this browser. Nothing is sent. Command or Ctrl+Enter describes. Randomize here does not change the designer.</p>
       <div data-results hidden>
           <h3>Variations</h3>
@@ -351,6 +361,11 @@ const more = moreObjects();
             <button type="button" class="btn" data-step-back disabled>Step back</button>
           </div>
       </div>
+      <div class="more-block starters-block">
+        <h3>Starters</h3>
+        <p class="quiet">Fixed recipes, when you want a known object before writing your own.</p>
+        <div class="starter-row" data-starters></div>
+      </div>
       <div class="roll gen-roll">
         <label class="knob">Wildness <span data-gen-wild-out>0.30</span>
           <input data-gen-wild type="range" min="0" max="1" step="0.01" value="0.3">
@@ -361,11 +376,6 @@ const more = moreObjects();
           <button type="button" class="btn" data-gen-forward disabled>Forward</button>
         </div>
         <p class="quiet">A low wildness rolls familiar bodies. Higher wildness mixes unusual ones that still play.</p>
-      </div>
-      <div class="more-block">
-        <h3>Starters</h3>
-        <p class="quiet">Fixed recipes, when you want a known object before writing your own.</p>
-        <div class="starter-row" data-starters></div>
       </div>
     </section>
   </div>
@@ -489,8 +499,8 @@ const more = moreObjects();
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 999px;
-    padding: .35rem .75rem;
-    min-height: 2.4rem;
+    padding: .35rem .85rem;
+    min-height: 2.75rem;
     cursor: pointer;
   }
   .examples button:hover,
@@ -629,8 +639,9 @@ const more = moreObjects();
     font: inherit;
     font-size: .72rem;
     line-height: 1;
-    padding: .2rem .4rem;
-    min-height: 1.5rem;
+    padding: .2rem .55rem;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
     border: 1px solid var(--line);
     background: transparent;
     color: var(--muted);
@@ -737,6 +748,26 @@ const more = moreObjects();
   .save input { width: 100%; }
   .save .btn { min-height: 2.75rem; }
   .export-hint { flex: 1 1 100%; margin: 0; }
+  .cutoff-note { flex: 1 1 100%; margin: 0; }
+  .cutoff-note:empty { display: none; }
+  .decay-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: .3rem .85rem;
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .decay-badge[hidden] { display: none; }
+  [data-gen-anyway][hidden] { display: none; }
+  [data-gen-anyway] { margin-top: .5rem; min-height: 2.75rem; }
+  .knob.volume { flex: 1 1 10rem; max-width: 16rem; align-self: center; }
+  .knob.volume input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
   .export-where { flex: 1 1 100%; margin: .25rem 0 0; padding: .75rem 1rem; border-left: 3px solid var(--accent); background: var(--card); max-width: 44rem; }
   .export-where[hidden] { display: none; }
   .export-where p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
@@ -755,6 +786,7 @@ const more = moreObjects();
   .seed-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
   .seed-row input { width: 7rem; }
   .starter-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
+  .starters-block { margin-top: 1.25rem; }
   .starter-row :global(.btn) { min-height: 2.75rem; }
   .partial-scroll { margin-top: .75rem; max-height: 22rem; overflow: auto; border-top: 1px solid var(--fg); }
   table.partials { width: 100%; border-collapse: collapse; }

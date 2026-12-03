@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { FADE_SECONDS, PEAK_CEILING, RING_CAP_SECONDS, TARGET_RMS_DB, fadeOut, gainToDb, levelForHear, limitPeaks, liveDrive, measure, ringSeconds, volumeGain } from './hear-level.js';
+import { liveVoiceStats } from './hear-live.js';
+import { renderKeys, renderRing } from './hear-render.js';
+import { renderPreview } from './resonator.js';
+import { describePrompt } from './recipes.js';
+import { snapshotVariation } from './generator.js';
+import { previewPartials } from './engine.js';
+import { cutoffNote, decayBadgeText, exportFromSound } from './export-file.js';
+import { NO_MATCH } from './studio.js';
+
+const SR = 48000;
+
+test('Hear rings until every partial is 60 dB under the loudest', () => {
+  // One row: exactly its T60.
+  assert.equal(ringSeconds([{ ratio: 1, gainDb: 0, decay: 11 }], { fundamental: 440, sampleRate: SR }), 11);
+  // A row 20 dB down needs 40 dB more: 2/3 of its T60.
+  const two = ringSeconds([{ ratio: 1, gainDb: 0, decay: 2 }, { ratio: 2.7, gainDb: -20, decay: 9 }], { fundamental: 440, sampleRate: SR });
+  assert.ok(Math.abs(two - 6) < 1e-9, String(two));
+  // Rows at or under the floor do not stretch it.
+  assert.equal(ringSeconds([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 3, gainDb: -70, decay: 30 }], { fundamental: 440, sampleRate: SR }), 1);
+  // 32 s is the cap, the longest Decay 100 reaches.
+  assert.equal(ringSeconds([{ ratio: 1, gainDb: 0, decay: 60 }], { fundamental: 440, sampleRate: SR }), RING_CAP_SECONDS);
+});
+
+test('the cymbal Hear reaches -60 dB and ends on silence', () => {
+  const snap = snapshotVariation(describePrompt('cymbal', null)[0]);
+  const seconds = ringSeconds(snap.partials, { fundamental: snap.fundamental, sampleRate: SR });
+  assert.ok(seconds > 8, `cymbal rings ${seconds} s`);
+  const raw = renderRing(snap.partials, { fundamental: snap.fundamental, sampleRate: SR, seconds });
+  const heard = levelForHear(raw, SR, { seconds });
+  const w = Math.round(0.05 * SR);
+  const rmsAt = (start) => { let s = 0; for (let i = start; i < start + w; i++) s += heard[i] * heard[i]; return Math.sqrt(s / w); };
+  let loudest = 0;
+  for (let i = 0; i + w <= heard.length; i += w) loudest = Math.max(loudest, rmsAt(i));
+  // Just before the fade, the tail is already near -60 dB.
+  const beforeFade = gainToDb(rmsAt(heard.length - Math.round(FADE_SECONDS * SR) - w)) - gainToDb(loudest);
+  assert.ok(beforeFade < -50, `tail before the fade is ${beforeFade.toFixed(1)} dB`);
+  assert.equal(heard[heard.length - 1], 0);
+});
+
+test('the fade ends at zero and leaves the start alone', () => {
+  const s = new Float32Array(SR).fill(0.5);
+  fadeOut(s, SR, 0.3);
+  assert.equal(s[0], 0.5);
+  assert.equal(s[s.length - 1], 0);
+  assert.ok(s[s.length - Math.round(0.15 * SR)] < 0.5 && s[s.length - Math.round(0.15 * SR)] > 0);
+});
+
+test('preview loudness lands near the target with peaks under the ceiling', () => {
+  for (const prompt of ['church bell', 'singing bowl', 'wine glass', 'gong', 'wooden marimba bar', 'cymbal', 'saw blade', 'log drum']) {
+    const snap = snapshotVariation(describePrompt(prompt, null)[0]);
+    const seconds = ringSeconds(snap.partials, { fundamental: snap.fundamental, sampleRate: SR });
+    const heard = levelForHear(renderRing(snap.partials, { fundamental: snap.fundamental, sampleRate: SR, seconds }), SR, { seconds });
+    const stats = measure(heard, SR, { seconds });
+    assert.ok(stats.peak <= PEAK_CEILING + 1e-6, `${prompt} peak ${stats.peak}`);
+    assert.ok(Math.abs(gainToDb(stats.rms) - TARGET_RMS_DB) < 3, `${prompt} at ${gainToDb(stats.rms).toFixed(1)} dB`);
+    for (const v of heard) assert.ok(Number.isFinite(v));
+  }
+});
+
+test('the limiter never passes the ceiling', () => {
+  const s = new Float32Array(SR);
+  for (let i = 0; i < s.length; i++) s[i] = Math.sin(i * 0.05) * (i % 5000 < 40 ? 4 : 0.3);
+  limitPeaks(s, SR);
+  for (const v of s) assert.ok(Math.abs(v) <= PEAK_CEILING + 1e-6);
+});
+
+test('the keys are driven toward the target, softly limited by tanh', () => {
+  const levels = [];
+  for (const prompt of ['church bell', 'cymbal', 'log drum', 'wine glass']) {
+    const snap = snapshotVariation(describePrompt(prompt, null)[0]);
+    const options = { fundamental: snap.fundamental, velocity: 0.8, position: snap.position, exciter: 'mallet', hardness: snap.hardness };
+    const drive = liveDrive(liveVoiceStats(snap.partials, options));
+    const out = renderKeys(snap.partials, { ...options, sampleRate: 22050, seconds: 1 }, drive);
+    let peak = 0; let sum = 0;
+    for (const v of out) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+    assert.ok(peak < 0.99, `${prompt} peak ${peak}`);
+    levels.push(gainToDb(Math.sqrt(sum / out.length)));
+  }
+  assert.ok(Math.max(...levels) - Math.min(...levels) < 16, levels.map((v) => v.toFixed(1)).join(' '));
+});
+
+test('the worklet applies the same drive as the offline voice', () => {
+  const worklet = readFileSync(new URL('../../../public/modal-preview-resonator.worklet.js', import.meta.url), 'utf8');
+  assert.match(worklet, /drive: msg\.drive/);
+  assert.match(worklet, /Number\(options\.drive\) > 0 \? Number\(options\.drive\) : 1/);
+});
+
+test('the fast Hear render matches the exact damped sum', () => {
+  const partials = [{ ratio: 1, gainDb: 0, decay: 4 }, { ratio: 2.76, gainDb: -9, decay: 1.5 }];
+  const fast = renderRing(partials, { fundamental: 220, sampleRate: SR, seconds: 2 });
+  const exact = renderPreview(partials, { fundamental: 220, sampleRate: SR, seconds: 2, matchGains: true });
+  let worst = 0;
+  for (let i = 0; i < fast.length; i++) worst = Math.max(worst, Math.abs(fast[i] - exact[i]));
+  assert.ok(worst < 1e-6, String(worst));
+});
+
+test('volume is a squared fader from 0 to 100', () => {
+  assert.equal(volumeGain(100), 1);
+  assert.equal(volumeGain(50), 0.25);
+  assert.equal(volumeGain(0), 0);
+  assert.equal(volumeGain(140), 1);
+});
+
+test('the Decay badge reads the knob the file asks for', () => {
+  const snap = snapshotVariation(describePrompt('church bell', null)[0]);
+  const exported = exportFromSound(snap);
+  assert.equal(decayBadgeText(exported), `Decay will be ${exported.knob}`);
+  assert.match(exported.filename, new RegExp(`-decay${exported.knob}-`));
+});
+
+test('the 6 kHz note counts the partials the file leaves out', () => {
+  assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 10, gainDb: -6, decay: 1 }]), '');
+  assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }]),
+    'This sound has 1 partial above 6 kHz. The file leaves it out, so it will sound darker in Zebra than on the keys here.');
+  assert.match(cutoffNote([{ ratio: 14, gainDb: -6, decay: 1 }, { ratio: 20, gainDb: -6, decay: 1 }, { ratio: 30, gainDb: -100, decay: 1 }]), /has 2 partials above 6 kHz/);
+  // A lower reference pitch keeps more rows.
+  assert.equal(cutoffNote([{ ratio: 14, gainDb: -6, decay: 1 }], { referenceHz: 220 }), '');
+  for (const prompt of ['cymbal', 'gong', 'saw blade']) {
+    const variation = describePrompt(prompt, null)[0];
+    const snap = snapshotVariation(variation);
+    const note = cutoffNote(previewPartials(snap.controls), { referenceHz: snap.referenceHz, both: true });
+    assert.match(note, /^This body has \d+ partials above 6 kHz\. Hear and the file both leave them out/, prompt);
+  }
+});
+
+test('gibberish is flagged as no match, real objects are not', () => {
+  assert.equal(describePrompt('asdf qwerty', null)[0].fallback, true);
+  assert.notEqual(describePrompt('glass bowl struck softly', null)[0].fallback, true);
+  assert.notEqual(describePrompt('cymbal', null)[0].fallback, true);
+  assert.match(NO_MATCH, /^I couldn't match that/);
+});
+
+test('exporting before the 32 s cut writes the same file and says it was shortened', async () => {
+  const { audiblePartials, zebraExport } = await import('./engine.js');
+  const raw = [{ ratio: 1, gainDb: 0, decay: 40 }, { ratio: 2.7, gainDb: -6, decay: 3 }, { ratio: 20, gainDb: -6, decay: 3 }];
+  const options = { fundamental: 440, sampleRate: 48000 };
+  const cut = zebraExport(audiblePartials(raw, options), options);
+  const full = zebraExport(raw, options);
+  assert.equal(full.csv, cut.csv);
+  assert.equal(full.filename, cut.filename);
+  assert.equal(cut.capped, false);
+  assert.equal(full.capped, true);
+  assert.match(full.hint, /Partials longer than 32 s were shortened to 32 s, the longest Decay 100 reaches\./);
+});
