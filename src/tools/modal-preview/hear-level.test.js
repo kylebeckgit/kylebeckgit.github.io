@@ -129,6 +129,51 @@ test('the 6 kHz note counts the partials the file leaves out', () => {
   }
 });
 
+test('Hear keeps snapshot decays and only drops rows by frequency', () => {
+  const partials = [
+    { ratio: 1, gainDb: 0, decay: 40 },
+    { ratio: 2.5, gainDb: -12, decay: 0.001 },
+    { ratio: 14, gainDb: -6, decay: 2 },
+  ];
+  const snap = snapshotVariation({
+    name: 'Long and short',
+    partials,
+    fundamental: 440,
+    controls: { preset: 'plate' },
+  });
+  const heard = partialsForHear(snap, SR);
+  assert.equal(heard.find((partial) => partial.ratio === 1).decay, 40);
+  assert.equal(heard.find((partial) => partial.ratio === 2.5).decay, 0.001);
+  assert.equal(heard.some((partial) => partial.ratio === 14), false);
+  assert.equal(snap.partials.find((partial) => partial.ratio === 1).decay, 40);
+  const exported = exportFromSound(snap);
+  assert.equal(exported.partials.some((partial) => partial.ratio >= 14), false);
+  assert.equal(exported.partials.some((partial) => partial.ratio === 2.5), false);
+  assert.ok(exported.partials.every((partial) => partial.decay <= 32));
+  assert.match(exported.hint, /shortened to 32 s/);
+  assert.equal(exportFromSound(snap).csv, exported.csv);
+  // Nothing under the cutoff: Hear plays nothing, and does not invent a row.
+  const onlyHigh = partialsForHear({
+    partials: [{ ratio: 20, gainDb: 0, decay: 4 }],
+    fundamental: 440,
+  }, SR);
+  assert.deepEqual(onlyHigh, []);
+  const exportedHigh = exportFromSound({
+    partials: [{ ratio: 20, gainDb: 0, decay: 4 }],
+    fundamental: 440,
+    name: 'Only high',
+  });
+  assert.equal(exportedHigh.partials.length, 1);
+  assert.ok(exportedHigh.partials[0].ratio * A4_HZ <= ZEBRA_PARTIAL_LIMIT_HZ);
+  // Under 6 kHz at the reference, but above Nyquist at the played note.
+  const nyquist = partialsForHear({
+    partials: [{ ratio: 8, gainDb: 0, decay: 1 }],
+    fundamental: 4000,
+    referenceHz: 100,
+  }, SR);
+  assert.deepEqual(nyquist, []);
+});
+
 test('Hear drops rows above 6 kHz the same way the file does', () => {
   const partials = [
     { ratio: 1, gainDb: 0, decay: 1.5 },

@@ -2,7 +2,7 @@
 // until Open in designer copies the chosen partials across.
 
 import { SILENT_MODE_HINT, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture, audioContextClass } from './audio-session.js';
-import { audiblePartials, defaultControls, playedFundamental, previewPartials, sanitizeControls } from './engine.js';
+import { A4_HZ, ZEBRA_PARTIAL_LIMIT_HZ, audiblePartials, defaultControls, playedFundamental, previewPartials, sanitizeControls } from './engine.js';
 import { combHeights, defaultCamera, hitPartial, paintModalView, sliceFromPartial, spaceByLog } from './modal-view.js';
 import { bodySignature, hitObjectMode, objectCaption, paintObject } from './object-view.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
@@ -785,15 +785,23 @@ function paintPreview(canvas, partials, { detune = 0, position = 0.18, selected 
   });
 }
 
-// Rows Hear plays. The same cutoff as the export (6 kHz at the reference
-// pitch, else A4, and Nyquist), so a body that already has its own partials
-// is not brighter in Hear than in the file. The snapshot itself stays whole.
+// Rows Hear plays. Frequency only: 6 kHz at the reference pitch, else A4,
+// plus Nyquist, the same cut the file uses. Decays stay as they are on the
+// snapshot. ringSeconds still caps playback at 32 s. No substitute row.
 export function partialsForHear(snap, sampleRate = 48000) {
-  return audiblePartials(snap?.partials, {
-    fundamental: snap?.fundamental,
-    sampleRate,
-    referenceHz: snap?.referenceHz,
-  });
+  const rate = sampleRate > 0 ? sampleRate : 48000;
+  const nyquist = rate / 2;
+  const note = snap?.fundamental > 0 ? snap.fundamental : A4_HZ;
+  const capAt = snap?.referenceHz > 0 ? snap.referenceHz : A4_HZ;
+  const kept = [];
+  for (const partial of snap?.partials || []) {
+    if (!(partial.ratio > 0)) continue;
+    if (partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ) continue;
+    if (partial.ratio * note > nyquist) continue;
+    kept.push({ ...partial });
+  }
+  kept.sort((a, b) => a.ratio - b.ratio);
+  return kept;
 }
 
 function playSnapshot(audioState, snap) {

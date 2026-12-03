@@ -156,6 +156,18 @@ test('unmatched text leaves forward history on the same stack', () => {
   assert.equal(controller.current(), bell);
 });
 
+test('unmatched text after a starter leaves the variations panel closed', () => {
+  const { nodes, controller } = mount();
+  click(nodes['data-starters'], el({ 'data-starter': '0' }));
+  assert.equal(nodes['data-results'].hidden, true);
+  assert.equal(controller.current(), STARTERS[0]);
+  ask(nodes, 'asdf qwerty');
+  assert.equal(nodes['data-results'].hidden, true);
+  assert.equal(nodes['data-studio-status'].textContent, NO_MATCH);
+  assert.equal(nodes['data-gen-anyway'].hidden, false);
+  assert.equal(controller.current(), STARTERS[0]);
+});
+
 test('the random-body button disarms when another sound is loaded', () => {
   const { nodes, controller } = mount();
   ask(nodes, 'church bell');

@@ -112,11 +112,14 @@ export function mountStudio(root, api) {
   function askFresh(prompt, { force = false } = {}) {
     const keptTurns = turns.slice();
     const keptSelected = selected;
+    const keptResultsHidden = Boolean(results?.hidden);
     turns.length = 0;
     if (pushTurn(prompt, null, { force })) return true;
     turns.splice(0, turns.length, ...keptTurns);
     selected = keptSelected;
     render();
+    // A starter leaves the variations panel closed. render() would open it.
+    if (results) results.hidden = keptResultsHidden;
     return false;
   }
 
