@@ -10,6 +10,7 @@ import {
   groups,
 } from '../../data/zebra3-themes-vol1.js';
 import packs from '../../data/packs.json';
+import { packFaq, packJsonLd, packMetaDescription, packOgAlt, packTitle } from '../../lib/zebra3-themes-seo.js';
 
 const others = packs.filter((x) => x.slug !== bundle.slug);
 const packOg = new URL(bundle.cover, 'https://kyle-beck.com').href;
@@ -21,10 +22,12 @@ function priceLabel(item) {
 }
 ---
 <Base
-  title="Zebra 3 Themes Vol 1"
+  title={packTitle()}
   path="/packs/zebra3-themes-vol1/"
-  description="13 themes for u-he Zebra 3 by Kyle Beck. Tau Ceti is free. The others are $1 each, or $10 for all 13."
+  description={packMetaDescription()}
   ogImage={packOg}
+  ogImageAlt={packOgAlt()}
+  jsonLd={packJsonLd()}
 >
   <p class="crumb"><a href="/packs/">Packs</a></p>
   <section class="hero" id="hero">
@@ -99,7 +102,7 @@ function priceLabel(item) {
           <picture>
             <source type="image/avif" id="ts-avif" srcset={`${hull.still}.avif 800w, ${hull.frame}.avif 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
             <source type="image/webp" id="ts-webp" srcset={`${hull.still}.webp 800w, ${hull.frame}.webp 1600w`} sizes="(min-width: 70rem) 66rem, 100vw" />
-            <img id="ts-img" src={`${hull.still}.jpg`} alt={`${hull.name}, full editor`} width="1600" height="1120" />
+            <img id="ts-img" src={`${hull.still}.jpg`} alt={`${hull.name} theme, full u-he Zebra 3 editor`} width="1600" height="1120" />
           </picture>
         </button>
         <div class="tbody">
@@ -120,7 +123,7 @@ function priceLabel(item) {
                 <picture>
                   <source type="image/avif" id="ts-osc-avif" srcset={`${hull.oscThumb}.avif`} />
                   <source type="image/webp" id="ts-osc-webp" srcset={`${hull.oscThumb}.webp`} />
-                  <img id="ts-osc" src={`${hull.oscThumb}.jpg`} alt={`${hull.name}, oscillator close-up`} width="845" height="360" />
+                  <img id="ts-osc" src={`${hull.oscThumb}.jpg`} alt={`${hull.name} theme, oscillator close-up in u-he Zebra 3`} width="845" height="360" />
                 </picture>
                 <span>Oscillator</span>
               </button>
@@ -130,7 +133,7 @@ function priceLabel(item) {
                 <picture>
                   <source type="image/avif" id="ts-filter-avif" srcset={`${hull.filterThumb}.avif`} />
                   <source type="image/webp" id="ts-filter-webp" srcset={`${hull.filterThumb}.webp`} />
-                  <img id="ts-filter" src={`${hull.filterThumb}.jpg`} alt={`${hull.name}, filter close-up`} width="915" height="360" />
+                  <img id="ts-filter" src={`${hull.filterThumb}.jpg`} alt={`${hull.name} theme, filter close-up in u-he Zebra 3`} width="915" height="360" />
                 </picture>
                 <span>Filter</span>
               </button>
@@ -151,7 +154,7 @@ function priceLabel(item) {
       <div class:list={['tgroup', { pair: g.length > 1 }]}>
         {g.map((t) => (
           <article class:list={['theme-card', { free: t.price === 0 }]} id={`theme-${t.slug}`}>
-            <video class="theme-preview" data-poster={t.previewStill} muted playsinline loop preload="none" width="1040" height="728" aria-label={`${t.name} in the Zebra 3 editor`}>
+            <video class="theme-preview" data-poster={t.previewStill} muted playsinline loop preload="none" width="1040" height="728" aria-label={`${t.name} theme in the u-he Zebra 3 editor`}>
               <source src={t.previewMp4} type="video/mp4" />
             </video>
             <div class="tbody">
@@ -163,15 +166,15 @@ function priceLabel(item) {
               <ul class="shots">
                 <li><button type="button" class="shot" data-full={t.full} data-caption={`${t.name}, full editor`}>
                   <picture><source type="image/avif" srcset={`${t.still}.avif`} /><source type="image/webp" srcset={`${t.still}.webp`} />
-                  <img src={`${t.still}.jpg`} alt={`${t.name}, full editor`} width="800" height="560" loading="lazy" decoding="async" /></picture>
+                  <img src={`${t.still}.jpg`} alt={`${t.name} theme, full u-he Zebra 3 editor`} width="800" height="560" loading="lazy" decoding="async" /></picture>
                 </button></li>
                 <li><button type="button" class="shot" data-full={t.oscFull} data-caption={`${t.name}, oscillator close-up`}>
                   <picture><source type="image/avif" srcset={`${t.oscThumb}.avif`} /><source type="image/webp" srcset={`${t.oscThumb}.webp`} />
-                  <img src={`${t.oscThumb}.jpg`} alt={`${t.name}, oscillator close-up`} width="845" height="360" loading="lazy" decoding="async" /></picture>
+                  <img src={`${t.oscThumb}.jpg`} alt={`${t.name} theme, oscillator close-up in u-he Zebra 3`} width="845" height="360" loading="lazy" decoding="async" /></picture>
                 </button></li>
                 <li><button type="button" class="shot" data-full={t.filterFull} data-caption={`${t.name}, filter close-up`}>
                   <picture><source type="image/avif" srcset={`${t.filterThumb}.avif`} /><source type="image/webp" srcset={`${t.filterThumb}.webp`} />
-                  <img src={`${t.filterThumb}.jpg`} alt={`${t.name}, filter close-up`} width="915" height="360" loading="lazy" decoding="async" /></picture>
+                  <img src={`${t.filterThumb}.jpg`} alt={`${t.name} theme, filter close-up in u-he Zebra 3`} width="915" height="360" loading="lazy" decoding="async" /></picture>
                 </button></li>
               </ul>
               <ul class="swatches" aria-label={`${t.name} colors`}>
@@ -229,14 +232,12 @@ function priceLabel(item) {
   <section class="block" id="faq">
     <h2>FAQ</h2>
     <dl class="faq">
-      <dt>Do I have to buy the whole pack?</dt>
-      <dd>No. Tau Ceti is free and the others are $1 each. The $10 bundle gets you all 13.</dd>
-      <dt>Why close the Zebra window after I switch themes?</dt>
-      <dd>Changing the theme in the menu doesn't redraw everything. Until you close the Zebra window and open it again, some graphics, mostly the filter curves, keep the old theme's colors.</dd>
-      <dt>Can I use these in paid work?</dt>
-      <dd>Yes. Use them on your own computers for any work, paid or not. Please don't sell, share or re-upload the theme files.</dd>
-      <dt>Are these official u-he themes?</dt>
-      <dd>No. I made them, and u-he doesn't make or endorse them. Zebra, Zebra 3, Zebralette and u-he are trademarks of u-he (Heckmann Audio GmbH). The themes only change how Zebra 3 looks. The synth isn't included.</dd>
+      {packFaq.map((item) => (
+        <>
+          <dt>{item.question}</dt>
+          <dd>{item.answer}</dd>
+        </>
+      ))}
     </dl>
   </section>
 
@@ -316,7 +317,7 @@ function priceLabel(item) {
       avif.srcset = `${d.still}.avif 800w, ${d.frame}.avif 1600w`;
       webp.srcset = `${d.still}.webp 800w, ${d.frame}.webp 1600w`;
       img.src = `${d.still}.jpg`;
-      img.alt = `${d.name}, full editor`;
+      img.alt = `${d.name} theme, full u-he Zebra 3 editor`;
       mainBtn.dataset.full = d.full;
       mainBtn.dataset.caption = `${d.name}, full editor`;
       mainBtn.setAttribute('aria-label', `Open the full editor for ${d.name}`);
@@ -337,14 +338,14 @@ function priceLabel(item) {
       oscAvif.srcset = `${d.oscThumb}.avif`;
       oscWebp.srcset = `${d.oscThumb}.webp`;
       oscImg.src = `${d.oscThumb}.jpg`;
-      oscImg.alt = `${d.name}, oscillator close-up`;
+      oscImg.alt = `${d.name} theme, oscillator close-up in u-he Zebra 3`;
       oscBtn.dataset.full = d.oscFull;
       oscBtn.dataset.caption = `${d.name}, oscillator close-up`;
 
       filterAvif.srcset = `${d.filterThumb}.avif`;
       filterWebp.srcset = `${d.filterThumb}.webp`;
       filterImg.src = `${d.filterThumb}.jpg`;
-      filterImg.alt = `${d.name}, filter close-up`;
+      filterImg.alt = `${d.name} theme, filter close-up in u-he Zebra 3`;
       filterBtn.dataset.full = d.filterFull;
       filterBtn.dataset.caption = `${d.name}, filter close-up`;
 
