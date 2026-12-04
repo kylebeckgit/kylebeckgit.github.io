@@ -21,7 +21,7 @@ astro/render.worker--ZXD3sj5.js
 astro/resonator.3wX7JDv9.js
 astro/stream.PRku0uq8.js
 astro/zebra3-themes-vol1.CDqU-6cD.css
-astro/zebra3-themes-vol1.astro_astro_type_script_index_1_lang.D8LapMK4.js
+astro/zebra3-themes-vol1.astro_astro_type_script_index_1_lang.BfxzG-EL.js
 contact/index.html
 favicon.ico
 fonts/archivo/LICENSE
@@ -276,7 +276,9 @@ packs/zebra3-themes-vol1/previews/terracotta.jpg
 packs/zebra3-themes-vol1/previews/terracotta.mp4
 packs/zebra3-themes-vol1/previews/zebralettish.jpg
 packs/zebra3-themes-vol1/previews/zebralettish.mp4
+robots.txt
 site.webmanifest
+sitemap.xml
 tonverk/index.html
 tools/index.html
 z3-describe-preview.html

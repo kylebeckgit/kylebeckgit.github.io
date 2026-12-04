@@ -1,6 +1,7 @@
 // Astro emits these tools as directories. The public URLs are single HTML files.
 import { cp, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { writeSitemap } from './write-sitemap.mjs';
 
 const pages = ['z3-webgpu', 'z3-describe-preview', 'modal-stream-preview', 'jam-room-preview', 'jam-room-admin'];
 
@@ -19,3 +20,5 @@ for (const name of pages) {
   console.log(`Wrote dist/${name}.html`);
 }
 
+// Runs last, so the crawl sees the final flattened pages.
+await writeSitemap();
