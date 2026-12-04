@@ -114,7 +114,9 @@ function priceLabel(item) {
           <ul class="shots ts-views">
             <li>
               <button type="button" class="shot ts-view" id="ts-view-clip" data-view="clip" data-caption={`${hull.name}, closer clip`} aria-label={`${hull.name}, closer clip`}>
-                <img id="ts-clip-still" src={hull.previewStill} alt="" width="1040" height="728" />
+                <span class="shot-frame">
+                  <img id="ts-clip-still" src={hull.previewStill} alt="" width="1040" height="728" />
+                </span>
                 <span>Closer clip</span>
               </button>
             </li>
@@ -478,14 +480,9 @@ function priceLabel(item) {
   .ts-card { margin: 0; }
   .ts-main { all: unset; cursor: zoom-in; display: block; width: 100%; }
   .ts-main img { width: 100%; height: auto; aspect-ratio: 1600 / 1120; object-fit: contain; display: block; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.22); background: var(--ink); }
-  .ts-views { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ts-view { width: 100%; }
-  .ts-view img { aspect-ratio: 3 / 2; width: 100%; }
-  .ts-view span { display: block; margin-top: .35rem; color: var(--muted); font-size: .9rem; }
+  .ts-view > span:not(.shot-frame) { display: block; margin-top: .35rem; color: var(--muted); font-size: .9rem; }
   #cliplb video { display: block; width: min(96vw, 64rem); height: auto; max-height: 84vh; margin: 0 auto; background: #000; }
-  @media (max-width: 40rem) {
-    .ts-views { grid-template-columns: 1fr; }
-  }
   .bundle-slot { align-items: flex-start; }
   .bundle-slot p { margin: .4rem 0 0; }
   .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
@@ -496,9 +493,24 @@ function priceLabel(item) {
   .tgroup.pair { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
   .tgroup:not(.pair) .theme-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   @media (max-width: 52rem) { .tgroup:not(.pair) .theme-card { display: flex; } }
-  .shots { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: .4rem; }
+  /* Equal columns must live on .shots (shared by the switcher and the no-JS list).
+     A later rule that widened only the first track previously overrode the
+     switcher's equal tracks, so the first tile was wider and, with height: auto,
+     taller too. minmax(0, 1fr) stops intrinsic image widths from blowing out a column. */
+  .shots { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; align-items: start; }
+  .shots > li { min-width: 0; }
   .shot { all: unset; cursor: zoom-in; display: block; }
-  .shot img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: left center; display: block; border-radius: 3px; border: 1px solid var(--line); }
+  /* The large switcher editor (.ts-main) is not a row tile; keep its own sizing.
+     Row tiles use a flex column so captions sit under a fixed frame. */
+  .shots .shot:not(.ts-main) { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+  /* 10 / 7 matches the editor and closer-clip stills (800x560, 1040x728).
+     The frame size comes from the grid and this ratio, not the file dimensions.
+     Oscillator and filter close-ups are wider, so contain letterboxes them
+     instead of cropping the modules. */
+  .shots .shot:not(.ts-main) .shot-frame,
+  .shots .shot:not(.ts-main) picture { display: block; position: relative; width: 100%; aspect-ratio: 10 / 7; overflow: hidden; border-radius: 3px; border: 1px solid var(--line); background: var(--ink); box-sizing: border-box; }
+  .shots .shot:not(.ts-main) .shot-frame img,
+  .shots .shot:not(.ts-main) picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; border: 0; border-radius: 0; }
   #ts-main img { width: 100%; height: auto; aspect-ratio: 1600 / 1120; object-fit: contain; object-position: center; display: block; border-radius: 4px; border: 0; box-shadow: 0 18px 40px rgba(0,0,0,.22); background: var(--ink); }
   .ts-card { overflow: visible; }
   .swatches { list-style: none; padding: 0; margin: .8rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem .9rem; }
