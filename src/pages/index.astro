@@ -36,7 +36,6 @@ const labsExperiments = [...labsList.matchAll(/<a href="([^"]+)"[^>]*>\s*<h3>([^
   })
   .filter((item) => item.href !== '/labs/');
 if (labsExperiments.length === 0) throw new Error('Labs index has no experiments to list on the home page.');
-const funStuff = [{ href: '/labs/', title: 'Labs', description: labsNote }, ...labsExperiments];
 const f = packs.find((p) => p.slug === 'zebra3-themes-vol1') || packs[0];
 const isThemesPack = f.slug === 'zebra3-themes-vol1';
 const buyLive = isThemesPack ? themesBundle.checkoutLive : isLiveUrl(f.buyUrl);
@@ -111,9 +110,10 @@ const freebies = presets
   </section>
 
   <section class="block" aria-labelledby="h-fun">
-    <h2 id="h-fun">Other fun stuff</h2>
+    <h2 id="h-fun"><a href="/labs/">{labsHeading}</a></h2>
+    <p class="note">{labsNote}</p>
     <ul class="plain">
-      {funStuff.map((item) => <li><a href={item.href} rel={item.href.startsWith('http') ? 'noopener' : undefined}>{item.title}</a> <span>{item.description}</span></li>)}
+      {labsExperiments.map((item) => <li><a href={item.href} rel={item.href.startsWith('http') ? 'noopener' : undefined}>{item.title}</a> <span>{item.description}</span></li>)}
     </ul>
   </section>
 

@@ -85,3 +85,13 @@ test('Labs lists Unusual instruments with the external kyle-instruments link', (
   assert.equal(home.includes("item.href !== '/labs/'"), true);
   assert.equal(home.includes("rel={item.href.startsWith('http') ? 'noopener' : undefined}"), true);
 });
+
+test('home Labs section uses the Sound Laboratory heading and lede teaser', () => {
+  assert.match(home, /<section class="block" aria-labelledby="h-fun">/);
+  assert.match(home, /<h2 id="h-fun"><a href="\/labs\/">\{labsHeading\}<\/a><\/h2>/);
+  assert.match(home, /<p class="note">\{labsNote\}<\/p>/);
+  assert.match(home, /labsExperiments\.map\(\(item\) =>/);
+  assert.doesNotMatch(home, /Other fun stuff/);
+  assert.doesNotMatch(home, /const funStuff/);
+  assert.doesNotMatch(home, /title: 'Labs'/);
+});
