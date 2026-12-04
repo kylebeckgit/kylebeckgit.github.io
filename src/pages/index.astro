@@ -20,11 +20,10 @@ import { instrumentPagePath } from '../lib/tonverk-anchors.js';
 const labsSource = readFileSync(path.join(process.cwd(), 'src/pages/labs/index.astro'), 'utf8');
 const labsHeading = labsSource.match(/<h1>([^<]+)<\/h1>/)?.[1]?.replace(/\s+/g, ' ').trim() ?? '';
 const labsLede = labsSource.match(/<p class="lede">([^<]+)<\/p>/)?.[1]?.replace(/\s+/g, ' ').trim() ?? '';
-const labsChange = labsLede.match(/they change often and may break/i)?.[0];
-if (!/^Experiments in progress$/.test(labsHeading) || !labsChange) {
+if (!/^Sound Laboratory$/.test(labsHeading) || !/may break or behave oddly/i.test(labsLede)) {
   throw new Error('Labs index no longer uses the heading and lede this home note restates.');
 }
-const labsNote = `${labsHeading} that ${labsChange.replace(/^they /i, '')}.`;
+const labsNote = labsLede.split(/(?<=[.!?])\s+/)[0];
 const labsList = labsSource.match(/<ul class="list"[\s\S]*?<\/ul>/)?.[0] ?? '';
 const labsExperiments = [...labsList.matchAll(/<a href="([^"]+)"[^>]*>\s*<h3>([^<]+)<\/h3>\s*<\/a>\s*<p>([^<]+)<\/p>/g)]
   .map((match) => {
