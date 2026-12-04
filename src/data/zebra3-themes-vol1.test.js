@@ -127,3 +127,18 @@ test('the pack page has a theme switcher, a no-JS list, and unchanged Polar link
   assert.ok(switcher.indexOf('ts-main') < switcher.indexOf('data-view="clip"'));
   assert.equal(themes[0].slug, 'tau-ceti-hull');
 });
+
+test('theme card media tiles use equal columns and a fixed frame, so image files cannot change the size', () => {
+  const page = readFileSync(new URL('../pages/packs/zebra3-themes-vol1.astro', import.meta.url), 'utf8');
+  const style = page.slice(page.lastIndexOf('<style>'));
+  assert.match(style, /\.shots \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.doesNotMatch(style, /grid-template-columns:[^;]*1\.1fr/);
+  // No later grid-template-columns on .shots or .ts-views that could override the equal tracks.
+  const shotsRule = style.match(/\.shots \{[^}]*grid-template-columns: ([^;]+);/);
+  assert.equal(shotsRule[1], 'repeat(3, minmax(0, 1fr))');
+  const later = style.slice(style.indexOf('.shots {') + 1);
+  assert.doesNotMatch(later, /\.(shots|ts-views)[^{]*\{[^}]*grid-template-columns:/);
+  assert.match(style, /aspect-ratio: 10 \/ 7/);
+  assert.match(style, /object-fit: contain/);
+  assert.match(page, /class="shot-frame"/);
+});

@@ -67,14 +67,9 @@ export const packFaq = [
       "Changing the theme in the menu doesn't redraw everything. Until you close the Zebra window and open it again, some graphics, mostly the filter curves, keep the old theme's colors.",
   },
   {
-    question: 'Can I use these in paid work?',
-    answer:
-      "Yes. Use them on your own computers for any work, paid or not. Please don't sell, share or re-upload the theme files.",
-  },
-  {
     question: 'Are these official u-he themes?',
     answer:
-      "No. I made them, and u-he doesn't make or endorse them. Zebra, Zebra 3, Zebralette and u-he are trademarks of u-he (Heckmann Audio GmbH). The themes only change how Zebra 3 looks. The synth isn't included.",
+      "No. I made them, and u-he doesn't make or endorse them. Zebra, Zebra 3, Zebralette and u-he are trademarks of u-he (Heckmann Audio GmbH). The themes only change how Zebra 3 looks. The synth isn't included (sorry).",
   },
 ];
 
