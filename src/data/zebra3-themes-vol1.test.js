@@ -17,8 +17,12 @@ import {
   POLAR_CHECKOUT_MIDNIGHT_PLUM,
   POLAR_CHECKOUT_MIDNIGHT_LILAC,
   POLAR_CHECKOUT_BUNDLE,
+  POLAR_CHECKOUT_AI_GUIDE,
+  POLAR_CHECKOUT_EVERYTHING,
   themes,
   bundle,
+  guide,
+  everythingPack,
   hull,
   checkoutLive,
   reopenWindowNote,
@@ -40,27 +44,33 @@ const CONSTANTS = {
   POLAR_CHECKOUT_MIDNIGHT_PLUM,
   POLAR_CHECKOUT_MIDNIGHT_LILAC,
   POLAR_CHECKOUT_BUNDLE,
+  POLAR_CHECKOUT_AI_GUIDE,
+  POLAR_CHECKOUT_EVERYTHING,
 };
 
-test('Vol 1 has 13 themes, Hull free, the rest $1, and a $10 bundle', () => {
+test('Vol 1 has 13 themes, Hull free, the rest $1, a $10 bundle, a $9 AI guide and a $15 pack', () => {
   assert.equal(themes.length, 13);
   assert.equal(hull.name, 'Tau Ceti');
   assert.equal(hull.price, 0);
   assert.equal(themes.filter((t) => t.price === 1).length, 12);
   assert.equal(bundle.name, 'Zebra 3 Themes Vol 1 (all 13)');
   assert.equal(bundle.price, 10);
+  assert.equal(guide.name, 'Make Your Own Zebra 3 Theme with AI');
+  assert.equal(guide.price, 9);
+  assert.equal(everythingPack.name, 'Zebra 3 Themes Vol 1 + AI Theme Guide');
+  assert.equal(everythingPack.price, 15);
   assert.match(reopenWindowNote, /close the Zebra window/i);
 });
 
-test('each theme and the bundle has a live Polar checkout URL on its named constant', () => {
-  for (const item of [...themes, bundle]) {
+test('each theme, the bundle, the AI guide and the $15 pack has a live Polar checkout URL on its named constant', () => {
+  for (const item of [...themes, bundle, guide, everythingPack]) {
     assert.equal(item.polarCheckoutUrl, CONSTANTS[item.polarCheckoutConstant]);
     assert.equal(isPolarCheckoutUrl(item.polarCheckoutUrl), true, item.name);
     assert.match(item.polarCheckoutUrl, /^https:\/\/buy\.polar\.sh\/polar_cl_/);
     assert.equal(item.checkoutLive, true);
   }
   assert.equal(checkoutLive, true);
-  assert.equal(Object.keys(CONSTANTS).length, 14);
+  assert.equal(Object.keys(CONSTANTS).length, 16);
 });
 
 test('preview assets exist in public/ and no theme zips are in the repo', () => {
@@ -100,8 +110,10 @@ test('the pack page has a theme switcher, a no-JS list, and unchanged Polar link
   assert.match(page, /class="shot ts-main"/);
   assert.match(page, /data-view="clip"/);
   assert.match(page, /preload="none"/);
-  // Stacked hero: one column, image above the text.
-  assert.match(page, /#hero \{ grid-template-columns: 1fr;/);
+  // Stacked hero: one column, image above the text. minmax(0, 1fr) keeps a
+  // wider hero image from forcing the grid track to overflow the wrap.
+  assert.match(page, /#hero \{ grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(page, /#hero picture \{[^}]*justify-self: center/);
   assert.doesNotMatch(page, /minmax\(0, 1\.8fr\) minmax\(20rem, 1fr\)/);
   const hero = page.slice(page.indexOf('id="hero"'), page.indexOf('id="themes"'));
   assert.ok(hero.includes('<picture>'));
@@ -141,4 +153,14 @@ test('theme card media tiles use equal columns and a fixed frame, so image files
   assert.match(style, /aspect-ratio: 10 \/ 7/);
   assert.match(style, /object-fit: contain/);
   assert.match(page, /class="shot-frame"/);
+  // How to install: three numbered steps; OS paths are a nested list, not steps.
+  const works = page.slice(page.indexOf('id="works"'), page.indexOf('id="faq"'));
+  assert.match(works, /Copy each theme folder from Themes into Zebra's Themes folder, at the path for your system \(don't rename the folders\):/);
+  assert.match(works, /macOS: <code>\/Library\/Application Support\/u-he\/Themes\/<\/code>/);
+  assert.match(works, /Windows: <code>Documents\\<wbr \/>u-he\\<wbr \/>Zebra3.data\\<wbr \/>Support\\<wbr \/>Themes\\<\/code>/);
+  assert.match(works, /Linux: <code>~\/\.u-he\/Zebra3\/Support\/Themes\/<\/code>/);
+  const topSteps = works.slice(works.indexOf('<ol>'), works.indexOf('</ol>') + 5)
+    .replace(/<ul>[\s\S]*?<\/ul>/, '');
+  assert.equal([...topSteps.matchAll(/<li>/g)].length, 3);
+  assert.match(works, /<ul>[\s\S]*<li>macOS:/);
 });

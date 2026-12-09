@@ -1,8 +1,14 @@
 ---
 const { p, size = 'lg' } = Astro.props;
+const alt = `${p.title} cover`;
+const srcset = p.cover?.endsWith('/cover.webp')
+  ? `${p.cover.replace(/cover\.webp$/, 'cover-480.webp')} 480w, ${p.cover.replace(/cover\.webp$/, 'cover-720.webp')} 720w, ${p.cover} 960w`
+  : undefined;
+const sizes = size === 'sm' ? '88px' : '(max-width: 820px) 92vw, 28rem';
+const dim = size === 'sm' ? 88 : 960;
 ---
 {p.cover
-  ? <img class={`cover ${size}`} src={p.cover} alt="" />
+  ? <img class={`cover ${size}`} src={p.cover} srcset={srcset} sizes={sizes} width={dim} height={dim} alt={alt} />
   : <div class={`cover ${size} cover-ph`} role="img" aria-label={`${p.title} cover art (placeholder)`}>
       <span class="ct">{p.title}</span><span class="cn">Cover art pending</span>
     </div>}

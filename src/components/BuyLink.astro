@@ -1,8 +1,12 @@
 ---
 import { isLiveUrl } from '../lib/links.js';
+import { isPolarCheckoutUrl } from '../lib/polar.js';
 const { href, label = 'Buy', tabindex } = Astro.props;
+const polar = isPolarCheckoutUrl(href);
 const live = isLiveUrl(href);
 ---
-{live
-  ? <a class="buy lemonsqueezy-button" href={href} tabindex={tabindex}>{label}</a>
-  : <span class="soon">Coming soon</span>}
+{polar
+  ? <a class="buy" href={href} data-polar-checkout data-polar-checkout-theme="light" tabindex={tabindex}>{label}</a>
+  : live
+    ? <a class="buy lemonsqueezy-button" href={href} tabindex={tabindex}>{label}</a>
+    : <span class="soon">Coming soon</span>}
