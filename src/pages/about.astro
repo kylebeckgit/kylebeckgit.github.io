@@ -6,7 +6,7 @@ const lede = visible(copy.about.lede);
 const bio = visible(copy.about.bio);
 const music = visible(copy.about.music);
 ---
-<Base title="About" path="/about/">
+<Base title="About" path="/about/" description="Kyle Beck, musician and sound designer.">
   <p class="eyebrow">About</p>
   {lede ? <h1>{lede}</h1> : <h1>About</h1>}
   {bio && <p>{bio}</p>}

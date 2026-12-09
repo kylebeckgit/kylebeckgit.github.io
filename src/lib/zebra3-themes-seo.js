@@ -6,7 +6,7 @@
  * both the visible FAQ on the pack page and the FAQPage JSON-LD, so the two
  * cannot drift apart. No ratings or reviews are invented.
  */
-import { bundle, themes, hull, paidThemes } from '../data/zebra3-themes-vol1.js';
+import { bundle, guide, everythingPack, themes, hull, paidThemes } from '../data/zebra3-themes-vol1.js';
 
 export const SITE = 'https://kyle-beck.com';
 export const PACK_PATH = '/packs/zebra3-themes-vol1/';
@@ -59,7 +59,7 @@ function offerFor(item) {
 export const packFaq = [
   {
     question: 'Do I have to buy the whole pack?',
-    answer: `No. ${hull.name} is free and the others are $${eachPrice} each. The $${bundle.price} bundle gets you all ${themes.length}.`,
+    answer: `No. ${hull.name} is free and the others are $${eachPrice} each. The $${bundle.price} bundle gets you all ${themes.length}. ${guide.name} is $${guide.price}. ${everythingPack.name} is $${everythingPack.price} and includes all ${themes.length} themes plus the guide.`,
   },
   {
     question: 'Why close the Zebra window after I switch themes?',

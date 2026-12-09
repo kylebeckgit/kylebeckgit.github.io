@@ -5,6 +5,8 @@ import {
   themes,
   hull,
   bundle,
+  guide,
+  everythingPack,
   checkoutLive,
   reopenWindowNote,
   groups,
@@ -52,6 +54,8 @@ function priceLabel(item) {
       <nav class="jump" aria-label="On this page">
         <a href="#themes">The themes</a>
         <a href="#bundle">The bundle</a>
+        <a href="#guide">The AI guide</a>
+        <a href="#everything">All 13 + the guide</a>
         <a href="#works">How to install</a>
         <a href="#faq">FAQ</a>
       </nav>
@@ -195,15 +199,37 @@ function priceLabel(item) {
     </div>
   </section>
 
-  <section class="block sampler bundle-slot" id="bundle">
-    <div>
-      <h2>All 13 for $10</h2>
-      <p>{bundle.description}</p>
-    </div>
-    {bundle.checkoutLive
-      ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
-      : <span class="soon">Coming soon</span>}
-  </section>
+  <div class="offers">
+    <section class="block sampler bundle-slot" id="bundle">
+      <div>
+        <h2>All 13 for $10</h2>
+        <p>{bundle.description}</p>
+      </div>
+      {bundle.checkoutLive
+        ? <a class="buy" href={bundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{bundle.buyLabel}</a>
+        : <span class="soon">Coming soon</span>}
+    </section>
+
+    <section class="block sampler bundle-slot" id="guide">
+      <div>
+        <h2>{guide.name}</h2>
+        <p>{guide.description}</p>
+      </div>
+      {guide.checkoutLive
+        ? <a class="buy" href={guide.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{guide.buyLabel}</a>
+        : <span class="soon">Coming soon</span>}
+    </section>
+
+    <section class="block sampler bundle-slot" id="everything">
+      <div>
+        <h2>{everythingPack.name}</h2>
+        <p>{everythingPack.description}</p>
+      </div>
+      {everythingPack.checkoutLive
+        ? <a class="buy" href={everythingPack.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{everythingPack.buyLabel}</a>
+        : <span class="soon">Coming soon</span>}
+    </section>
+  </div>
 
   <div class="two">
     <section class="block box" id="inside">
@@ -221,10 +247,13 @@ function priceLabel(item) {
       <p>I tested these in <strong>u-he Zebra 3</strong> build 22175 on a Mac. They are plain text and SVG files, so they should work on Windows and Linux too.</p>
       <ol>
         <li>Close any open Zebra 3 windows, or quit your DAW.</li>
-        <li>Copy each theme folder from Themes into Zebra's Themes folder. Don't rename the folders.</li>
-        <li>macOS: <code>/Library/Application Support/u-he/Themes/</code></li>
-        <li>Windows: <code>Documents\u-he\Zebra3.data\Support\Themes\</code></li>
-        <li>Linux: <code>~/.u-he/Zebra3/Support/Themes/</code></li>
+        <li>Copy each theme folder from Themes into Zebra's Themes folder, at the path for your system (don't rename the folders):
+          <ul>
+            <li>macOS: <code>/Library/Application Support/u-he/Themes/</code></li>
+            <li>Windows: <code>Documents\<wbr />u-he\<wbr />Zebra3.data\<wbr />Support\<wbr />Themes\</code></li>
+            <li>Linux: <code>~/.u-he/Zebra3/Support/Themes/</code></li>
+          </ul>
+        </li>
         <li>Open Zebra 3, click the cog at the top right, then the wrench, and choose a theme under Default Skin.</li>
       </ol>
       <p class="pool">{reopenWindowNote}</p>
@@ -464,11 +493,15 @@ function priceLabel(item) {
 </Base>
 
 <style>
-  #hero { grid-template-columns: 1fr; gap: 2rem; align-items: start; }
-  #hero picture { display: block; }
+  #hero { grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+  #hero picture { display: block; min-width: 0; width: 100%; }
   @media (min-width: 821px) {
-    /* Let the hero image run wider than the text column. */
-    #hero picture { width: min(76rem, calc(100vw - 3rem)); margin-left: 50%; transform: translateX(-50%); }
+    /* Wider than the text column, centered in the viewport, without growing the grid track. */
+    #hero picture {
+      width: min(76rem, calc(100vw - 3rem));
+      max-width: min(76rem, calc(100vw - 3rem));
+      justify-self: center;
+    }
   }
   @media (max-width: 820px) {
     #hero { gap: 1.5rem; }
@@ -483,6 +516,8 @@ function priceLabel(item) {
   .ts-view { width: 100%; }
   .ts-view > span:not(.shot-frame) { display: block; margin-top: .35rem; color: var(--muted); font-size: .9rem; }
   #cliplb video { display: block; width: min(96vw, 64rem); height: auto; max-height: 84vh; margin: 0 auto; background: #000; }
+  .offers { margin-top: 4.5rem; display: grid; gap: 1.25rem; }
+  .offers .block { margin-top: 0; }
   .bundle-slot { align-items: flex-start; }
   .bundle-slot p { margin: .4rem 0 0; }
   .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }

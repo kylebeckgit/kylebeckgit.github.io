@@ -61,12 +61,12 @@ a:hover{color:var(--acc)}
 <body>
 <canvas id="viz" aria-hidden="true"></canvas>
 <header class="top"><div class="brand">Style room</div><div class="by"><a href="https://kyle-beck.com/">kyle-beck.com</a></div></header>
-<div class="overlay" id="startCard"><div class="card">
-<h1>Style room</h1>
+<div class="overlay" id="startCard" role="dialog" aria-modal="true" aria-labelledby="startTitle"><div class="card">
+<h1 id="startTitle">Style room</h1>
 <p>Music generated in browser from my music. Each style has its own instruments and feel, and uses the chords, melodies and tempos from the sessions it was learned from. Pick one, or slide between two.</p>
 <p class="free" id="free">Free to listen. The occasional tag doesn't play in the quiet styles, Piano and Slow pads.</p>
 <div class="chips" id="startChips" role="group" aria-label="Style"></div>
-<p class="taghead hidden" id="tagHead">The free version includes an occasional audio tag. <a href="https://kyle-beck.com/members/">Members</a> listen without it.</p>
+<p class="taghead hidden" id="tagHead">The free version includes an occasional audio tag. Members listen without it.</p>
 <button id="startBtn" type="button">Play</button>
 </div></div>
 <main class="player hidden" id="player" aria-label="Player">
@@ -76,7 +76,7 @@ a:hover{color:var(--acc)}
 <p class="src" id="src"></p>
 <div class="blend"><label for="blendR">Style</label><input type="range" id="blendR" min="0" max="5" step="0.01" aria-describedby="blendVal"><span id="blendVal"></span></div>
 <div class="chips" id="chips" role="group" aria-label="Style"></div>
-<div class="row2"><button id="nextBtn" type="button">Next</button><label class="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
+<div class="row2"><button id="nextBtn" type="button">Next</button><label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
 </main>
 <script>
 /* kyle-beck.com shared audio: non-member tag (v1). Original synthesis only, no samples, no per-sample JS.
@@ -94,7 +94,7 @@ a:hover{color:var(--acc)}
  *     o.dest     AudioNode for the chime voice (required for chime). Put it after any loudness leveller, before the limiter.
  *     o.key      optional MIDI note of the music's tonic; the chime is tuned to it (default C).
  * KBMemberTag.showNote(o) -> the note element
- *     A short, quiet on-screen note to show while the tag plays: "Members listen without the tag", linking to https://kyle-beck.com/members/.
+ *     A short, quiet on-screen note to show while the tag plays: "Members listen without the tag". Pass o.href if a membership page exists; with no href the note is plain text.
  *     o.container  element to put it in (default document.body); o.text, o.href, o.ms (default 5000, visible time)
  *     o.bottom     px from the bottom of the viewport (default 120; put it just above your player)
  *     o.fontUrl    Figtree woff2 to load if the page has not (default: /fonts/figtree/... on kyle-beck.com, else that file on kyle-beck.com)
@@ -163,7 +163,7 @@ function noteStyle(d,fontUrl){if(d.getElementById('kb-mtag-style'))return;const 
 function showNote(o){o=o||{};const d=document,box=o.container||d.body;noteStyle(d,o.fontUrl);
   let el=box.querySelector(':scope > .kb-mtag-note');
   if(!el){el=d.createElement('div');el.className='kb-mtag-note';el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.setAttribute('aria-atomic','true');box.appendChild(el);}
-  const text=o.text||'Members listen without the tag',href=o.href===undefined?'https://kyle-beck.com/members/':o.href;
+  const text=o.text||'Members listen without the tag',href=o.href||'';
   el.textContent='';if(href){const a=d.createElement('a');a.href=href;a.textContent=text;el.appendChild(a);}else el.textContent=text;
   el.style.bottom=(o.bottom==null?120:o.bottom)+'px';
   clearTimeout(el._kbT);void el.offsetWidth;el.classList.add('on');
@@ -731,7 +731,7 @@ let tagClock=0,tagBusy=false,lastT=performance.now();window.__tagLog=[];
 async function fireTag(){const s=SR.state(),tr=s.track,cfg=tagSettings();if(!window.KBMemberTag||!SR.A||!tr)return 'none';if(!cfg.enabled)return 'disabled';
   if(quietNow())return 'quiet';if(['A','B','A2'].indexOf(tr.section)<0)return 'wait';if(await isMember())return 'member';
   const A=SR.A,when=A.c.currentTime+0.05,r=KBMemberTag.play({ctx:A.c,dest:A.tagDest,insert:A.ins,when,level:cfg.level,variant:'chime',key:SR.cur&&(typeof SR.cur.key==='number'?SR.cur.key:Math.max(0,SR.NOTE.indexOf(String(SR.cur.key).split(' ')[0])))});
-  try{const pl=$('player').getBoundingClientRect();KBMemberTag.showNote({container:document.body,text:'Members listen without the tag',href:'https://kyle-beck.com/members/',ms:5000,bottom:Math.round(innerHeight-pl.top+10)});}catch(e){}
+  try{const pl=$('player').getBoundingClientRect();KBMemberTag.showNote({container:document.body,text:'Members listen without the tag',ms:5000,bottom:Math.round(innerHeight-pl.top+10)});}catch(e){}
   window.__tagLog.push({t:when,level:cfg.level,style:tr.style});return 'fired';}
 setInterval(()=>{const now=performance.now(),dt=(now-lastT)/1000;lastT=now;if(!SR.playing)return;tagClock+=dt;const cfg=tagSettings();
   if(tagClock>=cfg.intervalSec&&!tagBusy){tagBusy=true;fireTag().then(r=>{tagBusy=false;if(r!=='wait'&&r!=='quiet')tagClock=0;else if(r==='quiet')tagClock=cfg.intervalSec*0.5;});}},500);

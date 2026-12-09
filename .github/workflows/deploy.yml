@@ -83,7 +83,16 @@ jobs:
           test ! -e dist/plus3-doremidi-guide.html
           test ! -e dist/.nojekyll
           test ! -e .nojekyll
-          grep -q "Coming soon" dist/packs/chordspeak-tonverk/index.html
+          if grep -q "Coming soon" dist/packs/chordspeak-tonverk/index.html; then
+            echo "Chordspeak pack page still says Coming soon"
+            exit 1
+          fi
+          if grep -q "Download free" dist/packs/chordspeak-tonverk/index.html; then
+            echo "Chordspeak pack page still offers a free download"
+            exit 1
+          fi
+          grep -q "buy.polar.sh/polar_cl_auE7Gq9uREY1UtwWQ5KeBCXjYZghJGDHU79PL31P5jC" dist/packs/chordspeak-tonverk/index.html
+          grep -q "\$12" dist/packs/chordspeak-tonverk/index.html
           grep -q "buy.polar.sh/polar_cl_" dist/packs/zebra3-themes-vol1/index.html
           grep -q "buy.polar.sh/polar_cl_" dist/index.html
           if grep -q "Coming soon" dist/packs/zebra3-themes-vol1/index.html; then

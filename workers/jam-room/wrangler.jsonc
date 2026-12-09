@@ -15,5 +15,11 @@
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["JamRoom"] }
-  ]
+  ],
+  // Prepared only. Do not deploy without Kyle's yes. Live script-settings are still unset.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  }
 }

@@ -5,16 +5,20 @@ import DemoList from '../../components/DemoList.astro';
 import BuyLink from '../../components/BuyLink.astro';
 import packs from '../../data/packs.json';
 import { isLiveUrl } from '../../lib/links.js';
+import { isPolarCheckoutUrl, POLAR_EMBED_SCRIPT } from '../../lib/polar.js';
 import { isPlaceholder, mediaSrc, visible } from '../../lib/copy.js';
 export function getStaticPaths(){ return packs.filter((p) => p.slug !== 'zebra3-themes-vol1').map((p) => ({ params:{ slug:p.slug }, props:{ p } })); }
 const { p } = Astro.props;
 // Free sampler toggle: packs.json demo.mode, or PUBLIC_DEMO_MODE=email-required|email-optional
 const demoMode = import.meta.env.PUBLIC_DEMO_MODE || p.demo.mode;
 const demoLs = demoMode === 'email-required';
-const samplerHref = demoLs ? p.demo.lsCheckoutUrl : p.demo.directUrl;
+const samplerHref = demoLs ? (p.demo.polarCheckoutUrl || p.demo.lsCheckoutUrl) : p.demo.directUrl;
 const samplerLive = p.showSampler && isLiveUrl(samplerHref);
-const buyLive = isLiveUrl(p.buyUrl);
+const buyHref = isPolarCheckoutUrl(p.polarCheckoutUrl) ? p.polarCheckoutUrl : p.buyUrl;
+const buyLive = isLiveUrl(buyHref);
+const polarBuy = isPolarCheckoutUrl(buyHref);
 const checkoutLive = buyLive || samplerLive;
+const lemonCheckout = checkoutLive && !polarBuy;
 const photos = (p.photos || []).filter((ph) => !isPlaceholder(ph));
 const license = visible(p.license);
 const demos = (p.demos || []).filter((d) => !isPlaceholder(d.name));
@@ -30,7 +34,7 @@ const others = packs.filter((x) => x.slug !== p.slug);
       <p class="pitch">{p.pitch}</p>
       <p class="price">{p.price}</p>
       <div class="buyrow">
-        <BuyLink href={p.buyUrl} label={p.buyLabel || 'Buy'} />
+        <BuyLink href={buyHref} label={p.buyLabel || 'Buy'} />
         {samplerLive && <a class={`sec-link ${demoLs ? 'lemonsqueezy-button' : ''}`} href={samplerHref}>Free sampler</a>}
       </div>
       <p class="fine">{buyLive && p.buyNote ? p.buyNote + ' ' : ''}Works with {p.worksWith.device} {p.worksWith.os}.</p>
@@ -71,13 +75,13 @@ const others = packs.filter((x) => x.slug !== p.slug);
   </section>
 
   <div class="stickybar" id="stickybar" aria-hidden="true">
-    <div class="wrap"><span class="sb-title">{p.title}</span><span class="sb-price">{p.price}</span><BuyLink href={p.buyUrl} label={p.buyLabel || 'Buy'} tabindex="-1" /></div>
+    <div class="wrap"><span class="sb-title">{p.title}</span><span class="sb-price">{p.price}</span><BuyLink href={buyHref} label={p.buyLabel || 'Buy'} tabindex="-1" /></div>
   </div>
   <script>
     const bar = document.getElementById('stickybar'), hero = document.getElementById('hero');
     const buy = bar.querySelector('a');
     new IntersectionObserver(([e]) => { const show = !e.isIntersecting; bar.classList.toggle('show', show); bar.setAttribute('aria-hidden', String(!show)); if (buy) buy.tabIndex = show ? 0 : -1; }).observe(hero);
   </script>
-  <!-- Lemon Squeezy overlay checkout: .lemonsqueezy-button links open the overlay -->
-  {checkoutLive && <script is:inline src="https://app.lemonsqueezy.com/js/lemon.js" defer></script>}
+  {polarBuy && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
+  {lemonCheckout && <script is:inline src="https://app.lemonsqueezy.com/js/lemon.js" defer></script>}
 </Base>

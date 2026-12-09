@@ -28,6 +28,8 @@ export const POLAR_CHECKOUT_TERRACOTTA_SAGE = 'https://buy.polar.sh/polar_cl_rub
 export const POLAR_CHECKOUT_MIDNIGHT_PLUM = 'https://buy.polar.sh/polar_cl_5nlvpCZqQH1RBh9M9xtiZOThDM3Kw4cOGPs1H1Isc7O';
 export const POLAR_CHECKOUT_MIDNIGHT_LILAC = 'https://buy.polar.sh/polar_cl_pgRDUyaRbsMagY02oYie0IpfUtmyAMm1NsKde4V8819';
 export const POLAR_CHECKOUT_BUNDLE = 'https://buy.polar.sh/polar_cl_VYc6jTzTxjShxXbiistYUODGuhpASLR4Ia76T0qAkVj';
+export const POLAR_CHECKOUT_AI_GUIDE = 'https://buy.polar.sh/polar_cl_HTLagLd5DEuP64fxvTC9TngDmshdv9qYK43W10ONXfg';
+export const POLAR_CHECKOUT_EVERYTHING = 'https://buy.polar.sh/polar_cl_RdlzSTLw4Gbae53CeedTwRZveJPc3okwoMxsr3RHWe3';
 
 const PREV = '/packs/zebra3-themes-vol1/previews';
 const GAL = '/packs/zebra3-themes-vol1/gallery';
@@ -198,9 +200,36 @@ export const bundle = {
     'One download with all 13 themes: Tau Ceti, Zebralettish, Hollow Wing, Moss, Moss Brass, Burgundy Teal, Burgundy Ivory, Graphite, Graphite Ember, Terracotta, Terracotta Sage, Midnight Plum and Midnight Lilac. Tau Ceti is also free on its own.',
 };
 
+export const guide = {
+  kind: 'guide',
+  name: 'Make Your Own Zebra 3 Theme with AI',
+  slug: 'zebra3-ai-theme-guide',
+  price: 9,
+  currency: 'USD',
+  buyLabel: 'Get the AI guide for $9',
+  polarCheckoutUrl: POLAR_CHECKOUT_AI_GUIDE,
+  polarCheckoutConstant: 'POLAR_CHECKOUT_AI_GUIDE',
+  checkoutLive: isPolarCheckoutUrl(POLAR_CHECKOUT_AI_GUIDE),
+  description: 'A $9 guide to making your own Zebra 3 theme with AI.',
+};
+
+export const everythingPack = {
+  kind: 'bundle',
+  name: 'Zebra 3 Themes Vol 1 + AI Theme Guide',
+  slug: 'zebra3-themes-vol1-ai-guide',
+  price: 15,
+  currency: 'USD',
+  buyLabel: 'Get all 13 and the AI guide for $15',
+  polarCheckoutUrl: POLAR_CHECKOUT_EVERYTHING,
+  polarCheckoutConstant: 'POLAR_CHECKOUT_EVERYTHING',
+  checkoutLive: isPolarCheckoutUrl(POLAR_CHECKOUT_EVERYTHING),
+  description: 'All 13 themes plus the AI theme guide, $15.',
+};
+
 export const paidThemes = themes.filter((t) => t.price > 0);
 
-export const checkoutLive = bundle.checkoutLive || themes.some((t) => t.checkoutLive);
+export const checkoutLive =
+  bundle.checkoutLive || guide.checkoutLive || everythingPack.checkoutLive || themes.some((t) => t.checkoutLive);
 
 export const reopenWindowNote =
   'After you switch themes, close the Zebra window and open it again. Until you do, some graphics, mostly the filter curves, keep the old theme\'s colors.';

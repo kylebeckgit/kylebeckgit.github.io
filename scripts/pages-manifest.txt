@@ -10,7 +10,12 @@ assets/images/icon-192.png
 assets/images/icon-512.png
 assets/images/mark-on-dark.svg
 assets/images/og.png
-astro/about.oOMaHAyN.css
+assets/images/og/chordspeak-tonverk.png
+assets/images/og/modal-generator.png
+assets/images/og/packs.png
+assets/images/og/tonverk.png
+assets/images/og/tools.png
+astro/about.DrrKJj6w.css
 astro/esm.BRsBttbU.js
 astro/index.BTpLKXvh.css
 astro/index.astro_astro_type_script_index_0_lang.BuMTQlKW.js
@@ -20,8 +25,8 @@ astro/mode-solve-worker-B-VFC4jz.js
 astro/render.worker--ZXD3sj5.js
 astro/resonator.3wX7JDv9.js
 astro/stream.PRku0uq8.js
-astro/zebra3-themes-vol1.7QDyIxh5.css
 astro/zebra3-themes-vol1.astro_astro_type_script_index_1_lang.BfxzG-EL.js
+astro/zebra3-themes-vol1.ogLNwm8G.css
 contact/index.html
 favicon.ico
 fonts/archivo/LICENSE
@@ -58,6 +63,8 @@ modal-resonator.worklet.js
 modal-stream-preview.html
 models/basic-pitch/group1-shard1of1.bin
 models/basic-pitch/model.json
+packs/chordspeak-tonverk/cover-480.webp
+packs/chordspeak-tonverk/cover-720.webp
 packs/chordspeak-tonverk/cover.webp
 packs/chordspeak-tonverk/index.html
 packs/index.html

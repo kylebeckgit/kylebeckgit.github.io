@@ -9,14 +9,22 @@ const { labsInNav = true, title, description = 'Kyle Beck: musician and sound de
 const full = title ? `${title} | Kyle Beck` : 'Kyle Beck, Musician & Sound Designer';
 const nav = [['/packs/','Packs'],['/library/','Library'],['/tools/','Tools'],...(labsInNav ? [['/labs/','Labs']] : []),...(aboutInNav(copy) ? [['/about/','About']] : []),['/contact/','Contact']];
 const canonical = new URL(path, 'https://kyle-beck.com').href;
-const ogImage = ogImageProp || 'https://kyle-beck.com/assets/images/og.png';
-const resolvedOgAlt = ogImageAlt || 'Kyle Beck';
+const ogByPath = {
+  '/packs/': '/assets/images/og/packs.png',
+  '/packs/chordspeak-tonverk/': '/assets/images/og/chordspeak-tonverk.png',
+  '/tools/': '/assets/images/og/tools.png',
+  '/tonverk/': '/assets/images/og/tonverk.png',
+};
+const ogImage = ogImageProp || new URL(ogByPath[path] || '/assets/images/og.png', 'https://kyle-beck.com').href;
+const resolvedOgAlt = ogImageAlt || (!ogImageProp && ogByPath[path] && title ? `${title}, Kyle Beck` : 'Kyle Beck');
+// Only the Chordspeak page leads with its cover. Home and /packs/ now lead with other art.
+const lcpPreload = path === '/packs/chordspeak-tonverk/' ? '/packs/chordspeak-tonverk/cover.webp' : null;
 const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
 ---
 <!doctype html>
 <html lang="en" data-font={font}>
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{full}</title><meta name="description" content={description}>
 <link rel="canonical" href={canonical}>
 <link rel="sitemap" href="https://kyle-beck.com/sitemap.xml">
@@ -33,6 +41,7 @@ const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
 <meta name="twitter:description" content={description}>
 <meta name="twitter:image" content={ogImage}>
 <meta name="twitter:image:alt" content={resolvedOgAlt}>
+{lcpPreload && <link rel="preload" as="image" href={lcpPreload} imagesrcset="/packs/chordspeak-tonverk/cover-480.webp 480w, /packs/chordspeak-tonverk/cover-720.webp 720w, /packs/chordspeak-tonverk/cover.webp 960w" imagesizes="(max-width: 820px) 92vw, 28rem">}
 {robots && <meta name="robots" content={robots}>}
 <link rel="preload" as="font" type="font/woff2" crossorigin href={{specsheet:"/fonts/figtree/figtree-latin-wght-normal.woff2",linernotes:"/fonts/young-serif/young-serif-latin-400-normal.woff2",frontpanel:"/fonts/big-shoulders-display/big-shoulders-display-latin-wght-normal.woff2"}[font]}>
 <link rel="icon" href="/favicon.ico" sizes="any">

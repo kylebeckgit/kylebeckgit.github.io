@@ -2,6 +2,7 @@ import { PRESETS, NOTE_BUTTONS, buildPartials, toCsv, fromCsv, noteFrequency, de
 import { analyzeSamples, decodeRecording, resampleMono, parseRoot, frequencyToNote } from './analyze.js';
 import { fileSlug } from './recipes.js';
 import { mountStudio } from './studio.js';
+import { installGestureUnlock, resumeInGesture } from '../../lib/audio-session.js';
 
 export function mount(root) {
   const describeUrl = (root.dataset.describeUrl || '').trim();
@@ -66,6 +67,8 @@ export function mount(root) {
   const licenseField = root.querySelector('[data-license]');
   const licenseInput = root.querySelector('[data-license-key]');
   if (describe && describeUrl && membershipOn && licenseField) licenseField.hidden = false;
+
+  installGestureUnlock(root, () => state.audio);
 
   function readControls() {
     state.controls = sanitizeControls({
@@ -757,7 +760,7 @@ function primeAudio(state) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return null;
   if (!state.audio) state.audio = new AudioCtx();
-  const pending = state.audio.resume();
+  const pending = resumeInGesture(state.audio);
   state.resumePromise = pending;
   return pending;
 }
@@ -786,7 +789,7 @@ async function ensureAudio(state, resume = true) {
   if (!AudioCtx) throw new Error('This browser cannot play audio.');
   if (!state.audio) state.audio = new AudioCtx();
   // Start resume in this turn, before any await, so the user gesture still counts.
-  const resumed = resume ? state.audio.resume() : null;
+  const resumed = resume ? resumeInGesture(state.audio) : null;
   if (!state.workletReady && !state.workletFailed && !state.workletLoading) {
     state.workletLoading = (async () => {
       try {
