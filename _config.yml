@@ -23,6 +23,10 @@ defaults:
       path: "jam-room-admin.html"
     values:
       sitemap: false
+  - scope:
+      path: "local/index.html"
+    values:
+      sitemap: false
 
 exclude:
   - art
