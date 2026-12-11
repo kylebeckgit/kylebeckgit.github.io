@@ -1,0 +1,141 @@
+---
+import Base from '../layouts/Base.astro';
+
+// Local services page for Kyle Beck, Riverton, Utah. Unlisted: not linked from the nav, the home
+// page or Contact, noindex, and not in the sitemap. Contact is a plain mailto link, no form.
+const areas = ['Riverton', 'Herriman', 'South Jordan', 'Bluffdale'];
+const description = 'Web and AI consultant in Riverton, Utah, serving Riverton, Herriman, South Jordan and Bluffdale: site audits, rebuilds with care plans, and AI chat and intake.';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfessionalService',
+  name: 'Kyle Beck',
+  url: 'https://kyle-beck.com/local/',
+  description,
+  email: 'kyle@kyle-beck.com',
+  areaServed: areas.map((name) => ({ '@type': 'City', name, containedInPlace: { '@type': 'State', name: 'Utah' } })),
+};
+---
+<Base title="Web and AI help for Riverton businesses" path="/local/" description={description} jsonLd={jsonLd} robots="noindex, nofollow">
+  <p class="eyebrow">Local services, Riverton, Utah</p>
+  <h1>Web and AI help for Riverton businesses</h1>
+  <p class="lede">I'm Kyle Beck, a web and AI consultant in Riverton. I fix and rebuild websites for local businesses, and I set up AI for the everyday work: answering common questions, taking quote and booking requests after hours, and drafting replies to reviews. I work with businesses in Riverton, Herriman, South Jordan and Bluffdale.</p>
+  <div class="row"><a class="btn solid" href="#contact">Ask about your site</a><a class="btn" href="#offers">See services and prices</a></div>
+
+  <section id="offers" class="offers" aria-labelledby="offers-h">
+    <div class="sechead"><h2 id="offers-h">Services and prices</h2></div>
+    <p class="note">Three ways to work together. If you are not sure where to start, the audit is the smallest step.</p>
+
+    <article class="offer">
+      <div class="offer-intro">
+        <h3>Clear Start</h3>
+        <p>A first look at your website and where AI could save you time, before you commit to a project.</p>
+      </div>
+      <ul class="rows">
+        <li>
+          <div><strong>Website and AI audit</strong><p>A written review of your site, plus where AI could save you time on calls, quotes, reviews and scheduling. Includes a 60 to 90 minute call. If you go ahead with a Front Door or Front Desk AI project within 30 days, the $395 is credited toward it.</p></div>
+          <span class="amt">$395</span>
+        </li>
+        <li>
+          <div><strong>Staff AI workshop</strong><p>Half a day for up to 10 people, on-site or remote.</p></div>
+          <span class="amt">$1,200</span>
+        </li>
+      </ul>
+    </article>
+
+    <article class="offer">
+      <div class="offer-intro">
+        <h3>Front Door</h3>
+        <p>A website that works on a phone and brings in inquiries, with someone looking after it once it is live.</p>
+      </div>
+      <ul class="rows">
+        <li>
+          <div><strong>Quick Fix</strong><p>One named problem at a flat price: placeholder text left on a page, a broken form, a dead domain, a spam link, or a missing https redirect.</p></div>
+          <span class="amt">$150 to $450</span>
+        </li>
+        <li>
+          <div><strong>New site, up to 5 pages</strong><p>Built for phones first, with a photo quote or appointment request form, a Google Business Profile link-up, and analytics.</p></div>
+          <span class="amt">$1,900</span>
+        </li>
+        <li>
+          <div><strong>Larger site</strong><p>For example 10 pages, with booking, a gallery or a blog.</p></div>
+          <span class="amt">$3,200</span>
+        </li>
+        <li>
+          <div><strong>Care plan, required with a new site</strong><p>Hosting on Cloudflare, security updates, backups, uptime monitoring, and 1 hour of changes a month.</p></div>
+          <span class="amt">$79 a month</span>
+        </li>
+        <li>
+          <div><strong>Care plan with more changes</strong><p>Everything above, plus 3 hours of changes a month and a quarterly search and speed report.</p></div>
+          <span class="amt">$129 a month</span>
+        </li>
+      </ul>
+    </article>
+
+    <article class="offer">
+      <div class="offer-intro">
+        <h3>Front Desk AI</h3>
+        <p>AI that answers the common questions on your website and catches requests when you are busy or closed. It works from text, and you stay in charge of what goes out.</p>
+      </div>
+      <ul class="rows">
+        <li>
+          <div><strong>Setup</strong>
+            <ul class="inc">
+              <li>Website chat that answers only from your own FAQ and pricing</li>
+              <li>After-hours quote and booking intake that texts or emails you</li>
+              <li>Missed-call text back</li>
+              <li>Drafted replies to Google reviews that you approve before anything is posted</li>
+            </ul>
+          </div>
+          <span class="amt">$600 to $1,200</span>
+        </li>
+        <li>
+          <div><strong>Monthly</strong><p>Includes the tool fees and a monthly tune-up.</p></div>
+          <span class="amt">$99 to $199 a month</span>
+        </li>
+      </ul>
+      <p class="limits">Text only for now. I don't record phone calls or set up AI phone answering. I also don't run AI over patient, client or financial records, so for offices like dentists, chiropractors and accountants it stays with hours, scheduling and general questions.</p>
+    </article>
+  </section>
+
+  {/* Case studies are hidden until a first client has read and approved one. To show the section, move
+      the markup below out of this comment and add real entries only. No placeholders, quotes or numbers.
+  <section id="work" aria-labelledby="work-h">
+    <div class="sechead"><h2 id="work-h">Case studies</h2></div>
+    <p>One entry per approved client project goes here.</p>
+  </section>
+  */}
+
+  <section id="about-kyle" aria-labelledby="about-h">
+    <div class="sechead"><h2 id="about-h">Who you would be working with</h2></div>
+    <p class="note">I'm Kyle Beck, and I'm based in Riverton. The rest of this site is my music and sound design work, which you can find on the <a href="/">home page</a>. This page is for local businesses.</p>
+  </section>
+
+  <section id="contact" aria-labelledby="contact-h">
+    <div class="sechead"><h2 id="contact-h">Ask about your site</h2></div>
+    <p class="note">Email me your business name, your website address if you have one, and what you need help with. I'll reply by email.</p>
+    <div class="row"><a class="btn solid" href="mailto:kyle@kyle-beck.com?subject=Local%20services%20inquiry">Email Kyle</a></div>
+    <p class="fine addr">kyle@kyle-beck.com</p>
+  </section>
+</Base>
+
+<style>
+  .note{margin:0 0 1.5rem}
+  .offers .note{margin-bottom:0}
+  .offer{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:1rem 2.5rem;border-top:1px solid var(--fg);padding:2rem 0;margin-top:2rem}
+  .offer-intro h3{font-size:1.6rem;margin-bottom:.5rem}
+  .offer-intro p{margin:0;color:var(--muted)}
+  .rows{list-style:none;margin:0;padding:0}
+  .rows>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem 1.5rem;padding:.9rem 0;border-bottom:1px solid var(--line)}
+  .rows>li:first-child{padding-top:0}
+  .rows p{margin:.2rem 0 0;color:var(--muted);font-size:.95rem}
+  .amt{font-weight:650;text-align:right;white-space:nowrap;font-family:var(--head);font-stretch:var(--head-stretch)}
+  .inc{margin:.35rem 0 0;padding-left:1.1rem;color:var(--muted);font-size:.95rem}
+  .inc li{margin:.15rem 0}
+  .addr{margin-top:.75rem}
+  .limits{grid-column:2;margin:0;color:var(--muted);font-size:.95rem}
+  @media(max-width:820px){
+    .offer{grid-template-columns:1fr}
+    .limits{grid-column:1}
+  }
+</style>
+
