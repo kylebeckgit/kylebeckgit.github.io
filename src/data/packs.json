@@ -81,7 +81,7 @@
     "Copy the Chordspeak folder from Tonverk/User/Wavetables in the download into User/Wavetables on the SD card. Create that folder if it is not there. Use a new folder name (for example Chordspeak 7) if an earlier Chordspeak folder is already there. Do not overwrite it.",
     "Eject the card on the computer, then press NO on the Tonverk to leave disk mode.",
     "On an audio track, choose the Wavefinder machine (or Waveswarmer on OS 1.5), pick a table with SLOT, and sweep POS to move through the waves. ANIM with A.POS animates the sweep.",
-    "In Serum, Vital or Bitwig, load the files from Serum-Vital-Bitwig/Chordspeak. Do not load the Tonverk folder in Bitwig: those files have no frame-size tag, and Bitwig reads an untagged WAV as 256-sample frames."
+    "In Serum, Vital or Bitwig, use the files in Serum-Vital-Bitwig/Chordspeak. The Tonverk folder is for the Tonverk only."
    ]
   },
   "story": "Chordspeak is an invented chord language: chords that talk. Short syllable-like words, questions that lift, statements that resolve down, call and response, breathy or whistled speech, struck-metal and hull tones, and emphatic phrases. The tables share one grammar of intervals, vowels, and a small set of breath, whistle and metal consonants, while each table still moves in its own way. The played note is the root. Twenty-three language tables are kept from the previous version, with the same audio and names. Forty-one new tables replace the generic voicings, progressions and instrument portraits. Every sound was generated from scratch. Nothing is sampled from a recording.",
@@ -90,10 +90,6 @@
    "[PHOTO 2: pending]"
   ],
   "faq": [
-   [
-    "Can I use these in released music?",
-    "Yes. You can use them in your own music, film, game and broadcast work, live performance and sound design, including commercial releases. There is nothing more to pay, and no credit is required."
-   ],
    [
     "What can't I do?",
     "You may not redistribute, resell, share or upload the wavetable files themselves, alone or inside another pack or instrument, modified or not. You may not use them as training data for AI or machine-learning models."
@@ -104,7 +100,7 @@
    ],
    [
     "Which files do I use in Bitwig, Serum or Vital?",
-    "Load the files from Serum-Vital-Bitwig/Chordspeak. Do not load the Tonverk folder in Bitwig: those files have no frame-size tag, and Bitwig reads an untagged WAV as 256-sample frames."
+    "Use the files in Serum-Vital-Bitwig/Chordspeak for all three. The Tonverk folder is for the Tonverk only."
    ]
   ],
   "license": "You may use the wavetables in your own music, sound design, recordings, film, video, games, broadcast and live performance, including commercial releases, with nothing more to pay and no credit required. You may not redistribute or resell the wavetable files, or use them as training data for AI models. This license is for one person and cannot be transferred. The full license is in LICENSE.txt in the download.",
