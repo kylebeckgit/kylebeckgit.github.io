@@ -7,6 +7,8 @@ import {
   LIMIT_LINK_TEXT,
   LIMIT_TEXT,
   SESSION_URL,
+  STORAGE_KEY,
+  allowProfileExport,
   createExportLimit,
   memberAllowance,
   profileKey,
@@ -138,6 +140,57 @@ test('a browser without storage still counts in memory', async () => {
   await limit.ready;
   assert.equal(exportMany(limit, 3), 3);
   assert.equal(limit.allow(profile(3)), false);
+});
+
+test('a click at the free cap waits for the session, then follows that answer', async () => {
+  const storage = memoryStorage();
+  storage.setItem(STORAGE_KEY, JSON.stringify(['1', '2', '3']));
+  let release;
+  const member = createExportLimit({
+    fetchImpl: () => new Promise((resolve) => {
+      release = () => resolve({ ok: true, json: async () => MEMBER });
+    }),
+    storage,
+    timeoutMs: 1000,
+  });
+  const pending = allowProfileExport(profile(4), member);
+  assert.equal(typeof pending.then, 'function');
+  assert.equal(member.used(), 3);
+  release();
+  assert.equal(await pending, true);
+  assert.equal(member.isMember(), true);
+  assert.equal(member.used(), 4);
+
+  const freeStorage = memoryStorage();
+  freeStorage.setItem(STORAGE_KEY, JSON.stringify(['1', '2', '3']));
+  let releaseFree;
+  const free = createExportLimit({
+    fetchImpl: () => new Promise((resolve) => {
+      releaseFree = () => resolve({ ok: true, json: async () => FREE });
+    }),
+    storage: freeStorage,
+    timeoutMs: 1000,
+  });
+  const refused = allowProfileExport(profile(4), free);
+  releaseFree();
+  assert.equal(await refused, false);
+  assert.equal(free.used(), 3);
+  assert.equal(allowProfileExport(profile(5), free), false);
+});
+
+test('under the cap the export gate stays synchronous', async () => {
+  const limit = createExportLimit({
+    fetchImpl: () => new Promise(() => {}),
+    storage: memoryStorage(),
+    timeoutMs: 20,
+  });
+  assert.equal(allowProfileExport(profile(0), limit), true);
+  assert.equal(allowProfileExport(profile(1), limit), true);
+  assert.equal(allowProfileExport(profile(2), limit), true);
+  const fourth = allowProfileExport(profile(3), limit);
+  assert.equal(typeof fourth.then, 'function');
+  assert.equal(await fourth, false);
+  assert.equal(allowProfileExport(profile(4), limit), false);
 });
 
 test('the limit message is one sentence-case line that links to /members/', () => {

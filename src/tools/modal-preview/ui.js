@@ -1121,7 +1121,7 @@ export function mount(root) {
     input.closest('tr')?.classList.add('is-selected');
   });
 
-  root.querySelector('[data-export]').addEventListener('click', () => {
+  root.querySelector('[data-export]').addEventListener('click', async () => {
     const named = root.querySelector('[data-name]')?.value?.trim();
     const description = (named && named !== 'Modal profile' ? named : '')
       || root.querySelector('[data-ask]')?.value
@@ -1134,7 +1134,8 @@ export function mount(root) {
       referenceHz: heardOptions().referenceHz,
     }, { sampleRate: heardOptions().sampleRate });
     const exportWhere = root.querySelector('[data-export-where]');
-    if (!allowProfileExport(exported)) { showExportLimitMessage(exportWhere); return; }
+    const allowed = allowProfileExport(exported);
+    if (allowed !== true && !(await allowed)) { showExportLimitMessage(exportWhere); return; }
     hideExportLimitMessage(exportWhere);
     downloadExport(exported);
     countExport(exported, 'designer');

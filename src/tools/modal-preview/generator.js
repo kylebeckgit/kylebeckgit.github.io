@@ -1168,11 +1168,12 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     try { countHear(countPayload(exportFromSound(audioState.snap), 'generator').object); } catch { /* counting never matters */ }
   });
   bindVolume(root.querySelector('[data-gen-volume]'), root.querySelector('[data-gen-volume-out]'));
-  root.querySelector('[data-gen-export]')?.addEventListener('click', () => {
+  root.querySelector('[data-gen-export]')?.addEventListener('click', async () => {
     const variation = controller?.current();
     if (!variation) return;
     const exported = exportFromSound(snapshotVariation(variation));
-    if (!allowProfileExport(exported)) { showExportLimitMessage(exportWhere); return; }
+    const allowed = allowProfileExport(exported);
+    if (allowed !== true && !(await allowed)) { showExportLimitMessage(exportWhere); return; }
     hideExportLimitMessage(exportWhere);
     downloadExport(exported);
     countExport(exported, 'generator');

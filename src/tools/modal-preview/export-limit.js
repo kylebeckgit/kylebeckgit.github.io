@@ -66,8 +66,12 @@ export function createExportLimit({ fetchImpl, storage, url = SESSION_URL, timeo
     try { store?.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* private mode: the in-memory list still holds */ }
   }
 
+  // True once the session check has finished, or immediately when there is no check.
+  let settled = !doFetch;
+
   const limit = {
     isMember: () => memberMax !== null,
+    settled: () => settled,
     max: () => (memberMax !== null ? memberMax : FREE_PROFILE_EXPORTS),
     used: () => read().length,
     /** True when this download may go ahead. Counts a new profile when it does. */
@@ -101,6 +105,7 @@ export function createExportLimit({ fetchImpl, storage, url = SESSION_URL, timeo
       }
     } catch { /* keep the free allowance */ } finally {
       clearTimeout(timer);
+      settled = true;
     }
     return false;
   })();
@@ -137,9 +142,16 @@ export function showExportLimitMessage(anchor, doc = globalThis.document) {
   return note;
 }
 
-/** The gate both export buttons call. Synchronous, so the download stays inside the click. */
+/** The gate both export buttons call.
+ *  Under the cap this returns true immediately, so the download stays inside the click.
+ *  At the cap before the session answers, it returns a promise and tries once more
+ *  when the check settles. A member is not refused on the free cap, and a failed
+ *  check still stays on the free allowance.
+ */
 export function allowProfileExport(exported, limit = pageExportLimit()) {
-  return limit.allow(exported);
+  if (limit.allow(exported)) return true;
+  if (limit.isMember() || limit.settled()) return false;
+  return limit.ready.then(() => limit.allow(exported));
 }
 
 export function hideExportLimitMessage(anchor) {
