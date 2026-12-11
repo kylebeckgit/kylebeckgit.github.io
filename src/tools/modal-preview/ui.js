@@ -15,7 +15,7 @@ import { loadObject, rollObject } from './objects-randomize.js';
 import { decodeProfile } from './studio.js';
 import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
-import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
 
 export function mount(root) {
   const flatTrack = trackFlatModes(() => {
@@ -236,7 +236,7 @@ export function mount(root) {
     state.hearFundamental = aligned.fundamental;
     const copy = aligned.partials.map((partial) => ({ ratio: partial.ratio, gainDb: partial.gainDb, decay: partial.decay }));
     if (root.querySelector('[data-absorb]')) {
-      state.profilePartials = capAudible(copy);
+      state.profilePartials = capAudible(copy, exportLimit(designerSound()).limitHz);
       publishShape();
     } else {
       state.partials = audiblePartials(copy, heardOptions());
@@ -310,6 +310,7 @@ export function mount(root) {
       fundamental,
       sampleRate: state.audio?.sampleRate || 48000,
       referenceHz: state.playReferenceHz || undefined,
+      limitHz: exportLimit(designerSound()).limitHz,
     };
   }
 
@@ -323,22 +324,24 @@ export function mount(root) {
   }
 
   function designerSound() {
-    return {
-      objectId: state.soundObjectId || '',
-      objectName: state.bodyMeta?.objectName || '',
-      name: state.bodyMeta || state.soundObjectId ? state.profileName || '' : '',
-    };
+    return designerSoundFrom(state);
   }
 
   function render() {
     const hint = root.querySelector('[data-export-hint]');
-    const exported = zebraExport(exportList(), heardOptions());
+    const options = heardOptions();
+    const exported = zebraExport(exportList(), options);
     if (hint) hint.textContent = exported.hint;
     const badge = root.querySelector('[data-decay-badge]');
     if (badge) badge.textContent = decayBadgeText(exported);
-    // state.partials is already cut at 6 kHz. Count against the list the
-    // export reads, with the export's own filter, so Tune moves the count.
-    const left = designerLeftOut(exportList(), heardOptions());
+    // Same cut as the file. An unshaped body counts the full preview list,
+    // which is what the generator counts; a shaped list follows Tune.
+    const left = designerLeftOut(designerNoteList({
+      profile: state.profilePartials,
+      source: state.exportSource,
+      controls: state.controls,
+      options,
+    }), options);
     const cutoff = root.querySelector('[data-cutoff-note]');
     if (cutoff) {
       cutoff.textContent = left.note;
@@ -1648,18 +1651,47 @@ function setPlayError(root, message) {
   if (el) el.textContent = message || '';
 }
 
-// The designer's 6 kHz count and note, for the list its export reads.
-export function designerLeftOut(list, options) {
-  const count = partialsLeftOut(list, options);
-  const moved = exportMovesRow(list, options);
-  return { count, moved, note: leftOutNote(count, { moved }) };
+function designerSoundFrom(state) {
+  return {
+    objectId: state?.soundObjectId || '',
+    objectName: state?.bodyMeta?.objectName || '',
+    name: state?.bodyMeta || state?.soundObjectId ? state?.profileName || '' : '',
+  };
 }
 
-function capAudible(partials) {
-  // Drop partials Zebra rings past about 12 kHz at A4, instead of folding
-  // them under a neighbor. Folding made the list unsorted and pulled real
-  // modes off their ratios.
-  const limit = ZEBRA_PARTIAL_LIMIT_HZ / A4_HZ;
+// Rows the designer note counts. An unshaped profile is the audible cut of
+// its body, so the note reads the full body, matching the generator. A shaped
+// profile (Tune and the other knobs) counts that shaped list instead.
+export function designerNoteList({ profile, source, controls, options = {} } = {}) {
+  if (source && profile && source !== profile) return source;
+  if (profile && controls) {
+    const full = previewPartials(controls);
+    const cut = audiblePartials(full, { ...options, sampleRate: options.sampleRate || 48000 });
+    if (samePartialRows(profile, cut)) return full;
+  }
+  return source || profile || [];
+}
+
+function samePartialRows(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((partial, index) => {
+    const other = b[index];
+    return partial.ratio === other.ratio && partial.gainDb === other.gainDb && partial.decay === other.decay;
+  });
+}
+
+// The designer's left-out count, using the file's own cut (limitHz).
+export function designerLeftOut(list, options = {}) {
+  const count = partialsLeftOut(list, options);
+  const moved = exportMovesRow(list, options);
+  return { count, moved, note: leftOutNote(count, { moved, limitHz: options.limitHz }) };
+}
+
+export function capAudible(partials, limitHz = ZEBRA_PARTIAL_LIMIT_HZ) {
+  // Drop partials past the file's cut at A4, instead of folding them under a
+  // neighbor. Folding made the list unsorted and pulled real modes off their
+  // ratios. Gong, cymbal, and soft glass bowl keep rows out to 14 kHz.
+  const limit = (limitHz > 0 ? limitHz : ZEBRA_PARTIAL_LIMIT_HZ) / A4_HZ;
   const kept = partials
     .filter((partial) => partial.ratio > 0 && partial.ratio <= limit)
     .sort((a, b) => a.ratio - b.ratio);
@@ -1679,7 +1711,13 @@ function playHeard(state, recipe) {
   playSilentUnlock(ctx);
   const zebra = state.canvas?.dataset.view === 'zebra';
   const fundamental = state.hearFundamental || noteFrequency(state.note);
-  const partials = audiblePartials(state.partials, { fundamental, sampleRate: ctx.sampleRate });
+  const limitHz = exportLimit(designerSoundFrom(state)).limitHz;
+  const partials = audiblePartials(state.partials, {
+    fundamental,
+    sampleRate: ctx.sampleRate,
+    referenceHz: state.playReferenceHz || undefined,
+    limitHz,
+  });
   // Ring to the -60 dB point (32 s at most), at preview loudness, faded at the end.
   const seconds = ringSeconds(partials, { fundamental, sampleRate: ctx.sampleRate });
   // Hear plays the partial list itself, as Zebra rings it. The exciter model
