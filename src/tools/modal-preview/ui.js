@@ -18,6 +18,42 @@ import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
 import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
 
+// Last-note priority for computer keys and MIDI. held is newest-last, and each
+// entry keeps the velocity of that press. The newest note is the one sounding.
+// Lifting it moves the voice to the most recently pressed note still held, at
+// that note's own velocity, through the same play path as a fresh key. Lifting
+// any other held note changes nothing audible. The voice releases only when
+// none remain.
+export function createHeldNotes({ onPlay, onRelease }) {
+  const held = [];
+  return {
+    down(midi, velocity = 0.8) {
+      const at = held.findIndex((note) => note.midi === midi);
+      if (at >= 0) held.splice(at, 1);
+      held.push({ midi, velocity });
+      onPlay(midi, velocity);
+    },
+    up(midi) {
+      const at = held.findIndex((note) => note.midi === midi);
+      if (at < 0) return;
+      const sounding = at === held.length - 1;
+      held.splice(at, 1);
+      if (!sounding) return;
+      if (!held.length) {
+        onRelease();
+        return;
+      }
+      const voice = held[held.length - 1];
+      onPlay(voice.midi, voice.velocity);
+    },
+    releaseAll() {
+      if (!held.length) return;
+      held.length = 0;
+      onRelease();
+    },
+  };
+}
+
 export function mount(root) {
   const noteApi = {};
   const flatTrack = trackFlatModes(() => {
@@ -621,27 +657,23 @@ export function mount(root) {
     cancelAutoHear();
     strike(state, true);
   }
-  // Computer keys and MIDI: the newest held note owns the voice, so lifting an
-  // older key while a newer one is down does not cut the newer one off.
-  const heldNotes = [];
-  noteApi.down = (midi, velocity = 0.8) => {
-    const at = heldNotes.indexOf(midi);
-    if (at >= 0) heldNotes.splice(at, 1);
-    heldNotes.push(midi);
-    pressNote(noteNameFromHz(midiToHz(midi)), midiToHz(midi), Math.max(0.05, Math.min(1, velocity / 0.8)));
-  };
-  noteApi.up = (midi) => {
-    const at = heldNotes.indexOf(midi);
-    if (at < 0) return;
-    const newest = at === heldNotes.length - 1;
-    heldNotes.splice(at, 1);
-    if (newest && !heldNotes.length) release();
-  };
   const release = () => {
     primeAudio(state);
     state.userHolding = false;
     strike(state, false);
   };
+  // Computer keys and MIDI. A fresh press and a handoff to a note that is
+  // still held both go through pressNote, so the remaining note keeps the
+  // gain it was played with.
+  const heldNotes = createHeldNotes({
+    onPlay(midi, velocity) {
+      pressNote(noteNameFromHz(midiToHz(midi)), midiToHz(midi), Math.max(0.05, Math.min(1, velocity / 0.8)));
+    },
+    onRelease: release,
+  });
+  noteApi.down = (midi, velocity) => heldNotes.down(midi, velocity);
+  noteApi.up = (midi) => heldNotes.up(midi);
+  noteApi.releaseAll = () => heldNotes.releaseAll();
   keys.addEventListener('pointerup', release);
   keys.addEventListener('pointercancel', release);
   // iOS fires touchend as well as pointerup for one lift. A second release
@@ -1533,7 +1565,16 @@ export function mount(root) {
     setShareStatus('Opened a shared sound.');
   }
 
-  return { receiveHandoff, noteDown: (midi, velocity) => noteApi.down?.(midi, velocity), noteUp: (midi) => noteApi.up?.(midi) };
+  return {
+    receiveHandoff,
+    noteDown: (midi, velocity) => noteApi.down?.(midi, velocity),
+    noteUp: (midi) => noteApi.up?.(midi),
+    // Computer keys, MIDI, and a pointer key still down. One release, no handoff.
+    releaseHeld: () => {
+      noteApi.releaseAll?.();
+      if (state.userHolding) release();
+    },
+  };
 }
 
 function markPlayedNote(root, hz) {

@@ -946,6 +946,7 @@ const more = moreObjects();
   import { mount } from '../../../tools/modal-preview/ui.js';
   import { mountGenerator } from '../../../tools/modal-preview/generator.js';
   import { connectMidi, installKeys, midiName, midiSupported } from '../../../tools/modal-preview/play-input.js';
+  import { createNoteRouter } from '../../../tools/modal-preview/note-owners.js';
 
   const app = document.getElementById('modal-app');
   const designer = mount(app.querySelector('[data-tool="designer"]'));
@@ -955,7 +956,14 @@ const more = moreObjects();
     generator: app.querySelector('[data-tool="generator"]'),
   };
 
+  const activeTool = () => (panels.designer.hidden ? 'generator' : 'designer');
+  let noteRouter;
   function showTool(name) {
+    const leaving = activeTool();
+    if (leaving !== name) {
+      noteRouter?.leave(leaving);
+      if (leaving === 'designer') designer?.releaseHeld?.();
+    }
     for (const tab of tabs) {
       const on = tab.dataset.toolTab === name;
       tab.setAttribute('aria-selected', String(on));
@@ -979,15 +987,22 @@ const more = moreObjects();
     },
   });
 
-  // Computer keys and MIDI play whichever tool is showing.
-  const activeTool = () => (panels.designer.hidden ? 'generator' : 'designer');
-  const noteDown = (midi, velocity) => {
-    if (activeTool() === 'designer') designer?.noteDown?.(midi, velocity);
-    else generator?.playNote?.(midi, velocity);
-  };
-  const noteUp = (midi) => {
-    if (activeTool() === 'designer') designer?.noteUp?.(midi);
-  };
+  // Each note stays with the panel that received its noteDown. Leaving a tab
+  // releases that panel's held notes, so a voice cannot keep sounding after
+  // the switch.
+  noteRouter = createNoteRouter({
+    designer: {
+      down: (midi, velocity) => designer?.noteDown?.(midi, velocity),
+      up: (midi) => designer?.noteUp?.(midi),
+      releaseAll: () => designer?.releaseHeld?.(),
+    },
+    generator: {
+      down: (midi, velocity) => generator?.playNote?.(midi, velocity),
+      up: () => {},
+    },
+  });
+  const noteDown = (midi, velocity) => noteRouter.down(activeTool(), midi, velocity);
+  const noteUp = (midi) => noteRouter.up(midi);
   const midiStatus = (text) => {
     for (const el of app.querySelectorAll('[data-midi-status]')) el.textContent = text;
   };
