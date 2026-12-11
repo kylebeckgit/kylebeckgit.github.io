@@ -1,0 +1,299 @@
+---
+import Base from '../../layouts/Base.astro';
+import membership from '../../data/membership.json';
+import BuyLink from '../../components/BuyLink.astro';
+import { POLAR_EMBED_SCRIPT } from '../../lib/polar.js';
+import { subscriptionPlans, yearlySavingsPercent } from '../../lib/membership.js';
+import '../../styles/members.css';
+
+const options = subscriptionPlans(membership.priceOptions);
+const monthly = options.find((option) => option.cadence === 'month');
+const yearly = options.find((option) => option.cadence === 'year');
+const savings = yearlySavingsPercent(monthly?.price, yearly?.price);
+const workerUrl = membership.workerUrl || '';
+const portalUrl = membership.polar.portalUrl;
+const trust = membership.billingTrust || {};
+const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join(' ');
+---
+<Base title="Members" path="/members/" description="What a site membership includes, and how to sign in, on Kyle Beck's site.">
+  <h1>Members</h1>
+  <p class="lede">A membership includes the Zebra 3 Themes Vol 1 download and the Zebra 3 theme guide. Everything else on this site stays free to use.</p>
+
+  <section class="block" aria-labelledby="h-included">
+    <h2 id="h-included">What you get</h2>
+    <div class="box">
+      <ul class="perk-list">
+        <li>Zebra 3 Themes Vol 1, all 13 themes</li>
+        <li>Make Your Own Zebra 3 Theme with AI, the guide</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-join">
+    <h2 id="h-join">Join</h2>
+    <p class="note">Checkout and billing are handled by Polar.</p>
+    <ul class="price-options">
+      {options.map((option) => (
+        <li class="card">
+          <h3>{option.name}</h3>
+          {option.cadence === 'year' && savings > 0 && (
+            <p class="savings">Save {savings}% compared with monthly</p>
+          )}
+          <p>{option.summary}</p>
+          <div class="buyrow">
+            <BuyLink href={option.checkoutUrl} label={`Join for ${option.price} a ${option.cadence}`} />
+          </div>
+        </li>
+      ))}
+    </ul>
+    {billingTrust && <p class="billing-trust">{billingTrust}</p>}
+  </section>
+
+  <section class="block" aria-labelledby="h-how">
+    <h2 id="h-how">How sign-in works</h2>
+    <p>Polar handles billing. To sign in, enter the email you joined with. If it has an active membership, this site emails you a six-digit code that works for 10 minutes. Enter the code, and the site remembers you with a signed cookie for a day. The cookie holds no email address, and it is checked with Polar again every hour, so a canceled plan stops working.</p>
+  </section>
+
+  <section class="block" aria-labelledby="h-account" data-account data-worker-url={workerUrl} data-portal-url={portalUrl}>
+    <h2 id="h-account">Your membership</h2>
+    <p data-account-status aria-live="polite">Checking your sign-in.</p>
+
+    <div data-account-out hidden>
+      <p>Already a member? Enter the email you joined with, and you'll get a sign-in code.</p>
+      <form class="signin" data-email-form>
+        <label for="signin-email">Email</label>
+        <input id="signin-email" name="email" type="email" autocomplete="email" spellcheck="false" required>
+        <button class="buy" type="submit">Email me a code</button>
+      </form>
+      <form class="signin" data-code-form hidden>
+        <label for="signin-code">Six-digit code</label>
+        <input id="signin-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+        <button class="buy" type="submit">Sign in</button>
+        <button type="button" class="linkbtn" data-code-restart>Use a different email</button>
+      </form>
+      <details class="note">
+        <summary>Sign in with a Polar portal link instead</summary>
+        <form class="signin" data-signin-form>
+          <label for="signin-link">Sign-in link</label>
+          <input id="signin-link" name="link" type="text" autocomplete="off" spellcheck="false" required>
+          <button class="buy" type="submit">Sign in</button>
+        </form>
+      </details>
+      <p class="note">You can also open the <a href={portalUrl}>Polar customer portal</a> and sign in there with the email you bought with.</p>
+    </div>
+
+    <div data-account-in hidden>
+      <h3>Your downloads</h3>
+      <ul class="download-list" data-downloads>
+        <li>Zebra 3 Themes Vol 1, all 13 themes</li>
+        <li>Make Your Own Zebra 3 Theme with AI, the guide</li>
+      </ul>
+      <p class="note" data-downloads-note>Fresh download links appear here when you sign in. Any other time, get them from the <a href={portalUrl}>Polar customer portal</a>.</p>
+      <p><button type="button" class="linkbtn" data-signout>Sign out</button></p>
+    </div>
+  </section>
+
+  <script>
+    const root = document.querySelector('[data-account]');
+    if (root) {
+      const worker = root.dataset.workerUrl;
+      const portal = root.dataset.portalUrl;
+      const status = root.querySelector('[data-account-status]');
+      const out = root.querySelector('[data-account-out]');
+      const inn = root.querySelector('[data-account-in]');
+      const list = root.querySelector('[data-downloads]');
+      const note = root.querySelector('[data-downloads-note]');
+
+      const show = (member, text) => {
+        out.hidden = member;
+        inn.hidden = !member;
+        status.textContent = text;
+      };
+      const call = (path, init) => fetch(worker + path, { credentials: 'include', ...init }).then((r) => r.json().then((json) => ({ ok: r.ok, status: r.status, json })));
+      const renderDownloads = (items) => {
+        if (!items || !items.length) return;
+        list.replaceChildren(...items.map((item) => {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = item.url;
+          a.rel = 'noopener';
+          a.textContent = item.name;
+          li.append(a);
+          if (item.size) li.append(' (' + item.size + ')');
+          return li;
+        }));
+        if (note) {
+          note.replaceChildren('These links expire in a few minutes. Sign in again, or use the ');
+          if (portal) {
+            const a = document.createElement('a');
+            a.href = portal;
+            a.textContent = 'Polar customer portal';
+            note.append(a);
+          } else {
+            note.append('Polar customer portal');
+          }
+          note.append(', for new ones.');
+        }
+      };
+      const describe = (json) => {
+        const plan = json.plan === 'year' ? 'yearly' : json.plan === 'month' ? 'monthly' : '';
+        const until = json.currentPeriodEnd ? new Date(json.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+        const verb = json.cancelAtPeriodEnd ? 'ends' : 'renews';
+        return 'You are signed in as a ' + (plan ? plan + ' ' : '') + 'member.' + (until ? ' Your plan ' + verb + ' on ' + until + '.' : '');
+      };
+
+      const signedIn = (json) => {
+        show(true, describe(json));
+        renderDownloads(json.downloads);
+        window.dispatchEvent(new CustomEvent('kb-member-change', { detail: { isMember: true } }));
+      };
+      const emailForm = root.querySelector('[data-email-form]');
+      const codeForm = root.querySelector('[data-code-form]');
+      const askForEmail = () => {
+        codeForm.hidden = true;
+        emailForm.hidden = false;
+      };
+      const post = (path, payload) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+
+      emailForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const email = event.currentTarget.elements.email.value.trim();
+        status.textContent = 'Sending your code.';
+        try {
+          const res = await post('/signin/request', { email });
+          if (res.ok && res.json.sent) {
+            emailForm.hidden = true;
+            codeForm.hidden = false;
+            codeForm.elements.code.focus();
+            status.textContent = 'If that email has an active membership, a six-digit code is on its way. It works for 10 minutes.';
+          } else if (res.status === 400) {
+            status.textContent = 'That email address doesn\'t look right.';
+          } else if (res.status === 429) {
+            status.textContent = 'Too many tries. Wait a minute, then try again.';
+          } else {
+            status.textContent = 'Email sign-in is not available right now. Try again later.';
+          }
+        } catch {
+          status.textContent = 'Email sign-in is not available right now. Try again later.';
+        }
+      });
+
+      let verifying = false;
+      codeForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (verifying) return;
+        const field = event.currentTarget.elements.code;
+        const submit = event.currentTarget.querySelector('button[type="submit"]');
+        const code = field.value;
+        verifying = true;
+        if (submit) submit.disabled = true;
+        status.textContent = 'Signing you in.';
+        let refocus = false;
+        try {
+          const res = await post('/signin/verify', { code });
+          if (res.json.isMember) {
+            field.value = '';
+            askForEmail();
+            signedIn(res.json);
+          } else if (res.json.reason === 'no_active_membership') {
+            field.value = '';
+            askForEmail();
+            show(false, 'That account has no active membership.');
+          } else if (res.json.error === 'invalid_code' || res.json.error === 'bad_code') {
+            status.textContent = 'That code was not accepted. Check it and try again, or ask for a new one.';
+            refocus = true;
+          } else if (res.json.error === 'code_expired') {
+            field.value = '';
+            askForEmail();
+            status.textContent = 'That code has expired. Ask for a new one.';
+          } else if (res.status === 429) {
+            status.textContent = 'Too many tries. Wait a minute, then try again.';
+          } else {
+            status.textContent = 'Sign-in is not available right now. Try again later.';
+          }
+        } catch {
+          status.textContent = 'Sign-in is not available right now. Try again later.';
+        } finally {
+          verifying = false;
+          if (submit) submit.disabled = false;
+          if (refocus) field.focus();
+        }
+      });
+      root.querySelector('[data-code-restart]').addEventListener('click', () => {
+        askForEmail();
+        status.textContent = 'You are not signed in.';
+      });
+
+      const signIn = async (raw) => {
+        status.textContent = 'Signing you in.';
+        try {
+          const res = await call('/signin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: raw }) });
+          if (res.json.isMember) {
+            signedIn(res.json);
+          } else if (res.status === 401) {
+            show(false, 'That sign-in link was not accepted. It may have expired. Open a new one from the Polar customer portal.');
+          } else if (res.json.reason === 'no_active_membership') {
+            show(false, 'That account has no active membership.');
+          } else {
+            show(false, 'Sign-in is not available right now. Try again later.');
+          }
+        } catch {
+          show(false, 'Sign-in is not available right now. Try again later.');
+        }
+      };
+
+      // Polar puts the session value in customer_session_token. A bare token is used as-is.
+      const sessionToken = (raw) => {
+        const value = String(raw ?? '').trim();
+        if (!value) return '';
+        try {
+          const url = new URL(value);
+          return new URLSearchParams(url.hash.replace(/^#/, '')).get('customer_session_token')
+            || url.searchParams.get('customer_session_token')
+            || '';
+        } catch {
+          return value;
+        }
+      };
+
+      // A link that carries the token in the address is used once, then removed from the address bar.
+      const fromAddress = new URLSearchParams(location.hash.replace(/^#/, '')).get('customer_session_token')
+        || new URLSearchParams(location.search).get('customer_session_token');
+      if (fromAddress) {
+        history.replaceState(null, '', location.pathname);
+        signIn(fromAddress);
+      } else {
+        call('/session', { method: 'GET' })
+          .then((res) => {
+            if (res.json.isMember) show(true, describe(res.json));
+            else show(false, res.json.reason === 'membership_ended' ? 'Your membership has ended.' : 'You are not signed in.');
+          })
+          .catch(() => show(false, 'Membership status is not available right now.'));
+      }
+
+      root.querySelector('[data-signin-form]').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const field = event.currentTarget.elements.link;
+        const token = sessionToken(field.value);
+        if (!token) {
+          status.textContent = 'That sign-in link was not accepted. It may have expired. Open a new one from the Polar customer portal.';
+          return;
+        }
+        field.value = '';
+        signIn(token);
+      });
+      root.querySelector('[data-signout]').addEventListener('click', async () => {
+        status.textContent = 'Signing you out.';
+        try {
+          const res = await fetch(worker + '/signout', { method: 'POST', credentials: 'include' });
+          if (res.ok) show(false, 'You are signed out.');
+          else status.textContent = 'Sign-out is not available right now. Try again later.';
+        } catch {
+          status.textContent = 'Sign-out is not available right now. Try again later.';
+        }
+      });
+    }
+  </script>
+
+  <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>
+</Base>

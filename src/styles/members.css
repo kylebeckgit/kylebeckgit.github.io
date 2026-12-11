@@ -1,0 +1,19 @@
+/* Membership page styles. */
+.price-options{list-style:none;padding:0;margin:1.25rem 0 0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+.price-options h3{margin-bottom:.35rem}
+.price-options .buyrow{margin:.85rem 0 0}
+.price-options .savings{margin:0;color:var(--fg);font-weight:600;font-size:.95rem}
+.billing-trust{max-width:56ch;color:var(--muted);margin:1.25rem 0 0}
+.perk-list{margin:.75rem 0 0;padding-left:1.2rem}
+.perk-list li{padding:.2rem 0;line-height:1.45}
+
+.signin{display:grid;gap:.5rem;max-width:34rem;margin:1rem 0 0}
+.signin input{font:inherit;padding:.6rem .75rem;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--fg)}
+.signin .buy{justify-self:start;border:0;cursor:pointer;background:var(--accent);color:#fff;font:inherit;font-weight:650;padding:.7rem 1.8rem;border-radius:3px}
+.signin .buy:hover{background:#b3360f}
+.signin[hidden]{display:none}
+.signin .linkbtn{justify-self:start}
+.download-list{margin:.5rem 0 0;padding-left:1.2rem}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
+details.note{margin-top:1rem}
+details.note summary{cursor:pointer}

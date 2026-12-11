@@ -18,6 +18,7 @@ assets/images/og/tools.png
 astro/about.DrrKJj6w.css
 astro/esm.BRsBttbU.js
 astro/index.BORs-zbA.css
+astro/index.astro_astro_type_script_index_0_lang.Cgl-UybJ.js
 astro/index.astro_astro_type_script_index_0_lang.QwYBcxxv.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.0ngE-94Z.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.09e5pZAK.js
@@ -58,6 +59,7 @@ labs/style-room/index.html
 library/index.html
 library/tonverk-presets/index.html
 making-lovesac-stealthtech-smart/index.html
+members/index.html
 modal-preview-resonator.worklet.js
 modal-resonator.worklet.js
 modal-stream-preview.html

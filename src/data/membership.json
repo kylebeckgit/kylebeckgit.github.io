@@ -1,0 +1,32 @@
+{
+  "priceOptions": [
+    {
+      "id": "monthly",
+      "name": "$6 a month",
+      "price": "$6",
+      "cadence": "month",
+      "summary": "Zebra 3 Themes Vol 1, all 13 themes, and the guide Make Your Own Zebra 3 Theme with AI.",
+      "polarProductId": "404f0f0a-b563-412a-b4d3-042bb7ef2c07",
+      "checkoutLinkId": "8e3116ae-cadb-4d8d-82a9-520601502f26",
+      "checkoutUrl": "https://buy.polar.sh/polar_cl_OU8DUcH6PyobnJDwnGQTBeDPehd8Ow9ognrwv2vUe8p"
+    },
+    {
+      "id": "yearly",
+      "name": "$48 a year",
+      "price": "$48",
+      "cadence": "year",
+      "summary": "The same as the monthly plan, billed once a year. That works out to $4 a month.",
+      "polarProductId": "f92799dc-4fef-4192-998a-21a00c175f36",
+      "checkoutLinkId": "41e153df-1dc1-453c-9966-d89f074aa91b",
+      "checkoutUrl": "https://buy.polar.sh/polar_cl_3mLjUc1KydI6GRQQ0py7Wxzy4PTkOek9nbevi4EYlT4"
+    }
+  ],
+  "billingTrust": {
+    "yearlyReminder": "Polar emails a reminder 30 days before a yearly renewal.",
+    "cancel": "You can cancel from Polar's customer portal. Access continues until the end of the current period, and you can undo a cancellation before then."
+  },
+  "polar": {
+    "portalUrl": "https://polar.sh/kyle-beck/portal"
+  },
+  "workerUrl": "https://members.kyle-beck.com"
+}
