@@ -58,6 +58,7 @@ labs/modal-generator/index.html
 labs/style-room/index.html
 library/index.html
 library/tonverk-presets/index.html
+local/index.html
 making-lovesac-stealthtech-smart/index.html
 members/index.html
 modal-preview-resonator.worklet.js
