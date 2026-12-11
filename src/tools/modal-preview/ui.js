@@ -1,7 +1,8 @@
-import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
+import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, noteNameFromHz, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
 import { analyzeSamples, decodeRecording, resampleMono, parseRoot, frequencyToNote } from './analyze.js';
 import { strikeWeight } from './resonator.js';
+import { midiToHz } from './play-input.js';
 import { bindVolume, levelForHear, liveDrive, masterOut, ringSeconds } from './hear-level.js';
 import { liveVoiceStats } from './hear-live.js';
 import { renderRing } from './hear-render.js';
@@ -17,7 +18,62 @@ import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
 import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
 
+// Last-note priority for computer keys and MIDI, and a separate owner for the
+// on-screen pointer. held is newest-last, and each entry keeps the velocity of
+// that press. While the keyboard owns the voice, lifting the newest note moves
+// it to the most recently pressed note still held, at that note's own velocity.
+// A pointer press takes the voice and drops every key that was held before it.
+// A key-up then only removes that note: it does not cut the pointer note, and
+// it does not start an older key after the voice has already been released.
+// Lifting the pointer releases only while the pointer still owns the voice.
+// A computer or MIDI note that took over, or a pointer-up that never pressed
+// a key, is left alone.
+export function createHeldNotes({ onPlay, onRelease }) {
+  const held = [];
+  let owner = null;
+  return {
+    down(midi, velocity = 0.8) {
+      const at = held.findIndex((note) => note.midi === midi);
+      if (at >= 0) held.splice(at, 1);
+      held.push({ midi, velocity });
+      owner = 'keys';
+      onPlay(midi, velocity);
+    },
+    up(midi) {
+      const at = held.findIndex((note) => note.midi === midi);
+      if (at < 0) return;
+      const sounding = at === held.length - 1;
+      held.splice(at, 1);
+      if (owner !== 'keys' || !sounding) return;
+      if (!held.length) {
+        owner = null;
+        onRelease();
+        return;
+      }
+      const voice = held[held.length - 1];
+      onPlay(voice.midi, voice.velocity);
+    },
+    pointerDown() {
+      held.length = 0;
+      owner = 'pointer';
+    },
+    pointerUp() {
+      if (owner !== 'pointer') return;
+      held.length = 0;
+      owner = null;
+      onRelease();
+    },
+    releaseAll() {
+      const active = owner !== null;
+      held.length = 0;
+      owner = null;
+      if (active) onRelease();
+    },
+  };
+}
+
 export function mount(root) {
+  const noteApi = {};
   const flatTrack = trackFlatModes(() => {
     syncShapeSound();
     if (objectCanvas && !objectCanvas.hidden) paintDesignerObject();
@@ -596,33 +652,59 @@ export function mount(root) {
   });
 
   const keys = root.querySelector('[data-keys]');
+  const pressedPointers = new Set();
   keys.addEventListener('pointerdown', (event) => {
     const button = event.target.closest('[data-note]');
     if (!button) return;
     event.preventDefault();
     try { keys.setPointerCapture?.(event.pointerId); } catch { /* no active pointer */ }
-    state.note = button.dataset.note;
-    state.hearFundamental = playedFundamental(state.controls?.pitchScale, noteFrequency(state.note));
+    pressedPointers.add(event.pointerId);
+    heldNotes.pointerDown();
+    pressNote(button.dataset.note, noteFrequency(button.dataset.note), 1);
+  });
+  // One path for the on-screen keys, computer keys and MIDI. hz is the note's
+  // pitch; gain scales the voice level (MIDI velocity), 1 for a click.
+  function pressNote(name, hz, gain = 1) {
+    state.note = name;
+    state.hearFundamental = playedFundamental(state.controls?.pitchScale, hz);
     state.playReferenceHz = noteReferenceHz(loadedObject, state.hearFundamental);
+    state.noteGain = gain;
     publishShape(0);
     render();
     // No configure here: the down below builds a fresh voice. A configure
     // would carry the last note's tail into this press if the down is late.
-    for (const key of root.querySelectorAll('[data-note]')) key.setAttribute('aria-pressed', String(key === button));
+    for (const key of root.querySelectorAll('[data-note]')) key.setAttribute('aria-pressed', String(key.dataset.note === name));
     state.userHolding = true;
     cancelAutoHear();
     strike(state, true);
-  });
+  }
   const release = () => {
     primeAudio(state);
     state.userHolding = false;
     strike(state, false);
   };
-  keys.addEventListener('pointerup', release);
-  keys.addEventListener('pointercancel', release);
+  // Computer keys and MIDI. A fresh press and a handoff to a note that is
+  // still held both go through pressNote, so the remaining note keeps the
+  // gain it was played with.
+  const heldNotes = createHeldNotes({
+    onPlay(midi, velocity) {
+      pressNote(noteNameFromHz(midiToHz(midi)), midiToHz(midi), Math.max(0.05, Math.min(1, velocity / 0.8)));
+    },
+    onRelease: release,
+  });
+  noteApi.down = (midi, velocity) => heldNotes.down(midi, velocity);
+  noteApi.up = (midi) => heldNotes.up(midi);
+  noteApi.releaseAll = () => heldNotes.releaseAll();
+  const endPointer = (event) => {
+    if (!pressedPointers.has(event.pointerId)) return;
+    pressedPointers.delete(event.pointerId);
+    if (pressedPointers.size === 0) heldNotes.pointerUp();
+  };
+  keys.addEventListener('pointerup', endPointer);
+  keys.addEventListener('pointercancel', endPointer);
   // iOS fires touchend as well as pointerup for one lift. A second release
   // can cut off the next note, so touchend is only for browsers without pointer events.
-  if (typeof PointerEvent !== 'function') keys.addEventListener('touchend', release);
+  if (typeof PointerEvent !== 'function') keys.addEventListener('touchend', () => heldNotes.pointerUp());
   root.querySelector('[data-stop]').addEventListener('click', () => silence(state));
 
   drawButton.addEventListener('click', () => {
@@ -1509,7 +1591,16 @@ export function mount(root) {
     setShareStatus('Opened a shared sound.');
   }
 
-  return { receiveHandoff };
+  return {
+    receiveHandoff,
+    noteDown: (midi, velocity) => noteApi.down?.(midi, velocity),
+    noteUp: (midi) => noteApi.up?.(midi),
+    // Computer keys, MIDI, and a pointer key still down. One release, no handoff.
+    releaseHeld: () => {
+      noteApi.releaseAll?.();
+      if (state.userHolding) release();
+    },
+  };
 }
 
 function markPlayedNote(root, hz) {
@@ -1816,7 +1907,7 @@ function draw(canvas, partials, state, frozen) {
   }
 }
 
-function playMessage(state, type) {
+export function playMessage(state, type) {
   const message = {
     type,
     partials: state.partials.map((partial) => ({ ratio: partial.ratio, gainDb: partial.gainDb, decay: partial.decay })),
@@ -1827,6 +1918,10 @@ function playMessage(state, type) {
     hardness: state.hardness,
   };
   message.drive = keyDrive(state, message);
+  // A soft MIDI note plays quieter. The level is measured at the knob
+  // velocity, so the voice's timbre does not change with it.
+  // configure rebuilds the ringing voice, so it must carry the same level.
+  if ((type === 'down' || type === 'configure') && state.noteGain > 0 && state.noteGain < 1) message.drive *= state.noteGain;
   return message;
 }
 
@@ -1840,7 +1935,7 @@ function keyDrive(state, message) {
   }
 }
 
-function sendModesFrom(state) {
+export function sendModesFrom(state) {
   if (!state?.node) return;
   state.node.port.postMessage(playMessage(state, 'configure'));
 }

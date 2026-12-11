@@ -80,15 +80,24 @@ export function cutoffNote(partials, options = {}) {
   return leftOutNote(partialsLeftOut(partials, options), { moved: exportMovesRow(partials, options), limitHz: options.limitHz });
 }
 
-// Real cymbals, gongs, saw blades, and glass bowls ring far above 6 kHz, so
-// even a few dropped rows make these clearly darker than the object. Other
-// bodies (wine glass, marimba, singing bowl, plate) sound close enough.
-const DARKER_OBJECT_IDS = { 'saw-blade': 'saw blade', cymbal: 'cymbal', 'bowed-cymbal': 'cymbal' };
+// Real cymbals, gongs, saw blades, glass bowls and bells ring far above 6 kHz,
+// so even a few dropped rows make these clearly darker than the object. Bars,
+// marimba and the generic plate sound close enough at 6 kHz.
+const DARKER_OBJECT_IDS = {
+  'saw-blade': 'saw blade', cymbal: 'cymbal', 'bowed-cymbal': 'cymbal',
+  'singing-bowl': 'singing bowl', 'church-bell': 'church bell', 'wine-glass': 'wine glass',
+  hubcap: 'hubcap',
+};
 const DARKER_NAMES = [
   [/\bcymbals?\b|\bhi-?\s?hat\b/, 'cymbal'],
   [/\bgong\b|\btam[\s-]?tam\b/, 'gong'],
   [/\bsaw\s?blade\b|\bcircular saw\b/, 'saw blade'],
   [/^soft glass bowl$/, 'glass bowl'],
+  // Round 7: the bells and blades whose bright rings are measured real.
+  [/^wine glass$/, 'wine glass'],
+  [/^prayer bell$/, 'prayer bell'],
+  [/^gamelan pot$/, 'gamelan pot'],
+  [/^bowed plate$/, 'bowed plate'],
 ];
 
 export function darkerObject(sound) {
@@ -112,10 +121,24 @@ function khz(limitHz) {
 // extended Zebra bias (engine.js ZEBRA_HIGH_ROW_BIAS_EXT and g(f)). No level
 // makeup: Zebra 3.0.2 normalizes GainDB, so a constant offset changes nothing
 // (measured: +1.2 dB on every glass bowl row moved the render 0.02 dB).
+//
+// Round 7 adds the bells, bowls and blades that passed the same gate (see
+// DECISION.md): singing bowl, church bell, wine glass, prayer bell, gamelan
+// pot, bowed plate, the saw blade object and (Kyle, Dec 11) the hubcap
+// object. Bars, kalimba, daxophone, lithophone, slinky and the generic
+// designer presets stay at 6 kHz.
 const RAISED_LIMITS = {
   gong: { limitHz: 14000 },
   cymbal: { limitHz: 14000 },
   'glass bowl': { limitHz: 14000 },
+  'singing bowl': { limitHz: 14000 },
+  'church bell': { limitHz: 14000 },
+  'wine glass': { limitHz: 14000 },
+  'prayer bell': { limitHz: 14000 },
+  'gamelan pot': { limitHz: 14000 },
+  'bowed plate': { limitHz: 14000 },
+  'saw blade': { limitHz: 14000 },
+  hubcap: { limitHz: 14000 },
 };
 
 export function exportLimit(sound) {
@@ -178,6 +201,50 @@ export function downloadExport(exported, doc = globalThis.document, win = global
 export function countPayload(exported, mode) {
   const m = /^([a-z0-9-]+?)(?:-at-[a-z0-9]+)?-decay\d+/.exec(String(exported?.filename || ''));
   return { object: m ? m[1].slice(0, 48) : 'custom', mode, limit: exported?.limitHz || 6000 };
+}
+
+// Anonymous use counts for Hear presses and object picks. The body is the
+// event type, the object slug and the tab only. It has no "mode" key, so the
+// export counter deployed before round 7 drops it instead of counting an export.
+export const COUNT_EVENTS = new Set(['hear', 'select']);
+
+export function eventPayload(type, object, tool = 'generator') {
+  if (!COUNT_EVENTS.has(type)) return null;
+  const slug = String(object || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  return { event: type, object: slug || 'custom', tool: tool === 'designer' ? 'designer' : 'generator' };
+}
+
+export function countEvent(type, object, tool = 'generator', doc = globalThis.document, nav = globalThis.navigator) {
+  try {
+    const payload = eventPayload(type, object, tool);
+    const url = doc?.getElementById?.('modal-app')?.dataset?.countUrl || '';
+    if (!payload || !url || typeof nav?.sendBeacon !== 'function') return false;
+    return nav.sendBeacon(url, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
+  } catch {
+    return false;
+  }
+}
+
+// Object picks wait until the visitor settles: only the last pick in a burst counts.
+export function debounceCount(send, waitMs = 1500, timers = globalThis) {
+  let timer = 0;
+  let last = null;
+  return (...args) => {
+    last = args;
+    timers.clearTimeout(timer);
+    timer = timers.setTimeout(() => { timer = 0; send(...last); }, waitMs);
+  };
+}
+
+// Hear presses closer than minMs apart count once.
+export function throttleCount(send, minMs = 750, now = () => Date.now()) {
+  let lastAt = -Infinity;
+  return (...args) => {
+    const t = now();
+    if (t - lastAt < minMs) return false;
+    lastAt = t;
+    return send(...args);
+  };
 }
 
 export function countExport(exported, mode, doc = globalThis.document, nav = globalThis.navigator) {

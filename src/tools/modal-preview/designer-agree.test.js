@@ -7,6 +7,9 @@ import { audiblePartials, noteFrequency, playedFundamental, previewPartials, zeb
 import { darkerLabel, exportFromSound, exportLimit } from './export-file.js';
 import { leftOutText, partialsForHear, snapshotVariation } from './generator.js';
 import { describePrompt, STARTERS } from './recipes.js';
+import { OBJECTS } from './objects.js';
+import { variationFromLoaded } from './objects-chips.js';
+import { loadObject } from './objects-randomize.js';
 import { capAudible, designerLeftOut, designerNoteList } from './ui.js';
 
 const GOLDEN = JSON.parse(readFileSync(new URL('./export-golden.json', import.meta.url), 'utf8'));
@@ -101,4 +104,23 @@ test('capAudible keeps 14 kHz rows for a raised metal and 6 kHz rows otherwise',
   assert.ok(at14.every((partial) => partial.ratio * 440 <= 14000 + 1e-6));
   assert.ok(at6.every((partial) => partial.ratio * 440 <= 6000 + 1e-6));
   assert.ok(at14.length > at6.length);
+});
+
+// Round 7: the designer and the generator agree on the new 14 kHz sounds too.
+test('designer prayer bell, gamelan pot, bowed plate, wine glass and singing bowl match the generator', () => {
+  const prayer = agree(STARTERS.find((starter) => starter.name === 'Prayer bell'), 'starter:Prayer bell', 'b32333');
+  assert.match(prayer.left.note, /12 partials above 14 kHz/);
+  assert.match(prayer.gen.label, /Darker than a real prayer bell: this profile stops at 14 kHz, so 12 partials/);
+  const pot = agree(STARTERS.find((starter) => starter.name === 'Gamelan pot'), 'starter:Gamelan pot', '1804f1');
+  assert.match(pot.gen.label, /Darker than a real gamelan pot/);
+  const plate = agree(STARTERS.find((starter) => starter.name === 'Bowed plate'), 'starter:Bowed plate', '2dfbc0');
+  assert.match(plate.gen.label, /Darker than a real bowed plate/);
+  const glass = agree(describePrompt('wine glass', null)[0], 'prompt:wine glass:0', '963492');
+  assert.equal(glass.gen.label, '');
+  assert.equal(glass.left.note, '');
+  const object = OBJECTS.find((entry) => entry.id === 'singing-bowl');
+  const bowl = agree(variationFromLoaded(object, loadObject(object)), 'object:singing-bowl', '3760d1');
+  assert.equal(bowl.gen.label, '');
+  assert.equal(bowl.left.note, '');
+  assert.match(bowl.file.hint, /14 kHz/);
 });

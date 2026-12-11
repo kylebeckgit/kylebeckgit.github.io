@@ -35,9 +35,12 @@ const more = moreObjects();
       <div class="stage-play">
       <p class="quiet">Click a line, or a row under More, to highlight it. Hold a key for the bow.</p>
       <p class="status" data-play-error role="status"></p>
+      <p class="quiet play-hint">Computer keys A to ; play too. Z and X change octave.</p>
+      <p class="status" data-midi-status role="status"></p>
       <div class="keys" data-keys role="group" aria-label="Pitch"></div>
       <div class="play-tools">
         <button type="button" class="btn" data-stop>Stop</button>
+        <button type="button" class="btn" data-midi hidden>Connect MIDI</button>
         <label class="knob volume">Volume <span data-volume-out>100%</span>
           <input data-volume type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
         </label>
@@ -348,7 +351,7 @@ const more = moreObjects();
           </div>
           <p class="cutoff-note leftout-note" data-gen-cutoff-note aria-live="polite" hidden></p>
           <p class="darker-label" data-gen-darker hidden></p>
-          <button type="button" class="btn" data-gen-share>Share this sound</button>
+          <button type="button" class="btn" data-gen-share>Copy link</button>
           <button type="button" class="btn solid" data-open-designer disabled>Open in designer</button>
           <label class="knob volume">Volume <span data-gen-volume-out>100%</span>
             <input data-gen-volume type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
@@ -358,6 +361,8 @@ const more = moreObjects();
           <p class="quiet export-hint" data-gen-export-hint>Pick a sound first.</p>
           <div class="export-where" data-gen-export-where role="status" hidden></div>
           <p class="status" data-gen-audio role="status"></p>
+          <p class="quiet play-hint">Keys A to ; play the sound at that pitch. Z and X change octave. <button type="button" class="link-btn" data-midi hidden>Connect MIDI</button></p>
+          <p class="status" data-midi-status role="status"></p>
         </div>
       </div>
       </div>
@@ -388,6 +393,8 @@ const more = moreObjects();
       </div>
     </section>
   </div>
+
+  <p class="quiet made-by">Made by Kyle Beck. Hear <a href="https://www.youtube.com/@kylebeckx">my jams on YouTube</a>, or browse <a href="/packs/zebra3-themes-vol1/">Zebra 3 themes</a>.</p>
 </Base>
 
 <style>
@@ -903,6 +910,30 @@ const more = moreObjects();
   }
   .drop.is-over { border-color: var(--fg); }
   .share-fallback { width: min(100%, 28rem); margin-top: .4rem; }
+  /* Starting audio: a small caption under Hear, so the row does not move. */
+  [data-gen-hear][data-starting] { position: relative; }
+  [data-gen-hear][data-starting]::after {
+    content: "Starting audio";
+    position: absolute;
+    left: 50%;
+    top: calc(100% + .2rem);
+    transform: translateX(-50%);
+    font-size: .75rem;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .play-hint { font-size: .85rem; }
+  .link-btn {
+    font: inherit;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    cursor: pointer;
+  }
   .btn:disabled { opacity: .4; }
   @media (max-width: 700px) {
     .panel { padding: .9rem .8rem 1rem; }
@@ -914,6 +945,8 @@ const more = moreObjects();
 <script>
   import { mount } from '../../../tools/modal-preview/ui.js';
   import { mountGenerator } from '../../../tools/modal-preview/generator.js';
+  import { connectMidi, installKeys, midiName, midiSupported } from '../../../tools/modal-preview/play-input.js';
+  import { createNoteRouter } from '../../../tools/modal-preview/note-owners.js';
 
   const app = document.getElementById('modal-app');
   const designer = mount(app.querySelector('[data-tool="designer"]'));
@@ -923,13 +956,21 @@ const more = moreObjects();
     generator: app.querySelector('[data-tool="generator"]'),
   };
 
+  const activeTool = () => (panels.designer.hidden ? 'generator' : 'designer');
+  let noteRouter;
   function showTool(name) {
+    const leaving = activeTool();
+    if (leaving !== name) {
+      noteRouter?.leave(leaving);
+      if (leaving === 'designer') designer?.releaseHeld?.();
+    }
     for (const tab of tabs) {
       const on = tab.dataset.toolTab === name;
       tab.setAttribute('aria-selected', String(on));
     }
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
     if (name === 'designer') requestAnimationFrame(() => panels.designer.dispatchEvent(new Event('toolshown')));
+    app.dispatchEvent(new Event('toolchange'));
   }
 
   for (const tab of tabs) {
@@ -937,11 +978,53 @@ const more = moreObjects();
   }
 
   if (/(?:^#|&)(?:p|s)=/.test(location.hash)) showTool('designer');
+  else if (new URLSearchParams(location.search).get('tool') === 'designer') showTool('designer');
 
-  mountGenerator(panels.generator, {
+  const generator = mountGenerator(panels.generator, {
     openInDesigner(payload) {
       designer.receiveHandoff(payload);
       showTool('designer');
     },
   });
+
+  // Each note stays with the panel that received its noteDown. Leaving a tab
+  // releases that panel's held notes, so a voice cannot keep sounding after
+  // the switch.
+  noteRouter = createNoteRouter({
+    designer: {
+      down: (midi, velocity) => designer?.noteDown?.(midi, velocity),
+      up: (midi) => designer?.noteUp?.(midi),
+      releaseAll: () => designer?.releaseHeld?.(),
+    },
+    generator: {
+      down: (midi, velocity) => generator?.playNote?.(midi, velocity),
+      up: () => {},
+    },
+  });
+  const noteDown = (midi, velocity) => noteRouter.down(activeTool(), midi, velocity);
+  const noteUp = (midi) => noteRouter.up(midi);
+  const midiStatus = (text) => {
+    for (const el of app.querySelectorAll('[data-midi-status]')) el.textContent = text;
+  };
+  installKeys(window, {
+    onDown: noteDown,
+    onUp: noteUp,
+    onOctave: (octave) => midiStatus(`Keys start at ${midiName(60 + octave * 12)}.`),
+  });
+  if (midiSupported()) {
+    for (const button of app.querySelectorAll('[data-midi]')) {
+      button.hidden = false;
+      button.addEventListener('click', async () => {
+        try {
+          await connectMidi({
+            onDown: noteDown,
+            onUp: noteUp,
+            onInputs: (count) => midiStatus(count ? `MIDI connected: ${count} ${count === 1 ? 'input' : 'inputs'}.` : 'No MIDI input found. Plug one in and it connects.'),
+          });
+        } catch {
+          midiStatus('MIDI was not allowed in this browser.');
+        }
+      });
+    }
+  }
 </script>
