@@ -18,19 +18,22 @@ import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
 import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
 
-// Last-note priority for computer keys and MIDI. held is newest-last, and each
-// entry keeps the velocity of that press. The newest note is the one sounding.
-// Lifting it moves the voice to the most recently pressed note still held, at
-// that note's own velocity, through the same play path as a fresh key. Lifting
-// any other held note changes nothing audible. The voice releases only when
-// none remain.
+// Last-note priority for computer keys and MIDI, and a separate owner for the
+// on-screen pointer. held is newest-last, and each entry keeps the velocity of
+// that press. While the keyboard owns the voice, lifting the newest note moves
+// it to the most recently pressed note still held, at that note's own velocity.
+// A pointer press takes the voice and drops every key that was held before it.
+// A key-up then only removes that note: it does not cut the pointer note, and
+// it does not start an older key after the voice has already been released.
 export function createHeldNotes({ onPlay, onRelease }) {
   const held = [];
+  let owner = null;
   return {
     down(midi, velocity = 0.8) {
       const at = held.findIndex((note) => note.midi === midi);
       if (at >= 0) held.splice(at, 1);
       held.push({ midi, velocity });
+      owner = 'keys';
       onPlay(midi, velocity);
     },
     up(midi) {
@@ -38,18 +41,30 @@ export function createHeldNotes({ onPlay, onRelease }) {
       if (at < 0) return;
       const sounding = at === held.length - 1;
       held.splice(at, 1);
-      if (!sounding) return;
+      if (owner !== 'keys' || !sounding) return;
       if (!held.length) {
+        owner = null;
         onRelease();
         return;
       }
       const voice = held[held.length - 1];
       onPlay(voice.midi, voice.velocity);
     },
-    releaseAll() {
-      if (!held.length) return;
+    pointerDown() {
       held.length = 0;
+      owner = 'pointer';
+    },
+    pointerUp() {
+      held.length = 0;
+      if (owner === null) return;
+      owner = null;
       onRelease();
+    },
+    releaseAll() {
+      const active = owner !== null;
+      held.length = 0;
+      owner = null;
+      if (active) onRelease();
     },
   };
 }
@@ -639,6 +654,7 @@ export function mount(root) {
     if (!button) return;
     event.preventDefault();
     try { keys.setPointerCapture?.(event.pointerId); } catch { /* no active pointer */ }
+    heldNotes.pointerDown();
     pressNote(button.dataset.note, noteFrequency(button.dataset.note), 1);
   });
   // One path for the on-screen keys, computer keys and MIDI. hz is the note's
@@ -674,11 +690,11 @@ export function mount(root) {
   noteApi.down = (midi, velocity) => heldNotes.down(midi, velocity);
   noteApi.up = (midi) => heldNotes.up(midi);
   noteApi.releaseAll = () => heldNotes.releaseAll();
-  keys.addEventListener('pointerup', release);
-  keys.addEventListener('pointercancel', release);
+  keys.addEventListener('pointerup', () => heldNotes.pointerUp());
+  keys.addEventListener('pointercancel', () => heldNotes.pointerUp());
   // iOS fires touchend as well as pointerup for one lift. A second release
   // can cut off the next note, so touchend is only for browsers without pointer events.
-  if (typeof PointerEvent !== 'function') keys.addEventListener('touchend', release);
+  if (typeof PointerEvent !== 'function') keys.addEventListener('touchend', () => heldNotes.pointerUp());
   root.querySelector('[data-stop]').addEventListener('click', () => silence(state));
 
   drawButton.addEventListener('click', () => {

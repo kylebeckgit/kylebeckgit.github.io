@@ -59,6 +59,37 @@ test('the last held note releases, and a repeat press keeps its new velocity', (
   assert.deepEqual(log, [['release']]);
 });
 
+test('a pointer note stays sounding when a computer key is released', () => {
+  const log = [];
+  const notes = createHeldNotes({
+    onPlay: (midi, velocity) => log.push(['play', midi, velocity]),
+    onRelease: () => log.push(['release']),
+  });
+  notes.down(60, 0.5);
+  notes.down(64, 0.9);
+  notes.pointerDown();
+  log.length = 0;
+  notes.up(64);
+  notes.up(60);
+  assert.deepEqual(log, []);
+});
+
+test('after the pointer releases, a key release does not restart an older note', () => {
+  const log = [];
+  const notes = createHeldNotes({
+    onPlay: (midi, velocity) => log.push(['play', midi, velocity]),
+    onRelease: () => log.push(['release']),
+  });
+  notes.down(60, 0.4);
+  notes.down(64, 1);
+  notes.pointerDown();
+  log.length = 0;
+  notes.pointerUp();
+  notes.up(64);
+  notes.up(60);
+  assert.deepEqual(log, [['release']]);
+});
+
 test('releaseAll stops the voice once and a later up is ignored', () => {
   const log = [];
   const notes = createHeldNotes({
