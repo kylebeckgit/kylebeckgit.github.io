@@ -340,7 +340,7 @@ export function mount(root) {
       profile: state.profilePartials,
       source: state.exportSource,
       controls: state.controls,
-      options,
+      options: { ...options, cutFundamental: playedFundamental(state.controls?.pitchScale) },
     }), options);
     const cutoff = root.querySelector('[data-cutoff-note]');
     if (cutoff) {
@@ -1666,7 +1666,18 @@ export function designerNoteList({ profile, source, controls, options = {} } = {
   if (source && profile && source !== profile) return source;
   if (profile && controls) {
     const full = previewPartials(controls);
-    const cut = audiblePartials(full, { ...options, sampleRate: options.sampleRate || 48000 });
+    // The stored profile is the body's audible cut at its own fundamental
+    // and A4, the same cut snapshotVariation makes. The live key and the
+    // play reference must not hide that match, or the note counts the
+    // already capped list and goes blank.
+    const cutFundamental = options.cutFundamental > 0
+      ? options.cutFundamental
+      : playedFundamental(controls.pitchScale);
+    const cut = audiblePartials(full, {
+      fundamental: cutFundamental,
+      sampleRate: 48000,
+      limitHz: options.limitHz,
+    });
     if (samePartialRows(profile, cut)) return full;
   }
   return source || profile || [];

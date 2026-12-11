@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { audiblePartials, previewPartials, zebraExport } from './engine.js';
+import { audiblePartials, noteFrequency, playedFundamental, previewPartials, zebraExport } from './engine.js';
 import { darkerLabel, exportFromSound, exportLimit } from './export-file.js';
 import { leftOutText, partialsForHear, snapshotVariation } from './generator.js';
 import { describePrompt, STARTERS } from './recipes.js';
@@ -68,6 +68,27 @@ test('designer gong, cymbal, soft glass bowl, and rosewood match the generator',
   assert.equal(rosewood.gen.label, '');
   assert.match(rosewood.left.note, /19 partials above 6 kHz/);
   assert.match(rosewood.file.hint, /6 kHz/);
+});
+
+test('the left-out note stays when the key or reference is not A4', () => {
+  const bowl = STARTERS.find((starter) => starter.name === 'Soft glass bowl');
+  const snap = snapshotVariation(bowl);
+  const profile = snap.partials;
+  const base = optionsFor(snap);
+  const higher = { ...base, fundamental: noteFrequency('C7'), cutFundamental: playedFundamental(snap.controls.pitchScale) };
+  const higherNote = designerLeftOut(designerNoteList({
+    profile, source: profile, controls: snap.controls, options: higher,
+  }), higher);
+  assert.match(higherNote.note, /25 partials above 14 kHz/);
+  // A lower reference still leaves bright rows out of the full body. The
+  // already capped profile has none of them, so counting that list goes blank.
+  const referenced = { ...higher, referenceHz: 400 };
+  const noteList = designerNoteList({ profile, source: profile, controls: snap.controls, options: referenced });
+  const left = designerLeftOut(noteList, referenced);
+  const capped = designerLeftOut(profile, referenced);
+  assert.equal(capped.count, 0);
+  assert.match(left.note, /partials above 14 kHz/);
+  assert.ok(left.count > 0, left.note);
 });
 
 test('capAudible keeps 14 kHz rows for a raised metal and 6 kHz rows otherwise', () => {

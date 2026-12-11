@@ -18,7 +18,7 @@ assets/images/og/tools.png
 astro/about.DrrKJj6w.css
 astro/esm.BRsBttbU.js
 astro/index.ChmnS9kb.css
-astro/index.astro_astro_type_script_index_0_lang.QGHJ9xwu.js
+astro/index.astro_astro_type_script_index_0_lang.BDyC9gp-.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.0ngE-94Z.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.09e5pZAK.js
 astro/mode-solve-worker-B-VFC4jz.js
