@@ -846,11 +846,40 @@ export function bufferForHear(snap, sampleRate = 48000) {
 
 // Stop the ring that is already playing. A quiet Hear (no rows left under
 // the frequency cut) has to do this too, or that ring continues.
+// A ring with its own level node fades to zero over about 4 ms first, so a
+// retrigger does not leave a step in the output; without one it stops at once.
+export const RETRIGGER_FADE_S = 0.004;
 export function stopPreviousHear(audioState, samples) {
-  try { audioState?.source?.stop(); } catch { /* already stopped */ }
+  const { source, level, ctx } = audioState || {};
+  try {
+    if (source && level?.gain && typeof level.gain.linearRampToValueAtTime === 'function' && Number.isFinite(ctx?.currentTime)) {
+      const now = ctx.currentTime;
+      level.gain.cancelScheduledValues(now);
+      level.gain.setValueAtTime(level.gain.value, now);
+      level.gain.linearRampToValueAtTime(0, now + RETRIGGER_FADE_S);
+      source.stop(now + RETRIGGER_FADE_S + 0.002);
+    } else source?.stop();
+  } catch { /* already stopped */ }
   if (samples) return true;
-  if (audioState) audioState.source = null;
+  if (audioState) {
+    audioState.source = null;
+    audioState.level = null;
+  }
   return false;
+}
+
+// A key played far above the sound's own pitch pushes rows into the 16 to 21
+// kHz range, where they are mostly inaudible but still count toward Hear's
+// level. The key path drops rows above KEY_TOP_HZ at the played pitch and always
+// keeps the lowest row. Hear and exports never use this.
+export const KEY_TOP_HZ = 16000;
+export function trimKeyRows(partials, playedHz, topHz = KEY_TOP_HZ) {
+  const rows = Array.isArray(partials) ? partials : [];
+  if (!(playedHz > 0) || !rows.length) return rows;
+  const kept = rows.filter((row) => row.ratio * playedHz <= topHz);
+  if (kept.length) return kept.length === rows.length ? rows : kept;
+  const lowest = rows.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+  return [lowest];
 }
 
 // gain scales a played note (MIDI velocity); Hear itself passes 1.
@@ -879,14 +908,15 @@ function playSnapshot(audioState, snap, gain = 1) {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const out = masterOut(ctx) || ctx.destination;
-  if (gain > 0 && gain < 1) {
-    const level = ctx.createGain();
-    level.gain.value = gain;
-    level.connect(out);
-    source.connect(level);
-  } else source.connect(out);
+  // Every ring gets its own level node: MIDI velocity sets it, and the next
+  // Hear fades it out (stopPreviousHear) instead of cutting the ring.
+  const level = ctx.createGain();
+  level.gain.value = gain > 0 && gain < 1 ? gain : 1;
+  level.connect(out);
+  source.connect(level);
   source.start();
   audioState.source = source;
+  audioState.level = level;
 }
 
 export function mountGenerator(root, { openInDesigner } = {}) {
@@ -1082,7 +1112,7 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     paintCurrent(null);
     if (hear) {
       audioState.strike = performance.now();
-      playSnapshot(audioState, fundamental > 0 ? { ...snap, fundamental } : snap, gain);
+      playSnapshot(audioState, fundamental > 0 ? { ...snap, fundamental, partials: trimKeyRows(snap.partials, fundamental) } : snap, gain);
       cueStarting();
       kickGenObject();
     }

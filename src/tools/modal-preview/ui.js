@@ -1840,7 +1840,7 @@ function draw(canvas, partials, state, frozen) {
   }
 }
 
-function playMessage(state, type) {
+export function playMessage(state, type) {
   const message = {
     type,
     partials: state.partials.map((partial) => ({ ratio: partial.ratio, gainDb: partial.gainDb, decay: partial.decay })),
@@ -1853,7 +1853,8 @@ function playMessage(state, type) {
   message.drive = keyDrive(state, message);
   // A soft MIDI note plays quieter. The level is measured at the knob
   // velocity, so the voice's timbre does not change with it.
-  if (type === 'down' && state.noteGain > 0 && state.noteGain < 1) message.drive *= state.noteGain;
+  // configure rebuilds the ringing voice, so it must carry the same level.
+  if ((type === 'down' || type === 'configure') && state.noteGain > 0 && state.noteGain < 1) message.drive *= state.noteGain;
   return message;
 }
 
@@ -1867,7 +1868,7 @@ function keyDrive(state, message) {
   }
 }
 
-function sendModesFrom(state) {
+export function sendModesFrom(state) {
   if (!state?.node) return;
   state.node.port.postMessage(playMessage(state, 'configure'));
 }
