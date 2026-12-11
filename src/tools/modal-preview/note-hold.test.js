@@ -74,6 +74,40 @@ test('a pointer note stays sounding when a computer key is released', () => {
   assert.deepEqual(log, []);
 });
 
+test('a key that takes over after the pointer keeps sounding when the pointer lifts', () => {
+  const log = [];
+  const notes = createHeldNotes({
+    onPlay: (midi, velocity) => log.push(['play', midi, velocity]),
+    onRelease: () => log.push(['release']),
+  });
+  notes.pointerDown();
+  notes.down(60, 0.4);
+  notes.down(64, 1);
+  log.length = 0;
+  notes.pointerUp();
+  assert.deepEqual(log, []);
+  notes.up(64);
+  assert.deepEqual(log, [['play', 60, 0.4]]);
+  notes.up(60);
+  assert.deepEqual(log, [['play', 60, 0.4], ['release']]);
+});
+
+test('a pointer lift with no pointer press leaves held keys unchanged', () => {
+  const log = [];
+  const notes = createHeldNotes({
+    onPlay: (midi, velocity) => log.push(['play', midi, velocity]),
+    onRelease: () => log.push(['release']),
+  });
+  notes.pointerUp();
+  notes.down(60, 0.5);
+  notes.down(64, 0.9);
+  log.length = 0;
+  notes.pointerUp();
+  assert.deepEqual(log, []);
+  notes.up(64);
+  assert.deepEqual(log, [['play', 60, 0.5]]);
+});
+
 test('after the pointer releases, a key release does not restart an older note', () => {
   const log = [];
   const notes = createHeldNotes({

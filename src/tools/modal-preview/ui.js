@@ -25,6 +25,9 @@ import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLim
 // A pointer press takes the voice and drops every key that was held before it.
 // A key-up then only removes that note: it does not cut the pointer note, and
 // it does not start an older key after the voice has already been released.
+// Lifting the pointer releases only while the pointer still owns the voice.
+// A computer or MIDI note that took over, or a pointer-up that never pressed
+// a key, is left alone.
 export function createHeldNotes({ onPlay, onRelease }) {
   const held = [];
   let owner = null;
@@ -55,8 +58,8 @@ export function createHeldNotes({ onPlay, onRelease }) {
       owner = 'pointer';
     },
     pointerUp() {
+      if (owner !== 'pointer') return;
       held.length = 0;
-      if (owner === null) return;
       owner = null;
       onRelease();
     },
@@ -649,11 +652,13 @@ export function mount(root) {
   });
 
   const keys = root.querySelector('[data-keys]');
+  const pressedPointers = new Set();
   keys.addEventListener('pointerdown', (event) => {
     const button = event.target.closest('[data-note]');
     if (!button) return;
     event.preventDefault();
     try { keys.setPointerCapture?.(event.pointerId); } catch { /* no active pointer */ }
+    pressedPointers.add(event.pointerId);
     heldNotes.pointerDown();
     pressNote(button.dataset.note, noteFrequency(button.dataset.note), 1);
   });
@@ -690,8 +695,13 @@ export function mount(root) {
   noteApi.down = (midi, velocity) => heldNotes.down(midi, velocity);
   noteApi.up = (midi) => heldNotes.up(midi);
   noteApi.releaseAll = () => heldNotes.releaseAll();
-  keys.addEventListener('pointerup', () => heldNotes.pointerUp());
-  keys.addEventListener('pointercancel', () => heldNotes.pointerUp());
+  const endPointer = (event) => {
+    if (!pressedPointers.has(event.pointerId)) return;
+    pressedPointers.delete(event.pointerId);
+    if (pressedPointers.size === 0) heldNotes.pointerUp();
+  };
+  keys.addEventListener('pointerup', endPointer);
+  keys.addEventListener('pointercancel', endPointer);
   // iOS fires touchend as well as pointerup for one lift. A second release
   // can cut off the next note, so touchend is only for browsers without pointer events.
   if (typeof PointerEvent !== 'function') keys.addEventListener('touchend', () => heldNotes.pointerUp());
