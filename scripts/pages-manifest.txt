@@ -17,8 +17,8 @@ assets/images/og/tonverk.png
 assets/images/og/tools.png
 astro/about.DrrKJj6w.css
 astro/esm.BRsBttbU.js
-astro/index.ChmnS9kb.css
-astro/index.astro_astro_type_script_index_0_lang.BDyC9gp-.js
+astro/index.BORs-zbA.css
+astro/index.astro_astro_type_script_index_0_lang.D6nw9UTK.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.0ngE-94Z.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.09e5pZAK.js
 astro/mode-solve-worker-B-VFC4jz.js
