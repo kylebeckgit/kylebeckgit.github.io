@@ -1,3 +1,4 @@
+import { STARTERS } from './recipes.js';
 import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, noteNameFromHz, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
 import { analyzeSamples, decodeRecording, resampleMono, parseRoot, frequencyToNote } from './analyze.js';
@@ -1453,7 +1454,7 @@ export function mount(root) {
     densityChoice = count;
   }
 
-  function receiveHandoff(payload) {
+  function receiveHandoff(payload, { history = true } = {}) {
     if (!payload?.partials?.length) return;
     const controls = sanitizeControls(payload.controls || {});
     state.carried = carryControls(controls);
@@ -1510,7 +1511,7 @@ export function mount(root) {
       gainDb: partial.gainDb,
       decay: partial.decay,
     }));
-    pushHistory();
+    if (history) pushHistory();
     state.profilePartials = copy;
     state.partials = copy;
     state.custom = true;
@@ -1591,8 +1592,55 @@ export function mount(root) {
     setShareStatus('Opened a shared sound.');
   }
 
+  // The plugin panel's undo, A/B and saved presets. The unshaped profile and
+  // the knob positions are kept, and a restore replays them through the same
+  // handoff a shared link uses, so the sound and its export match.
+  const PLUGIN_KNOBS = ['tune', 'detune', 'modal-decay', 'decay-kf', 'absorb', 'disperse', 'normalize', 'position', 'density', 'exciter', 'velocity', 'hardness'];
+  function snapshotState() {
+    const profile = profileFromState();
+    const base = state.profilePartials || state.partials || [];
+    const knobs = {};
+    for (const name of PLUGIN_KNOBS) {
+      const el = root.querySelector('[data-' + name + ']');
+      if (el) knobs[name] = el.value;
+    }
+    return {
+      profile: {
+        ...profile,
+        partials: base.map((partial) => ({ ratio: partial.ratio, gainDb: partial.gainDb, decay: partial.decay })),
+        fundamental: state.hearFundamental || undefined,
+        referenceHz: state.playReferenceHz || undefined,
+        objectId: state.soundObjectId || '',
+      },
+      knobs,
+    };
+  }
+  function restoreState(snap) {
+    if (!snap?.profile?.partials?.length) return false;
+    // The plugin bar owns undo, so a restore adds nothing to this tool's own list.
+    receiveHandoff(snap.profile, { history: false });
+    for (const [name, value] of Object.entries(snap.knobs || {})) {
+      const el = root.querySelector('[data-' + name + ']');
+      if (!el || el.value === String(value)) continue;
+      el.value = String(value);
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    }
+    return true;
+  }
+
   return {
     receiveHandoff,
+    snapshotState,
+    restoreState,
+    currentName: () => root.querySelector('[data-name]')?.value || state.profileName || '',
+    loadStarter: (index) => {
+      const recipe = STARTERS[index];
+      if (!recipe) return false;
+      applyRecipe(recipe, { hear: false, history: false });
+      const nameInput = root.querySelector('[data-name]');
+      if (nameInput) nameInput.value = recipe.name;
+      return true;
+    },
     noteDown: (midi, velocity) => noteApi.down?.(midi, velocity),
     noteUp: (midi) => noteApi.up?.(midi),
     // Computer keys, MIDI, and a pointer key still down. One release, no handoff.

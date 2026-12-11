@@ -1512,6 +1512,53 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       showSnap(variation, { hear: true, fundamental: midiToHz(midi), gain: Math.max(0.05, Math.min(1, velocity / 0.8)) });
       return true;
     };
+    // The plugin panel's undo, A/B and saved presets keep the steps behind the
+    // sound, the same steps a copied link holds, so a restored sound and its
+    // export are identical to the original.
+    controller.snapshotState = () => ({ steps: controller.steps?.() || null, wild: Number(wild?.value ?? 0.3) });
+    controller.currentName = () => controller.current()?.name || '';
+    controller.restoreState = (snap) => {
+      if (!Array.isArray(snap?.steps) || !snap.steps.length) return false;
+      const previous = controller.snapshotState();
+      const applySteps = (source) => {
+        if (wild && Number.isFinite(Number(source.wild))) {
+          wild.value = String(source.wild);
+          if (wildOut) wildOut.textContent = Number(source.wild).toFixed(2);
+        }
+        controller.reset();
+        clearChosenObject();
+        return controller.replay(source.steps, {
+          applyObject: (id) => applyChosenObject(objectById(id), { hear: false }),
+          roll: (step) => rollWith(step, false),
+        });
+      };
+      replaying = true;
+      let ok = false;
+      try {
+        ok = applySteps(snap);
+      } catch {
+        ok = false;
+      }
+      // A step list that cannot be replayed must leave the sound that was
+      // already on screen. Replacing it with a fresh church bell would make
+      // Undo and preset stepping look like they did nothing.
+      if (!ok) {
+        let rolled = false;
+        try {
+          if (Array.isArray(previous?.steps) && previous.steps.length) rolled = applySteps(previous) !== false;
+        } catch {
+          rolled = false;
+        }
+        if (!rolled) {
+          controller.reset();
+          clearChosenObject();
+          controller.showFresh('church bell', false);
+        }
+      }
+      replaying = false;
+      writeLink();
+      return ok;
+    };
   }
   return controller;
 

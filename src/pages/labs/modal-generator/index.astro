@@ -12,16 +12,48 @@ const more = moreObjects();
   <h1>Modal generator</h1>
   <p class="lede">Hear it, see its partials, and export a profile Zebra 3 can read. Work in progress.</p>
 
-  <div id="modal-app" data-count-url="https://modal-count.kbsound.workers.dev/count">
-    <div class="tool-switch" role="tablist" aria-label="Tools">
-      <button type="button" class="tool-tab" role="tab" id="tab-designer" data-tool-tab="designer" aria-controls="tool-designer" aria-selected="false">Modal designer</button>
-      <button type="button" class="tool-tab" role="tab" id="tab-generator" data-tool-tab="generator" aria-controls="tool-generator" aria-selected="true">Modal generator</button>
+  <div id="modal-app" data-count-url="https://modal-count.kbsound.workers.dev/count" class="plugin">
+    <div class="plug-head">
+      <p class="plug-brand">Modal<span class="plug-maker">Kyle Beck</span></p>
+      <div class="tool-switch" role="tablist" aria-label="Tools">
+        <button type="button" class="tool-tab" role="tab" id="tab-designer" data-tool-tab="designer" aria-controls="tool-designer" aria-selected="false">Modal designer</button>
+        <button type="button" class="tool-tab" role="tab" id="tab-generator" data-tool-tab="generator" aria-controls="tool-generator" aria-selected="true">Modal generator</button>
+      </div>
+      <p class="plug-status" data-plug-status role="status" aria-live="polite"></p>
+      <div class="plug-head-tools">
+        <button type="button" class="btn" data-plug-midi data-midi hidden>Connect MIDI</button>
+        <button type="button" class="btn" data-plug-help aria-pressed="false">Help</button>
+      </div>
     </div>
+    <div class="plug-bar" role="toolbar" aria-label="Preset and edit">
+      <div class="plug-preset">
+        <button type="button" class="btn" data-plug-prev aria-label="Previous preset">&lsaquo;</button>
+        <output class="plug-name" data-plug-name aria-label="Current sound">Church bell</output>
+        <input class="plug-name plug-name-edit" data-plug-name-edit type="text" maxlength="80" aria-label="Saved sound name. Enter keeps it, Escape cancels." hidden>
+        <button type="button" class="btn" data-plug-next aria-label="Next preset">&rsaquo;</button>
+      </div>
+      <button type="button" class="btn" data-plug-save>Save</button>
+      <button type="button" class="btn" data-plug-rename hidden>Rename</button>
+      <button type="button" class="btn" data-plug-delete hidden>Delete</button>
+      <button type="button" class="btn" data-plug-copy>Copy link</button>
+      <span class="plug-sep" aria-hidden="true"></span>
+      <button type="button" class="btn" data-plug-undo disabled>Undo</button>
+      <button type="button" class="btn" data-plug-redo disabled>Redo</button>
+      <span class="plug-sep" aria-hidden="true"></span>
+      <div class="plug-ab" role="group" aria-label="Compare">
+        <button type="button" class="btn" data-plug-ab="a" aria-pressed="true">A</button>
+        <button type="button" class="btn" data-plug-ab="b" aria-pressed="false">B</button>
+        <button type="button" class="btn" data-plug-ab-copy aria-label="Copy this sound to both A and B">Copy to both</button>
+      </div>
+      <button type="button" class="btn solid" data-plug-random>Randomize</button>
+    </div>
+    <div class="plug-body">
 
     <section id="tool-designer" data-tool="designer" role="tabpanel" aria-labelledby="tab-designer" hidden>
     <section class="panel" aria-labelledby="modal-heading">
       <h2 id="modal-heading">Modal designer</h2>
       <p class="quiet">Starts from a plain body. Randomize rolls a new one in this tool only.</p>
+      <div class="des-display">
       <div class="stage">
       <div class="stage-view">
         <div class="view-switch" role="group" aria-label="Designer view">
@@ -54,10 +86,10 @@ const more = moreObjects();
           </select>
         </label>
         <label class="knob">Velocity <span data-velocity-out>0.80</span>
-          <input data-velocity type="range" min="0" max="1" step="0.01" value="0.8">
+          <input data-velocity type="range" data-dial min="0" max="1" step="0.01" value="0.8">
         </label>
         <label class="knob" data-hardness-field hidden>Hardness <span data-hardness-out>0.50</span>
-          <input data-hardness type="range" min="0" max="1" step="0.01" value="0.5">
+          <input data-hardness type="range" data-dial min="0" max="1" step="0.01" value="0.5">
         </label>
         <label class="play-field" data-file-field hidden>Exciter file
           <input data-exciter-file type="file" accept=".wav,.mp3,.aiff,.aif,audio/*">
@@ -66,39 +98,43 @@ const more = moreObjects();
       </div>
       </div>
 
+      </div>
+      <div class="des-controls">
       <div class="knob-groups">
+        <h3 class="knob-group-label">Tuning and decay</h3>
         <div class="knobs knobs-4">
           <div class="knob">
             <label for="knob-tune">Tune</label>
             <button type="button" class="lock" data-lock="tune" aria-pressed="true" aria-label="Lock tune">Lock</button>
             <span data-tune-out>0</span>
-            <input id="knob-tune" data-tune type="range" min="-48" max="48" step="1" value="0">
+            <input id="knob-tune" data-tune type="range" data-dial min="-48" max="48" step="1" value="0">
           </div>
           <div class="knob">
             <label for="knob-detune">Detune</label>
             <button type="button" class="lock" data-lock="detune" aria-pressed="false" aria-label="Lock detune">Lock</button>
             <span data-detune-out>0</span>
-            <input id="knob-detune" data-detune type="range" min="-100" max="100" step="1" value="0">
+            <input id="knob-detune" data-detune type="range" data-dial min="-100" max="100" step="1" value="0">
           </div>
           <div class="knob">
             <label for="knob-decay">Decay</label>
             <button type="button" class="lock" data-lock="decay" aria-pressed="false" aria-label="Lock decay">Lock</button>
             <span data-modal-decay-out>0</span>
-            <input id="knob-decay" data-modal-decay type="range" min="-100" max="100" step="1" value="0">
+            <input id="knob-decay" data-modal-decay type="range" data-dial min="-100" max="100" step="1" value="0">
           </div>
           <div class="knob">
             <label for="knob-decay-kf">Decay KF</label>
             <button type="button" class="lock" data-lock="decayKf" aria-pressed="false" aria-label="Lock decay KF">Lock</button>
             <span data-decay-kf-out>0</span>
-            <input id="knob-decay-kf" data-decay-kf type="range" min="-100" max="100" step="1" value="0">
+            <input id="knob-decay-kf" data-decay-kf type="range" data-dial min="-100" max="100" step="1" value="0">
           </div>
         </div>
+        <h3 class="knob-group-label">Strike</h3>
         <div class="knobs knobs-2">
           <div class="knob">
             <label for="knob-position">Position</label>
             <button type="button" class="lock" data-lock="position" aria-pressed="false" aria-label="Lock position">Lock</button>
             <span data-position-out>0.18</span>
-            <input id="knob-position" data-position type="range" min="0.02" max="0.98" step="0.01" value="0.18">
+            <input id="knob-position" data-position type="range" data-dial min="0.02" max="0.98" step="0.01" value="0.18">
           </div>
           <div class="knob">
             <label for="knob-density">Density</label>
@@ -113,24 +149,25 @@ const more = moreObjects();
             </select>
           </div>
         </div>
+        <h3 class="knob-group-label">Spectrum</h3>
         <div class="knobs knobs-3">
           <div class="knob">
             <label for="knob-absorb">Absorb</label>
             <button type="button" class="lock" data-lock="absorb" aria-pressed="false" aria-label="Lock absorb">Lock</button>
             <span data-absorb-out>0</span>
-            <input id="knob-absorb" data-absorb type="range" min="-100" max="100" step="1" value="0">
+            <input id="knob-absorb" data-absorb type="range" data-dial min="-100" max="100" step="1" value="0">
           </div>
           <div class="knob">
             <label for="knob-disperse">Disperse</label>
             <button type="button" class="lock" data-lock="disperse" aria-pressed="false" aria-label="Lock disperse">Lock</button>
             <span data-disperse-out>0</span>
-            <input id="knob-disperse" data-disperse type="range" min="-100" max="100" step="1" value="0">
+            <input id="knob-disperse" data-disperse type="range" data-dial min="-100" max="100" step="1" value="0">
           </div>
           <div class="knob">
             <label for="knob-normalize">Normalize</label>
             <button type="button" class="lock" data-lock="normalize" aria-pressed="false" aria-label="Lock normalize">Lock</button>
             <span data-normalize-out>0</span>
-            <input id="knob-normalize" data-normalize type="range" min="-100" max="100" step="1" value="0">
+            <input id="knob-normalize" data-normalize type="range" data-dial min="-100" max="100" step="1" value="0">
           </div>
         </div>
       </div>
@@ -156,10 +193,10 @@ const more = moreObjects();
           </select>
         </div>
         <label class="knob">Amount <span data-roll-amount-out>1.00</span>
-          <input data-roll-amount type="range" min="0" max="1" step="0.01" value="1">
+          <input data-roll-amount type="range" data-dial min="0" max="1" step="0.01" value="1">
         </label>
         <label class="knob" data-wildness-field>Wildness <span data-roll-wildness-out>0.30</span>
-          <input data-roll-wildness type="range" min="0" max="1.35" step="0.01" value="0.3">
+          <input data-roll-wildness type="range" data-dial min="0" max="1.35" step="0.01" value="0.3">
         </label>
         <div class="roll-actions">
           <button type="button" class="btn solid" data-roll>Randomize</button>
@@ -182,6 +219,7 @@ const more = moreObjects();
         <p class="darker-label" data-darker hidden></p>
         <p class="quiet export-hint" data-export-hint>In Zebra's Modal Resonator, set Decay to 50 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0.</p>
         <div class="export-where" data-export-where role="status" hidden></div>
+      </div>
       </div>
     </section>
 
@@ -223,16 +261,16 @@ const more = moreObjects();
           </label>
           <div class="knobs knobs-4">
             <label class="knob">Stiffness <span data-stiffness-out>0.00</span>
-              <input data-stiffness type="range" min="0" max="1" step="0.01" value="0">
+              <input data-stiffness type="range" data-dial min="0" max="1" step="0.01" value="0">
             </label>
             <label class="knob">Brightness <span data-brightness-out>0.00</span>
-              <input data-brightness type="range" min="-1" max="1" step="0.01" value="0">
+              <input data-brightness type="range" data-dial min="-1" max="1" step="0.01" value="0">
             </label>
             <label class="knob">Damping <span data-damping-out>0.35</span>
-              <input data-damping type="range" min="0" max="1" step="0.01" value="0.35">
+              <input data-damping type="range" data-dial min="0" max="1" step="0.01" value="0.35">
             </label>
             <label class="knob">Odd and even <span data-odd-even-out>0.00</span>
-              <input data-odd-even type="range" min="-1" max="1" step="0.01" value="0">
+              <input data-odd-even type="range" data-dial min="-1" max="1" step="0.01" value="0">
             </label>
           </div>
           <label class="seed">Seed
@@ -366,6 +404,7 @@ const more = moreObjects();
         </div>
       </div>
       </div>
+      <div class="gen-side">
       <p class="quiet">The sentence is read in this browser. Nothing is sent. Command or Ctrl+Enter describes. Randomize here does not change the designer.</p>
       <div data-results hidden>
           <h3>Variations</h3>
@@ -382,7 +421,7 @@ const more = moreObjects();
       </div>
       <div class="roll gen-roll">
         <label class="knob">Wildness <span data-gen-wild-out>0.30</span>
-          <input data-gen-wild type="range" min="0" max="1" step="0.01" value="0.3">
+          <input data-gen-wild type="range" data-dial min="0" max="1" step="0.01" value="0.3">
         </label>
         <div class="roll-actions">
           <button type="button" class="btn solid" data-gen-roll>Randomize</button>
@@ -391,7 +430,10 @@ const more = moreObjects();
         </div>
         <p class="quiet">A low wildness rolls familiar bodies. Higher wildness mixes unusual ones that still play.</p>
       </div>
+      </div>
     </section>
+    </div>
+    <div class="plug-keys" data-plug-keys role="group" aria-label="Keyboard, C3 to C5"></div>
   </div>
 
   <p class="quiet made-by">Made by Kyle Beck. Hear <a href="https://www.youtube.com/@kylebeckx">my jams on YouTube</a>, or browse <a href="/packs/zebra3-themes-vol1/">Zebra 3 themes</a>.</p>
@@ -947,6 +989,7 @@ const more = moreObjects();
   import { mountGenerator } from '../../../tools/modal-preview/generator.js';
   import { connectMidi, installKeys, midiName, midiSupported } from '../../../tools/modal-preview/play-input.js';
   import { createNoteRouter } from '../../../tools/modal-preview/note-owners.js';
+  import { mountPluginShell } from '../../../tools/modal-preview/plugin-ui.js';
 
   const app = document.getElementById('modal-app');
   const designer = mount(app.querySelector('[data-tool="designer"]'));
@@ -1001,8 +1044,24 @@ const more = moreObjects();
       up: () => {},
     },
   });
-  const noteDown = (midi, velocity) => noteRouter.down(activeTool(), midi, velocity);
-  const noteUp = (midi) => noteRouter.up(midi);
+  let plugin = null;
+  const noteDown = (midi, velocity) => {
+    plugin?.mark(midi, true);
+    return noteRouter.down(activeTool(), midi, velocity);
+  };
+  const noteUp = (midi) => {
+    plugin?.mark(midi, false);
+    return noteRouter.up(midi);
+  };
+  plugin = mountPluginShell(app, {
+    tools: {
+      generator: { api: generator, root: panels.generator },
+      designer: { api: designer, root: panels.designer },
+    },
+    activeTool,
+    noteDown,
+    noteUp,
+  });
   const midiStatus = (text) => {
     for (const el of app.querySelectorAll('[data-midi-status]')) el.textContent = text;
   };
@@ -1028,3 +1087,418 @@ const more = moreObjects();
     }
   }
 </script>
+
+<style is:global>
+
+/* Plugin panel. One front panel: header strip, preset bar, the tool, key
+   strip. Global on purpose: parts of it are written by script. */
+#modal-app.plugin {
+  --ctl-h: 2.75rem;
+  --ctl-line: color-mix(in srgb, var(--fg) 30%, var(--line));
+  --lcd-bg: #1f1d1a;
+  --lcd-fg: #f2ede3;
+  --lcd-dim: #a39c8f;
+  margin-top: 1.25rem;
+  border: 1px solid var(--ctl-line);
+  background: var(--card);
+  border-radius: 6px;
+  overflow: clip;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .06);
+}
+@media (min-width: 980px) {
+  #modal-app.plugin { --ctl-h: 2rem; }
+}
+@media (min-width: 980px) and (pointer: coarse) {
+  #modal-app.plugin { --ctl-h: 2.75rem; }
+}
+
+/* Header strip */
+#modal-app .plug-head {
+  display: flex;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding: 0 .9rem;
+  min-height: 2.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+#modal-app .plug-brand { margin: 0; font-family: var(--head); font-stretch: var(--head-stretch); font-weight: var(--head-weight); font-size: 1.05rem; white-space: nowrap; }
+#modal-app .plug-maker { color: var(--muted); font-family: var(--body); font-weight: 500; font-size: .8rem; margin-left: .4rem; }
+#modal-app .tool-switch { margin: 0; border: 0; gap: .15rem; }
+#modal-app .tool-tab { min-height: 2.75rem; margin: 0; padding: 0 .7rem; font-size: .92rem; border-bottom-width: 2px; }
+#modal-app .tool-tab:hover { color: var(--fg); }
+#modal-app .tool-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+#modal-app .plug-status { margin: 0 0 0 auto; color: var(--muted); font-size: .82rem; text-align: right; min-width: 0; }
+#modal-app .plug-status:empty { display: block; min-height: 1px; }
+#modal-app .plug-head-tools { display: flex; gap: .35rem; }
+
+/* Controls share one compact style: same height, square corners, same states. */
+#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button) {
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  padding: 0 .7rem;
+  border: 1px solid var(--ctl-line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: .88rem;
+  font-weight: 550;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: border-color .12s, background-color .12s, color .12s, transform .05s;
+}
+#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):active:not(:disabled) { transform: translateY(1px); }
+#modal-app.plugin :is(button, select, input, textarea, summary, .dial):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):disabled { opacity: .4; cursor: not-allowed; }
+#modal-app#modal-app.plugin button.btn.solid { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+#modal-app#modal-app.plugin button.btn.solid:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button)[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+#modal-app.plugin :is(select, input[type="text"], input[type="number"], textarea) {
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  padding: 0 .55rem;
+  border: 1px solid var(--ctl-line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: .88rem;
+}
+#modal-app.plugin textarea { padding: .4rem .55rem; min-height: 4.2rem; }
+#modal-app.plugin :is(select, input[type="text"], input[type="number"], textarea):hover { border-color: var(--muted); }
+#modal-app.plugin :is(select, input[type="text"], input[type="number"], textarea):disabled { opacity: .4; cursor: not-allowed; }
+#modal-app.plugin .link-btn { font-size: .85rem; }
+#modal-app.plugin .starters-label { font-size: .78rem; font-weight: 650; color: var(--muted); margin: 0 0 .3rem; }
+#modal-app.plugin .examples { gap: .3rem; margin-top: .5rem; }
+
+/* Preset bar */
+#modal-app .plug-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .4rem .9rem; border-bottom: 1px solid var(--line); }
+#modal-app .plug-preset {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 15rem;
+  max-width: 25rem;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--lcd-bg);
+  border-radius: 3px;
+  background: var(--lcd-bg);
+}
+#modal-app#modal-app.plugin .plug-preset button.btn {
+  flex: 0 0 auto;
+  min-width: var(--ctl-h);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #2d2a25;
+  color: var(--lcd-fg);
+  font-size: 1.15rem;
+}
+#modal-app#modal-app.plugin .plug-preset button.btn:hover:not(:disabled) { background: var(--accent); color: #fff; }
+#modal-app .plug-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--ctl-h);
+  padding: 0 .8rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--lcd-bg);
+  color: var(--lcd-fg);
+  font-family: var(--mono);
+  font-size: .86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6);
+}
+#modal-app input.plug-name-edit { caret-color: var(--accent); min-height: var(--ctl-h); }
+#modal-app input.plug-name-edit:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+#modal-app input.plug-name-edit[hidden], #modal-app .plug-name[hidden] { display: none; }
+#modal-app .plug-sep { width: 1px; align-self: stretch; background: var(--line); margin: .15rem .15rem; }
+#modal-app .plug-ab { display: flex; }
+#modal-app#modal-app.plugin .plug-ab button.btn { border-radius: 0; margin-left: -1px; }
+#modal-app#modal-app.plugin .plug-ab button.btn:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
+#modal-app#modal-app.plugin .plug-ab button.btn:last-child { border-radius: 0 3px 3px 0; }
+#modal-app#modal-app.plugin .plug-ab button.btn[aria-pressed="true"] { position: relative; z-index: 1; }
+#modal-app#modal-app.plugin button.btn[hidden] { display: none; }
+#modal-app.plugin [data-plug-random] { margin-left: auto; }
+#modal-app.plugin [data-roll], #modal-app.plugin [data-gen-roll] { display: none; }
+
+/* Help text sits behind the Help button. */
+#modal-app.plugin:not(.show-help) :is(
+  .gen-side > .quiet,
+  .gen-roll > .quiet,
+  .gen-actions > .export-hint,
+  .gen-actions .play-hint,
+  #tool-designer .stage-play > .quiet,
+  #tool-designer .panel > .quiet,
+  .des-controls > .quiet,
+  .save .export-hint
+) { display: none; }
+#modal-app.plugin .gen-side .thread:has(li:only-child) { display: none; }
+#modal-app.plugin #tool-designer [data-keys],
+#modal-app.plugin #tool-designer [data-undo],
+#modal-app.plugin #tool-designer [data-redo] { display: none; }
+#modal-app.plugin .quiet { font-size: .82rem; line-height: 1.35; }
+#modal-app.plugin .play-field { font-size: .82rem; gap: .2rem; }
+
+/* Body */
+#modal-app .plug-body { position: relative; padding: .8rem .9rem; }
+#modal-app.plugin .made-by { margin: 0; }
+#modal-app.plugin [data-gen-share] { display: none; }
+#modal-app .plug-keys {
+  position: sticky;
+  bottom: 0;
+  z-index: 7;
+  display: flex;
+  height: 5.25rem;
+  padding: .45rem .9rem .6rem;
+  border-top: 1px solid var(--ctl-line);
+  background: var(--bg);
+  overflow-x: auto;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#modal-app .plug-keys .pkey { position: relative; padding: 0; cursor: pointer; font: inherit; }
+#modal-app .plug-keys .pkey.is-white { flex: 1 0 2.4rem; height: 100%; background: var(--card); border: 1px solid var(--ctl-line); border-radius: 0 0 3px 3px; }
+#modal-app .plug-keys .pkey.is-black { flex: 0 0 1.5rem; height: 62%; margin: 0 -.75rem; z-index: 1; background: var(--fg); border: 1px solid var(--fg); border-radius: 0 0 3px 3px; }
+#modal-app .plug-keys .pkey.is-white:hover { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+#modal-app .plug-keys .pkey.is-black:hover { background: color-mix(in srgb, var(--accent) 30%, var(--fg)); }
+#modal-app .plug-keys .pkey.is-down, #modal-app .plug-keys .pkey:active { background: var(--accent); border-color: var(--accent); }
+#modal-app .plug-keys .pkey:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+#modal-app .plug-keys .pkey.is-pitch::after { content: ""; position: absolute; left: 50%; bottom: .3rem; width: .5rem; height: .5rem; margin-left: -.25rem; border-radius: 50%; background: var(--accent); }
+#modal-app .plug-keys .pkey.is-black.is-pitch::after { background: var(--bg); }
+
+/* Knobs: label and value on top, the dial, then Lock. The range input stays
+   the real control for focus, labels and the arrow keys. */
+#modal-app.plugin .knob-group-label { font-size: .78rem; font-weight: 650; color: var(--muted); margin: 0; }
+#modal-app.plugin .knob.has-dial {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto;
+  row-gap: .15rem;
+  column-gap: .3rem;
+  align-items: center;
+  justify-items: center;
+  font-size: .82rem;
+}
+#modal-app.plugin .knob.has-dial > label { grid-column: 1; grid-row: 1; justify-self: start; min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
+#modal-app.plugin .knob.has-dial > span:not(.dial) { grid-column: 2; grid-row: 1; justify-self: end; color: var(--muted); font-variant-numeric: tabular-nums; }
+#modal-app.plugin .knob.has-dial > .dial { grid-column: 1 / -1; grid-row: 2; }
+#modal-app.plugin .knob.has-dial > select { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+#modal-app.plugin .knob.has-dial > .lock { grid-column: 1 / -1; grid-row: 3; justify-self: center; min-height: 1.5rem; min-width: 2.4rem; padding: 0 .5rem; font-size: .72rem; line-height: 1; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--muted); cursor: pointer; }
+#modal-app.plugin .knob.has-dial > .lock:hover { border-color: var(--accent); color: var(--accent); }
+#modal-app.plugin .knob.has-dial > .lock[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+@media (pointer: coarse) { #modal-app.plugin .knob.has-dial > .lock { min-height: 2.75rem; min-width: 2.75rem; } }
+#modal-app .dial { grid-column: 1 / -1; justify-self: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; cursor: ns-resize; touch-action: none; }
+#modal-app .dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
+#modal-app .dial circle { fill: none; stroke-width: 4.5; stroke-linecap: round; transform: rotate(135deg); transform-origin: 24px 24px; }
+#modal-app .dial .dial-track { stroke: var(--line); stroke-dasharray: 75 100; transition: stroke .12s; }
+#modal-app .dial .dial-arc { stroke: var(--accent); stroke-dasharray: 0 100; }
+#modal-app .dial .dial-tick { stroke: var(--fg); stroke-width: 3; stroke-linecap: round; transform-origin: 24px 24px; }
+#modal-app .dial:hover .dial-track { stroke: var(--muted); }
+#modal-app .dial:hover .dial-tick { stroke: var(--accent); }
+#modal-app .dial.is-dragging { cursor: grabbing; }
+#modal-app .dial.is-dragging .dial-track { stroke: var(--muted); }
+#modal-app .dial.is-dragging .dial-tick { stroke: var(--accent); }
+#modal-app .knob:focus-within .dial { outline: 2px solid var(--accent); outline-offset: 2px; }
+#modal-app input.dial-input { position: absolute; left: 50%; bottom: 0; width: 1px !important; height: 1px !important; margin: 0; opacity: 0; pointer-events: none; }
+
+/* Generator notes: two lines, with More. Same words. */
+#modal-app.plugin .gen-preview :is(.leftout-note, .darker-label, .export-hint):not([hidden]) {
+  flex: 1 1 calc(100% - 3.4rem);
+  min-width: 0;
+  font-size: .78rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+}
+#modal-app.plugin .gen-preview :is(.leftout-note, .darker-label, .export-hint).is-open { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+#modal-app.plugin .gen-preview .note-toggle { flex: 0 0 auto; min-height: 1.75rem; min-width: 2.4rem; padding: 0 .3rem; }
+#modal-app.plugin .gen-preview .note-toggle[hidden] { display: none; }
+#modal-app.plugin .decay-badge { min-height: var(--ctl-h); padding: 0 .7rem; font-size: 1rem; border-width: 1px; border-radius: 3px; }
+
+/* Variation cards */
+#modal-app.plugin .var-card { border-radius: 3px; padding: .5rem .65rem; gap: .2rem; background: var(--bg); }
+#modal-app.plugin .var-card h3 { font-size: .95rem; margin: 0; }
+#modal-app.plugin .var-card p { font-size: .8rem; line-height: 1.3; }
+#modal-app.plugin .var-card .btn { margin-top: .25rem; }
+#modal-app.plugin .var-card.is-selected { background: var(--card); }
+#modal-app.plugin [data-results] > h3 { font-size: .78rem; font-weight: 650; color: var(--muted); margin: 0 0 .3rem; }
+#modal-app.plugin .export-where { border-radius: 3px; font-size: .85rem; }
+
+@media (min-width: 980px) {
+  :is(main) { padding-top: 1rem; padding-bottom: 1.25rem; }
+  .eyebrow { margin: 0; font-size: .9rem; }
+  .eyebrow a { min-height: 1.75rem; }
+  h1 { font-size: 1.75rem; margin: 0; }
+  .lede { font-size: .95rem; margin: .25rem 0 0; }
+  main #modal-app.plugin {
+    width: min(1200px, calc(100vw - 2rem));
+    margin-left: calc(50% - min(600px, 50vw - 1rem));
+    margin-top: .75rem;
+  }
+  #modal-app .plug-body { height: clamp(24rem, calc(100dvh - 22.25rem), 46rem); overflow: hidden; padding: .8rem 0; }
+  #modal-app .plug-keys { height: 4.25rem; padding-top: .35rem; padding-bottom: .45rem; }
+  #modal-app .plug-head, #modal-app .plug-bar { padding-left: .9rem; padding-right: .9rem; }
+
+  /* Generator: three columns divided by thin rules. */
+  #modal-app.plugin #tool-generator { margin-top: 0; }
+  #modal-app.plugin #tool-generator:not([hidden]) {
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 19.5rem) minmax(0, 1fr) minmax(0, 18rem);
+    gap: 0;
+  }
+  #modal-app.plugin #tool-generator .generator-top { display: contents; }
+  #modal-app.plugin .describe, #modal-app.plugin .gen-preview, #modal-app.plugin .gen-side { min-height: 0; overflow: auto; margin-top: 0; padding: 0 .9rem; }
+  #modal-app.plugin .describe { max-width: none; border-right: 1px solid var(--line); }
+  #modal-app.plugin .gen-side { border-left: 1px solid var(--line); }
+  #modal-app.plugin .gen-preview { align-content: start; align-items: start; gap: .5rem; }
+  #modal-app.plugin .describe > .tool-title, #modal-app.plugin .gen-preview .viz-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #modal-app.plugin .describe .ask-bar { margin-top: 0; grid-template-columns: 1fr; gap: .4rem; }
+  #modal-app.plugin .describe .starters-inline, #modal-app.plugin .describe .gen-objects { margin-top: .7rem; }
+  #modal-app.plugin .gen-preview canvas[data-gen-view], #modal-app.plugin .gen-preview canvas[data-gen-object] {
+    width: clamp(12rem, calc((100dvh - 38rem) * 1.24), 30rem);
+    max-width: 100%;
+  }
+  #modal-app.plugin .gen-preview .view-switch { margin-bottom: .2rem; }
+  #modal-app.plugin .gen-preview .gen-actions { gap: .4rem; }
+  #modal-app.plugin .gen-preview .knob.volume { flex: 1 1 7rem; min-width: 7rem; max-width: none; }
+  #modal-app.plugin .gen-side .var-grid { grid-template-columns: 1fr; gap: .4rem; }
+  #modal-app.plugin .gen-side .refine { grid-template-columns: 1fr auto; gap: .4rem; margin-top: .6rem; }
+  #modal-app.plugin .gen-side .refine label { grid-column: 1 / -1; }
+  #modal-app.plugin .gen-roll { margin-top: .6rem; grid-template-columns: 1fr; }
+  #modal-app.plugin .gen-roll .knob { max-width: 10rem; }
+
+  /* Designer: display | knobs | roll and export. */
+  #modal-app.plugin #tool-designer:not([hidden]) {
+    height: 100%;
+    margin-top: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 18rem);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0;
+  }
+  #modal-app.plugin #tool-designer .panel { display: contents; }
+  #modal-app.plugin #tool-designer .panel > h2, #modal-app.plugin #tool-designer .panel > .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #modal-app.plugin .des-display { grid-column: 1; grid-row: 1 / span 2; min-height: 0; overflow: auto; padding: 0 .9rem; border-right: 1px solid var(--line); }
+  #modal-app.plugin .des-controls { display: contents; }
+  #modal-app.plugin #tool-designer .stage { display: block; }
+  #modal-app.plugin #tool-designer canvas[data-view], #modal-app.plugin #tool-designer canvas[data-object] {
+    width: clamp(11rem, calc((100dvh - 44rem) * 1.24), 18.5rem);
+    max-width: 100%;
+  }
+  #modal-app.plugin #tool-designer .view-switch { margin-bottom: .3rem; }
+  #modal-app.plugin #tool-designer .object-caption { font-size: .78rem; margin: .25rem 0 0; min-height: 0; }
+  #modal-app.plugin #tool-designer .stage-play .play-tools { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .6rem; margin-top: .5rem; align-items: end; }
+  #modal-app.plugin #tool-designer .stage-play .play-tools > [data-midi] { display: none; }
+  #modal-app.plugin #tool-designer .stage-play .play-tools > .play-field { grid-column: 1 / -1; max-width: none; min-width: 0; }
+  #modal-app.plugin #tool-designer .stage-play .play-tools > .knob.volume { max-width: none; }
+  #modal-app.plugin #tool-designer .stage-play .play-tools > .knob.has-dial { max-width: none; }
+  #modal-app.plugin .des-controls .knob-groups {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 0;
+    overflow: visible;
+    margin: 0;
+    padding: 0 .9rem .7rem;
+    border: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: min-content;
+    gap: .35rem .5rem;
+    align-content: start;
+  }
+  #modal-app.plugin .knob-groups .knobs { display: contents; }
+  #modal-app.plugin .knob-groups > h3 { grid-row: 1; padding-bottom: .15rem; border-bottom: 1px solid var(--line); }
+  #modal-app.plugin .knob-groups > h3:nth-of-type(1) { grid-column: 1 / 5; }
+  #modal-app.plugin .knob-groups > h3:nth-of-type(2) { grid-column: 5 / 7; }
+  #modal-app.plugin .knob-groups > h3:nth-of-type(3) { grid-column: 1 / 4; grid-row: 3; margin-top: .6rem; }
+  #modal-app.plugin .knob-groups > .knobs-4 > .knob, #modal-app.plugin .knob-groups > .knobs-2 > .knob { grid-row: 2; }
+  #modal-app.plugin .knob-groups > .knobs-3 > .knob { grid-row: 4; }
+  #modal-app.plugin .des-controls .roll {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    margin: 0;
+    padding: 0 .9rem .6rem;
+    align-content: start;
+    border-left: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .45rem .6rem;
+    align-items: end;
+    overflow: auto;
+  }
+  #modal-app.plugin .des-controls .roll > label.knob:not(.has-dial), #modal-app.plugin .des-controls .roll > .object-pick, #modal-app.plugin .des-controls .roll > .roll-actions, #modal-app.plugin .des-controls .roll > .roll-line, #modal-app.plugin .des-controls .roll > .object-note { grid-column: 1 / -1; }
+  #modal-app.plugin .des-controls .roll .roll-actions { gap: .3rem; }
+  #modal-app.plugin .des-controls .roll .roll-line { font-size: .8rem; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  #modal-app.plugin .des-controls .save {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    padding: .7rem .9rem 0;
+    border-top: 1px solid var(--line);
+    min-height: 0;
+    overflow: auto;
+    align-content: start;
+    gap: .45rem;
+  }
+  #modal-app.plugin .des-controls .save label { flex: 1 1 100%; max-width: none; }
+  #modal-app.plugin .des-controls .save .cutoff-note { font-size: .78rem; }
+  #modal-app.plugin #tool-designer details.more { position: absolute; left: .9rem; bottom: .55rem; z-index: 6; margin: 0; border: 0; }
+  #modal-app.plugin #tool-designer details.more > summary { padding: 0 .7rem; min-height: var(--ctl-h); display: inline-flex; align-items: center; border: 1px solid var(--ctl-line); border-radius: 3px; background: var(--bg); font-size: .88rem; list-style: none; }
+  #modal-app.plugin #tool-designer details.more > summary::-webkit-details-marker { display: none; }
+  #modal-app.plugin #tool-designer details.more[open] > summary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  #modal-app.plugin #tool-designer details.more[open] > .more-block {
+    position: absolute;
+    left: 0;
+    bottom: calc(var(--ctl-h) + .4rem);
+    width: min(36rem, calc(100vw - 4rem));
+    max-height: 22rem;
+    overflow: auto;
+    margin: 0;
+    padding: .8rem 1rem;
+    background: var(--card);
+    border: 1px solid var(--ctl-line);
+    border-radius: 3px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  }
+  #modal-app.plugin #tool-designer details.more[open] > .more-block ~ .more-block { display: none; }
+  #modal-app.plugin #tool-designer details.more[open] { display: block; }
+  #modal-app.plugin .des-display { padding-bottom: 2.9rem; }
+}
+
+/* Phones and narrow windows: sections stack, the bar and key strip scroll sideways. */
+@media (max-width: 979px) {
+  #modal-app .plug-head { flex-wrap: wrap; }
+  #modal-app .plug-status { flex-basis: 100%; text-align: left; margin: 0 0 .3rem; order: 9; }
+  #modal-app .plug-status:empty { display: none; }
+  #modal-app .plug-head-tools { margin-left: auto; }
+}
+@media (max-width: 720px) {
+  #modal-app.plugin { margin-left: -.6rem; margin-right: -.6rem; }
+  #modal-app .plug-head { padding: 0 .6rem; }
+  #modal-app .plug-maker, #modal-app .plug-brand { display: none; }
+  #modal-app .plug-bar { flex-wrap: nowrap; overflow-x: auto; gap: .3rem; padding: .35rem .6rem; }
+  #modal-app .plug-preset { flex: 0 0 13.5rem; }
+  #modal-app .plug-sep { display: none; }
+  #modal-app#modal-app.plugin .plug-bar button.btn { padding: 0 .6rem; flex: 0 0 auto; }
+  #modal-app .plug-body { padding: .55rem .6rem .8rem; }
+  #modal-app .plug-keys { height: 4.75rem; padding: .35rem .6rem .5rem; }
+  #modal-app .plug-keys .pkey.is-white { flex: 0 0 2.6rem; }
+  #modal-app.plugin .knob.has-dial > label { min-width: 0; overflow-wrap: anywhere; }
+}
+</style>
