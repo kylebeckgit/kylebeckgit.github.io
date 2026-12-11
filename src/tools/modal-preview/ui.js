@@ -15,7 +15,7 @@ import { loadObject, rollObject } from './objects-randomize.js';
 import { decodeProfile } from './studio.js';
 import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
-import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
 
 export function mount(root) {
   const flatTrack = trackFlatModes(() => {
@@ -1046,6 +1046,7 @@ export function mount(root) {
       referenceHz: heardOptions().referenceHz,
     }, { sampleRate: heardOptions().sampleRate });
     downloadExport(exported);
+    countExport(exported, 'designer');
     const hint = root.querySelector('[data-export-hint]');
     if (hint) hint.textContent = exported.hint;
     const where = root.querySelector('[data-export-where]');
@@ -1881,6 +1882,7 @@ export async function strike(state, down, source = 'user') {
   // A press that did wait must not post after a newer one already did:
   // that second down retriggers the current note, and a late up cuts it off.
   const seq = (state.strikeSeq = (state.strikeSeq || 0) + 1);
+  if (down) state.lastDownSeq = seq;
   if (workletLive(state)) {
     postStrike(state, down, false);
     if (down) state.strikePosted = seq;
@@ -1896,6 +1898,8 @@ export async function strike(state, down, source = 'user') {
   // newer press has already posted through the live path.
   const tapped = down && !state.holdingNote && source === 'user';
   if (state.strikePosted > seq) return;
+  // A newer key down owns the note, even when this one was a quick tap.
+  if (down && state.lastDownSeq !== seq) return;
   if (state.strikeSeq !== seq && !tapped) return;
   if (down && !state.holdingNote && !tapped) return;
   if (!down && source === 'auto' && (state.userHolding || state.holdingNote)) return;

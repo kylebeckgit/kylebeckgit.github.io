@@ -16,7 +16,7 @@ import { objectById, searchObjects, sourceLine } from './objects.js';
 import { loadObject, rollObject } from './objects-randomize.js';
 import { chosenObjectState, objectFromSearchEnter, resolveObject, variationFromLoaded } from './objects-chips.js';
 import { assessQuality, createRollHistory, defaultLocks, identityKnobs, pushRoll, redoRoll, rollSound, undoRoll } from './randomize.js';
-import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, countExport, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
 
 const EVERYDAY = [
   'wood block', 'glass bowl', 'gong', 'marimba', 'ceramic bowl', 'prayer bell', 'cowbell',
@@ -412,7 +412,7 @@ export function snapshotVariation(variation) {
   const fundamental = explicit > 0 ? explicit : playedFundamental(controls.pitchScale);
   const built = variation?.partials?.length
     ? variation.partials
-    : audiblePartials(previewPartials(controls), { fundamental, sampleRate: 48000 });
+    : audiblePartials(previewPartials(controls), { fundamental, sampleRate: 48000, limitHz: exportLimit(variation).limitHz });
   const partials = built.map((partial) => ({
     ratio: partial.ratio,
     gainDb: partial.gainDb,
@@ -468,7 +468,7 @@ function exportInput(snap, variation) {
 }
 
 function leftOutOptions(snap) {
-  return { fundamental: snap.fundamental, sampleRate: 48000, referenceHz: snap.referenceHz || undefined };
+  return { fundamental: snap.fundamental, sampleRate: 48000, referenceHz: snap.referenceHz || undefined, limitHz: exportLimit(snap).limitHz };
 }
 
 // Audible rows of that list the 6 kHz limit keeps out of the file.
@@ -479,7 +479,7 @@ export function leftOutForSnap(snap, variation) {
 export function leftOutText(snap, variation) {
   const count = leftOutForSnap(snap, variation);
   const moved = exportMovesRow(exportInput(snap, variation), leftOutOptions(snap));
-  return { count, moved, note: leftOutNote(count, { moved }), label: darkerLabel(variation || snap, count) };
+  return { count, moved, note: leftOutNote(count, { moved, limitHz: leftOutOptions(snap).limitHz }), label: darkerLabel(variation || snap, count) };
 }
 
 export function createGeneratorSession() {
@@ -815,10 +815,12 @@ export function partialsForHear(snap, sampleRate = 48000) {
   const nyquist = rate / 2;
   const note = snap?.fundamental > 0 ? snap.fundamental : A4_HZ;
   const capAt = snap?.referenceHz > 0 ? snap.referenceHz : A4_HZ;
+  // Same cut as the file: 14 kHz for the bright metals, 6 kHz otherwise.
+  const limit = exportLimit(snap).limitHz;
   const kept = [];
   for (const partial of snap?.partials || []) {
     if (!(partial.ratio > 0)) continue;
-    if (partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ) continue;
+    if (partial.ratio * capAt > limit) continue;
     if (partial.ratio * note > nyquist) continue;
     kept.push({ ...partial });
   }
@@ -1095,6 +1097,7 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     if (!variation) return;
     const exported = exportFromSound(snapshotVariation(variation));
     downloadExport(exported);
+    countExport(exported, 'generator');
     if (exportHint) exportHint.hidden = true;
     showExportInstructions(exportWhere, exported);
   });

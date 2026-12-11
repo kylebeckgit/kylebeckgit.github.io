@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { previewPartials, zebraExport } from './engine.js';
-import { darkerLabel, darkerObject, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut } from './export-file.js';
+import { darkerLabel, darkerObject, exportFromSound, exportMovesRow, leftOutNote, partialsLeftOut, exportLimit } from './export-file.js';
 import { leftOutForSnap, leftOutText, snapshotVariation } from './generator.js';
 import { LIVE_PEAK_DRIVE, gainToDb, liveDrive } from './hear-level.js';
 import { liveVoiceStats } from './hear-live.js';
@@ -17,7 +17,7 @@ import { shapePartials } from './shape.js';
 import { designerLeftOut } from './ui.js';
 
 const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
-const NOTE = /^(\d+) audible partials? above 6 kHz (are|is) left out, so this will sound darker than the real object\.$/;
+const NOTE = /^(\d+) partials? above 6 kHz that (?:are|is) louder than -90 dB (are|is) left out, so this will sound darker than the real object\.$/;
 const MOVED = 'Nothing here is under 6 kHz, so the file keeps only the lowest partial, moved down to 6 kHz.';
 
 // Audible rows above 6 kHz in a list, counted by hand: long enough to ring,
@@ -54,19 +54,23 @@ test('cymbal, gong, saw blade and soft glass bowl get a darker-than-real label w
     const left = leftOutText(snap, variation);
     assert.equal(darkerObject(variation), noun);
     assert.equal(left.count, leftOutForSnap(snap, variation));
-    // The saw blade object is published only up to 6 kHz, so it drops none.
-    if (noun === 'saw blade') {
-      assert.equal(left.count, 0);
-      assert.equal(left.label, 'Darker than a real saw blade: Zebra profiles stop at 6 kHz, so none of its ring above that is in this profile.');
+    // Round 6: the label shows only when something audible is left out.
+    // Gong and cymbal export to 14 kHz and keep every row; the saw blade
+    // object is published only up to 6 kHz. The glass bowl still drops rows
+    // above 14 kHz.
+    if (noun !== 'glass bowl') {
+      assert.equal(left.count, 0, noun);
+      assert.equal(left.label, '', noun);
       continue;
     }
-    assert.ok(left.count > 1, `${noun} drops rows above 6 kHz`);
-    assert.equal(left.label, `Darker than a real ${noun}: Zebra profiles stop at 6 kHz, so ${left.count} audible partials of its bright ring are left out.`);
+    assert.ok(left.count > 1, noun + ' drops rows above 14 kHz');
+    assert.equal(left.label, 'Darker than a real glass bowl: this profile stops at 14 kHz, so ' + left.count + ' partials of its bright ring are left out.');
   }
   assert.equal(darkerLabel({ name: 'Circular saw blade', objectName: 'Circular saw blade' }, 3),
-    'Darker than a real saw blade: Zebra profiles stop at 6 kHz, so 3 audible partials of its bright ring are left out.');
+    'Darker than a real saw blade: this profile stops at 6 kHz, so 3 partials of its bright ring are left out.');
   assert.equal(darkerLabel({ name: 'Gong', objectName: 'Gong' }, 1),
-    'Darker than a real gong: Zebra profiles stop at 6 kHz, so 1 audible partial of its bright ring is left out.');
+    'Darker than a real gong: this profile stops at 14 kHz, so 1 partial of its bright ring is left out.');
+  assert.equal(darkerLabel({ name: 'Gong', objectName: 'Gong' }, 0), '');
   for (const variation of describePrompt('crash cymbal', null)) assert.equal(darkerObject(variation), 'cymbal');
   assert.equal(darkerObject(objectVariation('bowed-cymbal')), 'cymbal');
 });
@@ -81,16 +85,18 @@ test('wine glass, marimba, singing bowl and plate get no label', () => {
 
 test('the bold note counts every audible partial above 6 kHz in the exported list', () => {
   assert.equal(leftOutNote(0), '');
-  assert.equal(leftOutNote(1), '1 audible partial above 6 kHz is left out, so this will sound darker than the real object.');
-  assert.equal(leftOutNote(6), '6 audible partials above 6 kHz are left out, so this will sound darker than the real object.');
+  assert.equal(leftOutNote(1), '1 partial above 6 kHz that is louder than -90 dB is left out, so this will sound darker than the real object.');
+  assert.equal(leftOutNote(6), '6 partials above 6 kHz that are louder than -90 dB are left out, so this will sound darker than the real object.');
   assert.equal(leftOutNote(0, { moved: true }), MOVED);
-  assert.equal(leftOutNote(3, { moved: true }), `${MOVED} 3 audible partials above 6 kHz are left out, so this will sound darker than the real object.`);
+  assert.equal(leftOutNote(3, { moved: true }), `${MOVED} 3 partials above 6 kHz that are louder than -90 dB are left out, so this will sound darker than the real object.`);
   const sounds = [
     ...Object.values(METALLIC), ...Object.values(FINE), ...STARTERS,
     ...OBJECTS.map((object) => objectVariation(object.id)).filter(Boolean),
   ];
   for (const variation of sounds) {
     const snap = snapshotVariation(variation);
+    // Raised-cut metals (14 kHz) are covered in first-tap/round6 notes and round3 label test.
+    if (exportLimit(snap).limitHz !== 6000) continue;
     const left = leftOutText(snap, variation);
     // The list the export reads: the snapshot rows, or the full body a
     // described snapshot was cut from.
@@ -106,7 +112,7 @@ test('the bold note counts every audible partial above 6 kHz in the exported lis
   }
   // Rosewood bar: 5 rows in the file and 59 rows above 6 kHz, 54 of them
   // above Nyquist (the round 3 count skipped those, so it said 5). 40 of the
-  // 59 are -96 dB and silent, so 19 are audible.
+  // 59 are below -90 dB (35 of those are -96 dB padding-silent), so 19 are audible.
   const rosewood = STARTERS.find((starter) => starter.name === 'Rosewood bar');
   const snap = snapshotVariation(rosewood);
   const full = previewPartials(snap.controls);
@@ -114,7 +120,7 @@ test('the bold note counts every audible partial above 6 kHz in the exported lis
   assert.equal(full.filter((partial) => partial.ratio * 440 > 6000).length, 59);
   assert.equal(full.filter((partial) => partial.ratio * 440 > 6000 && partial.gainDb < -90).length, 40);
   assert.equal(leftOutText(snap, rosewood).count, 19);
-  assert.equal(leftOutText(snap, rosewood).note, '19 audible partials above 6 kHz are left out, so this will sound darker than the real object.');
+  assert.equal(leftOutText(snap, rosewood).note, '19 partials above 6 kHz that are louder than -90 dB are left out, so this will sound darker than the real object.');
 });
 
 test('the generator count reads the rows the export reads, solved shape included', () => {

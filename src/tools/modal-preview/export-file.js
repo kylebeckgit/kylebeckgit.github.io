@@ -2,7 +2,7 @@
 // The CSV, filename, and hint come from zebraExport so both tabs
 // write the same file for the same sound.
 
-import { audiblePartials, zebraExport } from './engine.js';
+import { AUDIBLE_FLOOR_DB, ZEBRA_PARTIAL_LIMIT_HZ, audiblePartials, zebraExport } from './engine.js';
 
 export function exportDescription(sound) {
   return String(sound?.description || sound?.name || sound?.profileName || 'Modal profile');
@@ -34,7 +34,7 @@ export function partialsLeftOut(partials, options = {}) {
 // Rows shorter than this are dropped by the export for being too short to ring.
 const MIN_RING_S = 0.005;
 // Rows quieter than this are silent on the keys (createVoice skips them).
-const SILENT_BELOW_DB = -90;
+const SILENT_BELOW_DB = AUDIBLE_FLOOR_DB;
 
 function audible(partial) {
   return partial.ratio > 0 && partial.decay >= MIN_RING_S && !(partial.gainDb < SILENT_BELOW_DB);
@@ -42,8 +42,8 @@ function audible(partial) {
 
 // Under 6 kHz at the reference, asked of the export's own filter with
 // Nyquist out of the way. A row over the limit comes back moved down.
-function underLimit(partial, { fundamental, referenceHz } = {}) {
-  const kept = audiblePartials([partial], { fundamental, sampleRate: Infinity, referenceHz: referenceHz > 0 ? referenceHz : undefined });
+function underLimit(partial, { fundamental, referenceHz, limitHz } = {}) {
+  const kept = audiblePartials([partial], { fundamental, sampleRate: Infinity, referenceHz: referenceHz > 0 ? referenceHz : undefined, limitHz });
   return kept.length === 1 && kept[0].ratio === partial.ratio;
 }
 
@@ -51,31 +51,33 @@ function underLimit(partial, { fundamental, referenceHz } = {}) {
 // than the original lowest row: the fallback moved it down to the 6 kHz cap.
 // A short row under the cap is written at its own ratio by that same fallback,
 // so it is not a move. audiblePartials and zebraExport are unchanged.
-export function exportMovesRow(partials, { fundamental, sampleRate = 48000, referenceHz } = {}) {
+export function exportMovesRow(partials, { fundamental, sampleRate = 48000, referenceHz, limitHz } = {}) {
   const list = partials || [];
   const lowest = list.reduce((best, partial) => (
     partial.ratio > 0 && (!best || partial.ratio < best.ratio) ? partial : best
   ), null);
   if (!lowest) return false;
-  const options = { fundamental, sampleRate, referenceHz: referenceHz > 0 ? referenceHz : undefined };
+  const options = { fundamental, sampleRate, referenceHz: referenceHz > 0 ? referenceHz : undefined, limitHz };
   const written = audiblePartials(list, options);
   return written.length === 1 && written[0].ratio < lowest.ratio;
 }
 
 // Bold note under the Decay badge. Empty when nothing is left out.
-export function leftOutNote(count, { moved = false } = {}) {
+export function leftOutNote(count, { moved = false, limitHz } = {}) {
   const n = Math.max(0, Math.floor(Number(count) || 0));
-  const lead = moved ? 'Nothing here is under 6 kHz, so the file keeps only the lowest partial, moved down to 6 kHz.' : '';
+  const cut = khz(limitHz);
+  const lead = moved ? `Nothing here is under ${cut}, so the file keeps only the lowest partial, moved down to ${cut}.` : '';
   if (!n) return lead;
+  // "Audible" is one threshold everywhere: louder than AUDIBLE_FLOOR_DB (-90 dB).
   const rest = n === 1
-    ? '1 audible partial above 6 kHz is left out, so this will sound darker than the real object.'
-    : `${n} audible partials above 6 kHz are left out, so this will sound darker than the real object.`;
+    ? `1 partial above ${cut} that is louder than ${AUDIBLE_FLOOR_DB} dB is left out, so this will sound darker than the real object.`
+    : `${n} partials above ${cut} that are louder than ${AUDIBLE_FLOOR_DB} dB are left out, so this will sound darker than the real object.`;
   return lead ? `${lead} ${rest}` : rest;
 }
 
 // Kept for older callers: the same note, counted with the shared filter.
 export function cutoffNote(partials, options = {}) {
-  return leftOutNote(partialsLeftOut(partials, options), { moved: exportMovesRow(partials, options) });
+  return leftOutNote(partialsLeftOut(partials, options), { moved: exportMovesRow(partials, options), limitHz: options.limitHz });
 }
 
 // Real cymbals, gongs, saw blades, and glass bowls ring far above 6 kHz, so
@@ -102,20 +104,40 @@ export function darkerObject(sound) {
 }
 
 // The clear label for those four, with the real count.
+function khz(limitHz) {
+  return `${Math.round((limitHz > 0 ? limitHz : ZEBRA_PARTIAL_LIMIT_HZ) / 1000)} kHz`;
+}
+
+// Round 6: bright metals export up to 14 kHz at the reference note, with the
+// extended Zebra bias (engine.js ZEBRA_HIGH_ROW_BIAS_EXT and g(f)). No level
+// makeup: Zebra 3.0.2 normalizes GainDB, so a constant offset changes nothing
+// (measured: +1.2 dB on every glass bowl row moved the render 0.02 dB).
+const RAISED_LIMITS = {
+  gong: { limitHz: 14000 },
+  cymbal: { limitHz: 14000 },
+  'glass bowl': { limitHz: 14000 },
+};
+
+export function exportLimit(sound) {
+  return RAISED_LIMITS[darkerObject(sound)] || { limitHz: ZEBRA_PARTIAL_LIMIT_HZ };
+}
+
 export function darkerLabel(sound, count) {
   const noun = darkerObject(sound);
   if (!noun) return '';
   const n = Math.max(0, Math.floor(Number(count) || 0));
-  const rows = n === 1 ? '1 audible partial' : `${n} audible partials`;
-  return n
-    ? `Darker than a real ${noun}: Zebra profiles stop at 6 kHz, so ${rows} of its bright ring ${n === 1 ? 'is' : 'are'} left out.`
-    : `Darker than a real ${noun}: Zebra profiles stop at 6 kHz, so none of its ring above that is in this profile.`;
+  // Only when something audible is actually left out.
+  if (!n) return '';
+  const cut = khz(exportLimit(sound).limitHz);
+  const rows = n === 1 ? '1 partial' : `${n} partials`;
+  return `Darker than a real ${noun}: this profile stops at ${cut}, so ${rows} of its bright ring ${n === 1 ? 'is' : 'are'} left out.`;
 }
 
 export function exportFromSound(sound, extra = {}) {
   const referenceHz = Number(sound?.referenceHz || sound?.refHz || sound?.playReferenceHz);
   const fundamental = Number(sound?.fundamental);
   return zebraExport(sound?.partials || [], {
+    ...exportLimit(sound),
     fundamental: fundamental > 0 ? fundamental : undefined,
     sampleRate: extra.sampleRate || 48000,
     referenceHz: referenceHz > 0 ? referenceHz : undefined,
@@ -148,6 +170,25 @@ export function downloadExport(exported, doc = globalThis.document, win = global
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   return exported;
+}
+
+// Free-tool usage count. Off until the page carries data-count-url (the
+// modal-count Worker). Sends only the object slug from the filename, the tab
+// and the cut: no prompt text, no id, no cookie. Never blocks the download.
+export function countPayload(exported, mode) {
+  const m = /^([a-z0-9-]+?)(?:-at-[a-z0-9]+)?-decay\d+/.exec(String(exported?.filename || ''));
+  return { object: m ? m[1].slice(0, 48) : 'custom', mode, limit: exported?.limitHz || 6000 };
+}
+
+export function countExport(exported, mode, doc = globalThis.document, nav = globalThis.navigator) {
+  try {
+    const url = doc?.getElementById?.('modal-app')?.dataset?.countUrl || '';
+    if (!url || typeof nav?.sendBeacon !== 'function') return false;
+    const body = new Blob([JSON.stringify(countPayload(exported, mode))], { type: 'text/plain' });
+    return nav.sendBeacon(url, body);
+  } catch {
+    return false;
+  }
 }
 
 // Where the file goes, and how to pick it. Only what is confirmed:
