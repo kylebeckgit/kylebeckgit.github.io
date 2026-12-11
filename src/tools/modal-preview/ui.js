@@ -1,7 +1,8 @@
-import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
+import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, noteNameFromHz, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
 import { analyzeSamples, decodeRecording, resampleMono, parseRoot, frequencyToNote } from './analyze.js';
 import { strikeWeight } from './resonator.js';
+import { midiToHz } from './play-input.js';
 import { bindVolume, levelForHear, liveDrive, masterOut, ringSeconds } from './hear-level.js';
 import { liveVoiceStats } from './hear-live.js';
 import { renderRing } from './hear-render.js';
@@ -18,6 +19,7 @@ import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, 
 import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
 
 export function mount(root) {
+  const noteApi = {};
   const flatTrack = trackFlatModes(() => {
     syncShapeSound();
     if (objectCanvas && !objectCanvas.hidden) paintDesignerObject();
@@ -601,18 +603,40 @@ export function mount(root) {
     if (!button) return;
     event.preventDefault();
     try { keys.setPointerCapture?.(event.pointerId); } catch { /* no active pointer */ }
-    state.note = button.dataset.note;
-    state.hearFundamental = playedFundamental(state.controls?.pitchScale, noteFrequency(state.note));
+    pressNote(button.dataset.note, noteFrequency(button.dataset.note), 1);
+  });
+  // One path for the on-screen keys, computer keys and MIDI. hz is the note's
+  // pitch; gain scales the voice level (MIDI velocity), 1 for a click.
+  function pressNote(name, hz, gain = 1) {
+    state.note = name;
+    state.hearFundamental = playedFundamental(state.controls?.pitchScale, hz);
     state.playReferenceHz = noteReferenceHz(loadedObject, state.hearFundamental);
+    state.noteGain = gain;
     publishShape(0);
     render();
     // No configure here: the down below builds a fresh voice. A configure
     // would carry the last note's tail into this press if the down is late.
-    for (const key of root.querySelectorAll('[data-note]')) key.setAttribute('aria-pressed', String(key === button));
+    for (const key of root.querySelectorAll('[data-note]')) key.setAttribute('aria-pressed', String(key.dataset.note === name));
     state.userHolding = true;
     cancelAutoHear();
     strike(state, true);
-  });
+  }
+  // Computer keys and MIDI: the newest held note owns the voice, so lifting an
+  // older key while a newer one is down does not cut the newer one off.
+  const heldNotes = [];
+  noteApi.down = (midi, velocity = 0.8) => {
+    const at = heldNotes.indexOf(midi);
+    if (at >= 0) heldNotes.splice(at, 1);
+    heldNotes.push(midi);
+    pressNote(noteNameFromHz(midiToHz(midi)), midiToHz(midi), Math.max(0.05, Math.min(1, velocity / 0.8)));
+  };
+  noteApi.up = (midi) => {
+    const at = heldNotes.indexOf(midi);
+    if (at < 0) return;
+    const newest = at === heldNotes.length - 1;
+    heldNotes.splice(at, 1);
+    if (newest && !heldNotes.length) release();
+  };
   const release = () => {
     primeAudio(state);
     state.userHolding = false;
@@ -1509,7 +1533,7 @@ export function mount(root) {
     setShareStatus('Opened a shared sound.');
   }
 
-  return { receiveHandoff };
+  return { receiveHandoff, noteDown: (midi, velocity) => noteApi.down?.(midi, velocity), noteUp: (midi) => noteApi.up?.(midi) };
 }
 
 function markPlayedNote(root, hz) {
@@ -1827,6 +1851,9 @@ function playMessage(state, type) {
     hardness: state.hardness,
   };
   message.drive = keyDrive(state, message);
+  // A soft MIDI note plays quieter. The level is measured at the knob
+  // velocity, so the voice's timbre does not change with it.
+  if (type === 'down' && state.noteGain > 0 && state.noteGain < 1) message.drive *= state.noteGain;
   return message;
 }
 

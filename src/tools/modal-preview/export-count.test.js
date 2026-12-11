@@ -31,3 +31,37 @@ test('with a URL it beacons once and never throws', () => {
   assert.equal(calls.length, 1);
   assert.equal(countExport(exported, 'designer', docWith('https://x/'), { sendBeacon: () => { throw new Error('x'); } }), false);
 });
+
+import { countEvent, eventPayload, debounceCount, throttleCount } from './export-file.js';
+
+test('use events carry only the event, the object slug and the tab', () => {
+  assert.deepEqual(eventPayload('hear', 'gong'), { event: 'hear', object: 'gong', tool: 'generator' });
+  assert.deepEqual(eventPayload('select', 'Church bell', 'designer'), { event: 'select', object: 'church-bell', tool: 'designer' });
+  assert.deepEqual(eventPayload('select', ''), { event: 'select', object: 'custom', tool: 'generator' });
+  assert.equal(eventPayload('pageview', 'gong'), null);
+  // No mode key: the pre-round-7 worker drops these instead of counting an export.
+  assert.equal('mode' in eventPayload('hear', 'gong'), false);
+});
+
+test('use events beacon only with a count URL', () => {
+  const sent = [];
+  const nav = { sendBeacon: (u, b) => { sent.push(u); return true; } };
+  assert.equal(countEvent('hear', 'gong', 'generator', docWith(''), nav), false);
+  assert.equal(countEvent('hear', 'gong', 'generator', docWith('https://x/'), nav), true);
+  assert.equal(countEvent('bogus', 'gong', 'generator', docWith('https://x/'), nav), false);
+  assert.equal(sent.length, 1);
+});
+
+test('object picks are debounced and Hear presses throttled', () => {
+  let pending = null;
+  const timers = { setTimeout: (f) => { pending = f; return 1; }, clearTimeout: () => { pending = null; } };
+  const sent = [];
+  const pick = debounceCount((o) => sent.push(o), 1500, timers);
+  pick('gong'); pick('cymbal'); pick('saw-blade');
+  pending();
+  assert.deepEqual(sent, ['saw-blade']);
+  let now = 0;
+  const hear = throttleCount((o) => sent.push('h:' + o), 750, () => now);
+  hear('gong'); now = 100; hear('gong'); now = 900; hear('gong');
+  assert.deepEqual(sent, ['saw-blade', 'h:gong', 'h:gong']);
+});

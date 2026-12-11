@@ -180,6 +180,50 @@ export function countPayload(exported, mode) {
   return { object: m ? m[1].slice(0, 48) : 'custom', mode, limit: exported?.limitHz || 6000 };
 }
 
+// Anonymous use counts for Hear presses and object picks. The body is the
+// event type, the object slug and the tab only. It has no "mode" key, so the
+// export counter deployed before round 7 drops it instead of counting an export.
+export const COUNT_EVENTS = new Set(['hear', 'select']);
+
+export function eventPayload(type, object, tool = 'generator') {
+  if (!COUNT_EVENTS.has(type)) return null;
+  const slug = String(object || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  return { event: type, object: slug || 'custom', tool: tool === 'designer' ? 'designer' : 'generator' };
+}
+
+export function countEvent(type, object, tool = 'generator', doc = globalThis.document, nav = globalThis.navigator) {
+  try {
+    const payload = eventPayload(type, object, tool);
+    const url = doc?.getElementById?.('modal-app')?.dataset?.countUrl || '';
+    if (!payload || !url || typeof nav?.sendBeacon !== 'function') return false;
+    return nav.sendBeacon(url, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
+  } catch {
+    return false;
+  }
+}
+
+// Object picks wait until the visitor settles: only the last pick in a burst counts.
+export function debounceCount(send, waitMs = 1500, timers = globalThis) {
+  let timer = 0;
+  let last = null;
+  return (...args) => {
+    last = args;
+    timers.clearTimeout(timer);
+    timer = timers.setTimeout(() => { timer = 0; send(...last); }, waitMs);
+  };
+}
+
+// Hear presses closer than minMs apart count once.
+export function throttleCount(send, minMs = 750, now = () => Date.now()) {
+  let lastAt = -Infinity;
+  return (...args) => {
+    const t = now();
+    if (t - lastAt < minMs) return false;
+    lastAt = t;
+    return send(...args);
+  };
+}
+
 export function countExport(exported, mode, doc = globalThis.document, nav = globalThis.navigator) {
   try {
     const url = doc?.getElementById?.('modal-app')?.dataset?.countUrl || '';

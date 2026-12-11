@@ -106,9 +106,10 @@ export function mountStudio(root, api) {
     api.applyRecipe(variation, { hear });
     render();
     if (hear) root.querySelector('[data-visualizer]')?.scrollIntoView({ block: 'nearest' });
+    api.onChange?.();
   }
 
-  function pushTurn(prompt, current, { force = false, variations: given = null } = {}) {
+  function pushTurn(prompt, current, { force = false, variations: given = null, step = null, decorate = null, hear = true } = {}) {
     offerAnyway(null);
     let variations = given || describePrompt(prompt, current);
     // Nothing matched: say so, and keep the sound on screen, instead of
@@ -118,7 +119,8 @@ export function mountStudio(root, api) {
       offerAnyway(prompt);
       return false;
     }
-    if (current?.partials?.length && api.decorateVariations) variations = api.decorateVariations(variations, current);
+    const record = decorate ? { ...decorate } : {};
+    if (current?.partials?.length && api.decorateVariations) variations = api.decorateVariations(variations, current, record);
     if (variations[0].reading) setStatus(variations[0].reading);
     else if (!variations[0].recognized && !current) setStatus('No material was named, so this was read as a metal plate.');
     else setStatus('');
@@ -130,21 +132,23 @@ export function mountStudio(root, api) {
       variations,
       selected: 0,
       random: Boolean(variations[0]?.random),
+      // How this turn was made, so a link can rebuild it (see controller.steps).
+      steps: [step?.[0] === 'f' ? ['f', prompt, record.seed ?? 0, record.wild ?? 0] : (step || ['d', prompt])],
     });
     selected = 0;
-    choose(0, true);
+    choose(0, hear);
     return true;
   }
 
   // A fresh description replaces the stack only once a sound is actually
   // applied. An unmatched prompt leaves the previous turn, its cards, and
   // any forward history in place, and repaints the warning.
-  function askFresh(prompt, { force = false, variations = null } = {}) {
+  function askFresh(prompt, { force = false, variations = null, step = null, hear = true } = {}) {
     const keptTurns = turns.slice();
     const keptSelected = selected;
     const keptResultsHidden = Boolean(results?.hidden);
     turns.length = 0;
-    if (pushTurn(prompt, null, { force, variations })) return true;
+    if (pushTurn(prompt, null, { force, variations, step, hear })) return true;
     turns.splice(0, turns.length, ...keptTurns);
     selected = keptSelected;
     render();
@@ -157,7 +161,7 @@ export function mountStudio(root, api) {
     if (pending == null) return;
     const prompt = pending;
     const round = prompt === randomPrompt ? randomRound + 1 : 1;
-    if (!askFresh(prompt, { force: true, variations: randomBodies(prompt, round) })) return;
+    if (!askFresh(prompt, { force: true, variations: randomBodies(prompt, round), step: ['a', prompt, round] })) return;
     randomPrompt = prompt;
     randomRound = round;
     // Keep the button for another body. Any other sound clears it (choose).
@@ -177,21 +181,27 @@ export function mountStudio(root, api) {
     const prompt = chip.dataset.example.trim();
     if (!prompt) return;
     askText.value = prompt;
-    askFresh(prompt);
+    askFresh(prompt, { step: ['d', prompt] });
   });
-  root.querySelector('[data-more-variations]')?.addEventListener('click', () => {
+  // Adds cards to the top turn. replaySeed is set only when a link rebuilds it.
+  function addMore(replay = null) {
     const turn = turns[turns.length - 1];
-    if (!turn || turn.variations.length >= VARIATION_CAP) return;
+    if (!turn || turn.variations.length >= VARIATION_CAP) return false;
     const base = turn.variations[turn.selected] || turn.variations[0];
     const wild = Number(root.querySelector('[data-gen-wild]')?.value || 0);
-    if (wild >= 0.7 && api.moreWild) {
-      const cards = api.moreWild();
+    const wildStep = replay ? replay[0] === 'mw' : wild >= 0.7;
+    if (wildStep && api.moreWild) {
+      const record = replay ? { seed: replay[1] } : {};
+      const cards = api.moreWild(record);
       if (cards?.length) {
         offerAnyway(null);
         turn.variations.push(...cards);
+        turn.steps?.push(['mw', record.seed]);
         render();
-        return;
+        api.onChange?.();
+        return true;
       }
+      if (replay) return false;
     }
     const prompt = turn.thread[turn.thread.length - 1] || '';
     const more = moreVariations(prompt, turn.variations, base);
@@ -199,12 +209,16 @@ export function mountStudio(root, api) {
     if (!extra.length) {
       const moreButton = root.querySelector('[data-more-variations]');
       if (moreButton) moreButton.hidden = true;
-      return;
+      return false;
     }
     offerAnyway(null);
     turn.variations.push(...extra);
+    turn.steps?.push(['m']);
     render();
-  });
+    api.onChange?.();
+    return true;
+  }
+  root.querySelector('[data-more-variations]')?.addEventListener('click', () => { addMore(); });
   askText.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -230,7 +244,7 @@ export function mountStudio(root, api) {
       setStatus('Say what should change.');
       return;
     }
-    if (pushTurn(prompt, turn.variations[selected])) refineText.value = '';
+    if (pushTurn(prompt, turn.variations[selected], { step: ['f'] })) refineText.value = '';
   });
 
   function stepBack() {
@@ -265,21 +279,26 @@ export function mountStudio(root, api) {
     choose(Number(hear.dataset.hear), true);
   });
 
-  root.querySelector('[data-starters]')?.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-starter]');
-    if (!button) return;
-    const recipe = STARTERS[Number(button.dataset.starter)];
-    if (!recipe) return;
+  function applyStarter(index, hear = true) {
+    const recipe = STARTERS[index];
+    if (!recipe) return false;
     offerAnyway(null);
     turns.length = 0;
     future.length = 0;
     selected = 0;
-    turns.push({ thread: [recipe.name], variations: [recipe], selected: 0 });
+    turns.push({ thread: [recipe.name], variations: [recipe], selected: 0, steps: [['s', index]] });
     results.hidden = true;
-    api.applyRecipe(recipe, { hear: true });
+    api.applyRecipe(recipe, { hear });
     if (nameInput) nameInput.value = recipe.name;
     setSoundActions(true);
     setStatus(recipe.line);
+    api.onChange?.();
+    return true;
+  }
+  root.querySelector('[data-starters]')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-starter]');
+    if (!button) return;
+    applyStarter(Number(button.dataset.starter));
   });
 
   nameInput?.addEventListener('input', () => {
@@ -309,7 +328,7 @@ export function mountStudio(root, api) {
       const previous = turns[turns.length - 1];
       if (previous) previous.selected = selected;
       future.length = 0;
-      turns.push({ thread: [prompt], variations, selected: 0 });
+      turns.push({ thread: [prompt], variations, selected: 0, steps: [['d', prompt]] });
       selected = 0;
       if (variations[0].reading) setStatus(variations[0].reading);
       choose(0, hear);
@@ -318,15 +337,62 @@ export function mountStudio(root, api) {
     current() {
       return turns[turns.length - 1]?.variations[selected] || null;
     },
-    showTurn(prompt, variations, hear = true) {
+    showTurn(prompt, variations, hear = true, step = null) {
       const previous = turns[turns.length - 1];
       if (previous) previous.selected = selected;
       future.length = 0;
-      turns.push({ thread: [prompt], variations, selected: 0 });
+      turns.push({ thread: [prompt], variations, selected: 0, steps: step ? [step] : null });
       selected = 0;
       if (variations[0]?.reading) setStatus(variations[0].reading);
       choose(0, hear);
       return variations;
+    },
+    // The steps that rebuild the turns on screen (not Forward), or null when
+    // one of them cannot be rebuilt.
+    steps() {
+      const out = [];
+      for (const turn of turns) {
+        if (!turn.steps) return null;
+        out.push(...turn.steps);
+        if (turn.selected) out.push(['c', turn.selected]);
+      }
+      return out;
+    },
+    // Rebuilds turns from steps, quietly. Returns false at the first step that
+    // does not apply; the caller then falls back to the default sound.
+    replay(steps, { applyObject, roll } = {}) {
+      for (const step of steps) {
+        const kind = step[0];
+        let ok = false;
+        if (kind === 'd') {
+          askText.value = step[1];
+          ok = askFresh(step[1], { step: ['d', step[1]], hear: false });
+        } else if (kind === 'a') {
+          ok = askFresh(step[1], { force: true, variations: randomBodies(step[1], step[2]), step: ['a', step[1], step[2]], hear: false });
+        } else if (kind === 's') {
+          ok = applyStarter(step[1], false);
+        } else if (kind === 'f') {
+          const turn = turns[turns.length - 1];
+          ok = Boolean(turn) && pushTurn(step[1], turn.variations[selected], { step: ['f'], decorate: { seed: step[2], wild: step[3] }, hear: false });
+        } else if (kind === 'm' || kind === 'mw') {
+          ok = addMore(step);
+        } else if (kind === 'c') {
+          const turn = turns[turns.length - 1];
+          ok = Boolean(turn?.variations[step[1]]);
+          if (ok) choose(step[1], false);
+        } else if (kind === 'o') {
+          ok = Boolean(applyObject?.(step[1]));
+        } else if (kind === 'r') {
+          ok = Boolean(roll?.(step));
+        }
+        if (!ok) return false;
+      }
+      return true;
+    },
+    reset() {
+      turns.length = 0;
+      future.length = 0;
+      selected = 0;
     },
   };
   const starterRoot = root.querySelector('[data-starters]');

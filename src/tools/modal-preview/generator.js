@@ -12,11 +12,14 @@ import { presentShare, shareUrl } from './share.js';
 import { renderRing } from './hear-render.js';
 import { bindVolume, levelForHear, masterOut, ringSeconds } from './hear-level.js';
 import { mountStudio } from './studio.js';
+import { STARTERS } from './recipes.js';
+import { readLinkState, writeLinkState } from './link-state.js';
+import { midiToHz } from './play-input.js';
 import { objectById, searchObjects, sourceLine } from './objects.js';
 import { loadObject, rollObject } from './objects-randomize.js';
 import { chosenObjectState, objectFromSearchEnter, resolveObject, variationFromLoaded } from './objects-chips.js';
 import { assessQuality, createRollHistory, defaultLocks, identityKnobs, pushRoll, redoRoll, rollSound, undoRoll } from './randomize.js';
-import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, countExport, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
+import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, countExport, countEvent, countPayload, debounceCount, throttleCount, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions } from './export-file.js';
 
 const EVERYDAY = [
   'wood block', 'glass bowl', 'gong', 'marimba', 'ceramic bowl', 'prayer bell', 'cowbell',
@@ -850,7 +853,8 @@ export function stopPreviousHear(audioState, samples) {
   return false;
 }
 
-function playSnapshot(audioState, snap) {
+// gain scales a played note (MIDI velocity); Hear itself passes 1.
+function playSnapshot(audioState, snap, gain = 1) {
   const AudioCtx = audioContextClass();
   if (!AudioCtx || !snap?.partials?.length) return;
   prepareAudioSession();
@@ -874,7 +878,13 @@ function playSnapshot(audioState, snap) {
   else buffer.getChannelData(0).set(samples);
   const source = ctx.createBufferSource();
   source.buffer = buffer;
-  source.connect(masterOut(ctx) || ctx.destination);
+  const out = masterOut(ctx) || ctx.destination;
+  if (gain > 0 && gain < 1) {
+    const level = ctx.createGain();
+    level.gain.value = gain;
+    level.connect(out);
+    source.connect(level);
+  } else source.connect(out);
   source.start();
   audioState.source = source;
 }
@@ -1040,7 +1050,28 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     if (exportWhere) exportWhere.hidden = true;
   }
 
-  function showSnap(variation, { hear = false } = {}) {
+  // Hear shows a small "Starting audio" cue while the AudioContext starts, and
+  // clears it once the context runs (or after a few seconds, when the silent
+  // mode hint takes over).
+  function cueStarting() {
+    const ctx = audioState.ctx;
+    if (!hearButton || !ctx || ctx.state === 'running') return;
+    hearButton.dataset.starting = '';
+    hearButton.setAttribute('aria-busy', 'true');
+    let timer = 0;
+    const clear = () => {
+      delete hearButton.dataset.starting;
+      hearButton.removeAttribute('aria-busy');
+      ctx.removeEventListener?.('statechange', check);
+      clearTimeout(timer);
+    };
+    const check = () => { if (ctx.state === 'running') clear(); };
+    ctx.addEventListener?.('statechange', check);
+    timer = setTimeout(clear, 4000);
+    check();
+  }
+
+  function showSnap(variation, { hear = false, fundamental = 0, gain = 1 } = {}) {
     const snap = snapshotVariation(variation);
     audioState.snap = snap;
     if (hearButton) hearButton.disabled = false;
@@ -1051,7 +1082,8 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     paintCurrent(null);
     if (hear) {
       audioState.strike = performance.now();
-      playSnapshot(audioState, snap);
+      playSnapshot(audioState, fundamental > 0 ? { ...snap, fundamental } : snap, gain);
+      cueStarting();
       kickGenObject();
     }
   }
@@ -1062,18 +1094,25 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       showSnap(variation, { hear });
       adoptShownObject(variation);
     },
+    onChange() { scheduleLink(); },
     setName() {},
     profileFromState() { return null; },
-    decorateVariations(variations, current) {
-      seed = (seed + 1) >>> 0;
-      return dressVariations(variations, seed, Number(wild?.value || 0), current);
+    decorateVariations(variations, current, record = {}) {
+      // A link replays the seed and wildness this refine used.
+      seed = Number.isInteger(record.seed) ? record.seed >>> 0 : (seed + 1) >>> 0;
+      const wildness = Number.isFinite(record.wild) ? record.wild : Number(wild?.value || 0);
+      record.seed = seed;
+      record.wild = wildness;
+      return dressVariations(variations, seed, wildness, current);
     },
     openInDesigner(variation) {
       if (!openInDesigner) return;
       openInDesigner(snapshotVariation(variation));
     },
-    moreWild() {
-      const next = (Date.now() ^ (session.seed = (session.seed + 1) >>> 0)) >>> 0;
+    moreWild(record = {}) {
+      session.seed = (session.seed + 1) >>> 0;
+      const next = Number.isInteger(record.seed) ? record.seed >>> 0 : (Date.now() ^ session.seed) >>> 0;
+      record.seed = next;
       const card = makeWildCard(session, next);
       return card ? [card] : [];
     },
@@ -1082,7 +1121,11 @@ export function mountGenerator(root, { openInDesigner } = {}) {
   const wildOut = root.querySelector('[data-gen-wild-out]');
   wild?.addEventListener('input', () => {
     if (wildOut) wildOut.textContent = Number(wild.value).toFixed(2);
+    scheduleLink();
   });
+  const countHear = throttleCount((object) => countEvent('hear', object, 'generator'));
+  const countSelect = debounceCount((object) => countEvent('select', object, 'generator'));
+  let replaying = false;
   hearButton?.addEventListener('click', () => {
     const variation = controller?.current();
     if (!variation) {
@@ -1090,6 +1133,7 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       return;
     }
     showSnap(variation, { hear: true });
+    try { countHear(countPayload(exportFromSound(audioState.snap), 'generator').object); } catch { /* counting never matters */ }
   });
   bindVolume(root.querySelector('[data-gen-volume]'), root.querySelector('[data-gen-volume-out]'));
   root.querySelector('[data-gen-export]')?.addEventListener('click', () => {
@@ -1108,6 +1152,18 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       if (status) status.textContent = 'Describe a sound first.';
       return;
     }
+    // The address already holds the steps behind this sound. Copy it.
+    const link = writeLink();
+    if (link.soundOk) {
+      await presentShare(location.href, {
+        status,
+        field: root.querySelector('[data-gen-share-fallback]'),
+        message: 'Link copied',
+      });
+      return;
+    }
+    // Steps that cannot be rebuilt (a very long history): fall back to the
+    // full-sound link, which opens in the designer.
     const snap = snapshotVariation(variation);
     const profile = {
       name: snap.name,
@@ -1144,6 +1200,7 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       }
       const age = audioState.strike ? (performance.now() - audioState.strike) / 1000 : null;
       paintCurrent(audioState.strike ? age : null);
+      scheduleLink();
       if (object && audioState.strike) kickGenObject();
       else if (object) ensureGenIdle();
       else if (audioState.idle) {
@@ -1251,10 +1308,10 @@ export function mountGenerator(root, { openInDesigner } = {}) {
   }
 
   function applyChosenObject(object, { hear = true } = {}) {
-    if (!object) return;
+    if (!object) return false;
     const loaded = loadObject(object);
     const variation = variationFromLoaded(object, loaded);
-    if (!variation) return;
+    if (!variation) return false;
     session.objectId = object.id;
     session.objectKnobs = loaded.knobs;
     const featured = root.querySelector(`[data-gen-object-id="${object.id}"]`)?.closest('[data-gen-object-rest]');
@@ -1264,7 +1321,9 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     const query = root.querySelector('[data-gen-object-q]');
     if (query) query.value = object.name;
     closeObjectSearch();
-    controller?.showTurn(object.name, [variation], hear);
+    controller?.showTurn(object.name, [variation], hear, ['o', object.id]);
+    if (!replaying) countSelect(object.id);
+    return true;
   }
 
   function showObjectMatches() {
@@ -1337,21 +1396,65 @@ export function mountGenerator(root, { openInDesigner } = {}) {
   });
 
   root.querySelector('[data-examples]')?.addEventListener('click', (event) => {
-    if (event.target.closest('[data-example]')) clearChosenObject();
+    const chip = event.target.closest('[data-example]');
+    if (!chip) return;
+    clearChosenObject();
+    countSelect(chip.dataset.example);
   });
   root.querySelector('[data-ask-btn]')?.addEventListener('click', () => clearChosenObject());
   root.querySelector('[data-starters]')?.addEventListener('click', (event) => {
-    if (event.target.closest('[data-starter]')) clearChosenObject();
+    const button = event.target.closest('[data-starter]');
+    if (!button) return;
+    clearChosenObject();
+    const recipe = STARTERS[Number(button.dataset.starter)];
+    if (recipe) countSelect(recipe.name);
   });
 
-  root.querySelector('[data-gen-roll]')?.addEventListener('click', () => {
+  // A roll keeps its seed, wildness and object, so a link can replay it.
+  function rollWith(step, hear) {
     seed = (seed + 1) >>> 0;
-    const wildness = Number(wild?.value || 0);
-    const object = session.objectId ? objectById(session.objectId) : null;
-    const rolled = rollGenerator(session, { wildness, seed: (Date.now() ^ seed) >>> 0, object });
+    const [, rollSeed, wildness, objectId] = step;
+    const object = objectId ? objectById(objectId) : null;
+    if (objectId && !object) return false;
+    const rolled = rollGenerator(session, { wildness, seed: rollSeed, object });
     writeSource(object);
-    controller?.showTurn(rolled.prompt, rolled.turn.variations, true);
+    controller?.showTurn(rolled.prompt, rolled.turn.variations, hear, step);
+    return true;
+  }
+  root.querySelector('[data-gen-roll]')?.addEventListener('click', () => {
+    const wildness = Number(wild?.value || 0);
+    const rollSeed = (Date.now() ^ ((seed + 1) >>> 0)) >>> 0;
+    rollWith(['r', rollSeed, wildness, session.objectId && objectById(session.objectId) ? session.objectId : ''], true);
   });
+
+  // The page address follows the generator: tab, view, wildness and the steps
+  // behind the sound. replaceState only, so Back still leaves the page.
+  let linkTimer = 0;
+  function currentTool() {
+    return document.querySelector('[data-tool-tab][aria-selected="true"]')?.dataset.toolTab === 'designer' ? 'designer' : 'generator';
+  }
+  function writeLink() {
+    clearTimeout(linkTimer);
+    linkTimer = 0;
+    const view = root.querySelector('.gen-preview [data-view-mode="object"]')?.getAttribute('aria-pressed') === 'true' ? 'object' : 'partials';
+    const link = writeLinkState(location.search, {
+      tool: currentTool(),
+      view,
+      wild: Number(wild?.value ?? 0.3),
+      steps: controller?.steps?.() || null,
+    });
+    const next = location.pathname + link.query + location.hash;
+    if (next !== location.pathname + location.search + location.hash) {
+      try { history.replaceState(history.state, '', next); } catch { /* sandboxed */ }
+    }
+    return link;
+  }
+  function scheduleLink() {
+    if (replaying) return;
+    clearTimeout(linkTimer);
+    linkTimer = setTimeout(writeLink, 250);
+  }
+  document.getElementById('modal-app')?.addEventListener('toolchange', scheduleLink);
   installGestureUnlock(root, () => {
     const ctx = beginAudio(audioState.ctx);
     if (ctx) audioState.ctx = ctx;
@@ -1365,12 +1468,58 @@ export function mountGenerator(root, { openInDesigner } = {}) {
   // First load: start on a church bell, shown but not played, so the
   // visualizer, Hear and Export all have a sound.
   if (!controller?.current()) controller?.showFresh('church bell', false);
+  restoreLink();
   // Redraw when the canvas gets its size, such as when the tab is first shown.
   if (typeof ResizeObserver === 'function' && canvas) {
     new ResizeObserver(() => paintCurrent(null)).observe(canvas);
   }
   requestAnimationFrame(() => paintCurrent(null));
+  if (controller) {
+    // A key or MIDI note: Hear at that pitch. The sound and its export do not change.
+    controller.playNote = (midi, velocity = 0.8) => {
+      const variation = controller.current();
+      if (!variation) return false;
+      showSnap(variation, { hear: true, fundamental: midiToHz(midi), gain: Math.max(0.05, Math.min(1, velocity / 0.8)) });
+      return true;
+    };
+  }
   return controller;
+
+  function restoreLink() {
+    const state = readLinkState(location.search, {
+      starterCount: STARTERS.length,
+      hasObject: (id) => Boolean(objectById(id)),
+    });
+    if (wild) {
+      wild.value = String(state.wild);
+      if (wildOut) wildOut.textContent = state.wild.toFixed(2);
+    }
+    if (state.view === 'object') root.querySelector('.gen-preview [data-view-mode="object"]')?.click();
+    const status = root.querySelector('[data-studio-status]');
+    if (state.steps && controller?.replay) {
+      replaying = true;
+      let ok = false;
+      try {
+        ok = controller.replay(state.steps, {
+          applyObject: (id) => applyChosenObject(objectById(id), { hear: false }),
+          roll: (step) => rollWith(step, false),
+        });
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        controller.reset();
+        clearChosenObject();
+        controller.showFresh('church bell', false);
+        if (status) status.textContent = 'This link could not be opened, so the default sound is shown.';
+      }
+      replaying = false;
+    } else if (state.invalidSound && status) {
+      status.textContent = 'This link could not be opened, so the default sound is shown.';
+    }
+    // Drop a sound key that did not open, so a copied link is not broken too.
+    if (state.invalidSound || (state.steps && status?.textContent.startsWith('This link could not'))) writeLink();
+  }
 }
 
 export function applyHandoff(designer, payload) {
