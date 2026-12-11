@@ -178,11 +178,17 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
         }
       });
 
+      let verifying = false;
       codeForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (verifying) return;
         const field = event.currentTarget.elements.code;
+        const submit = event.currentTarget.querySelector('button[type="submit"]');
         const code = field.value;
+        verifying = true;
+        if (submit) submit.disabled = true;
         status.textContent = 'Signing you in.';
+        let refocus = false;
         try {
           const res = await post('/signin/verify', { code });
           if (res.json.isMember) {
@@ -195,7 +201,7 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
             show(false, 'That account has no active membership.');
           } else if (res.json.error === 'invalid_code' || res.json.error === 'bad_code') {
             status.textContent = 'That code was not accepted. Check it and try again, or ask for a new one.';
-            field.focus();
+            refocus = true;
           } else if (res.json.error === 'code_expired') {
             field.value = '';
             askForEmail();
@@ -207,6 +213,10 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
           }
         } catch {
           status.textContent = 'Sign-in is not available right now. Try again later.';
+        } finally {
+          verifying = false;
+          if (submit) submit.disabled = false;
+          if (refocus) field.focus();
         }
       });
       root.querySelector('[data-code-restart]').addEventListener('click', () => {
