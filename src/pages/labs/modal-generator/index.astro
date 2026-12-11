@@ -25,9 +25,12 @@ const more = moreObjects();
       <div class="plug-preset">
         <button type="button" class="btn" data-plug-prev aria-label="Previous preset">&lsaquo;</button>
         <output class="plug-name" data-plug-name aria-label="Current sound">Church bell</output>
+        <input class="plug-name plug-name-edit" data-plug-name-edit type="text" maxlength="80" aria-label="Saved sound name. Enter keeps it, Escape cancels." hidden>
         <button type="button" class="btn" data-plug-next aria-label="Next preset">&rsaquo;</button>
       </div>
       <button type="button" class="btn" data-plug-save>Save</button>
+      <button type="button" class="btn" data-plug-rename hidden>Rename</button>
+      <button type="button" class="btn" data-plug-delete hidden>Delete</button>
       <button type="button" class="btn" data-plug-copy>Copy link</button>
       <span class="plug-sep" aria-hidden="true"></span>
       <button type="button" class="btn" data-plug-undo disabled>Undo</button>
@@ -1160,6 +1163,83 @@ const more = moreObjects();
     .plug-keys { height: 4.75rem; padding: .35rem .6rem .5rem; }
     .plug-keys :global(.pkey.is-white) { flex: 0 0 2.6rem; }
     .plugin .knob.has-dial > label { min-width: 0; overflow-wrap: anywhere; }
+  }
+
+  /* Polish pass: the whole panel fits the viewport on desktop. The page
+     title and intro keep their words; only their size and spacing change. */
+  @media (min-width: 980px) {
+    :global(main) { padding-top: 1rem; padding-bottom: 1.25rem; }
+    .eyebrow { margin: 0; font-size: .9rem; }
+    .eyebrow :global(a) { min-height: 1.75rem; }
+    h1 { font-size: 1.75rem; margin: 0; }
+    .lede { font-size: .95rem; margin: .25rem 0 0; }
+    #modal-app.plugin { margin-top: .75rem; }
+    .plug-body { height: clamp(22rem, calc(100dvh - 23.5rem), 42rem); }
+  }
+  .plugin #tool-designer [data-keys],
+  .plugin #tool-designer [data-undo],
+  .plugin #tool-designer [data-redo] { display: none; }
+  .plug-keys :global(.pkey.is-pitch)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: .3rem;
+    width: .5rem;
+    height: .5rem;
+    margin-left: -.25rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .plug-keys :global(.pkey.is-black.is-pitch)::after { background: var(--bg); }
+  input.plug-name-edit { font: inherit; font-family: var(--mono); font-size: .9rem; color: inherit; background: var(--card); border-top: 0; border-bottom: 0; border-radius: 0; min-height: 2.75rem; }
+  input.plug-name-edit:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+  input.plug-name-edit[hidden], .plug-name[hidden] { display: none; }
+  #modal-app .plug-bar :global(button.btn[hidden]) { display: none; }
+  /* Notes under the badge: smaller, two lines, the rest behind More. */
+  .plugin .gen-preview .leftout-note:not([hidden]),
+  .plugin .gen-preview .darker-label:not([hidden]) {
+    font-size: .8rem;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .plugin .gen-preview .leftout-note.is-open,
+  .plugin .gen-preview .darker-label.is-open { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  .plugin .gen-preview .note-toggle { flex: 0 0 auto; min-height: 2.75rem; min-width: 2.75rem; font-size: .85rem; }
+  .plugin .gen-preview .note-toggle[hidden] { display: none; }
+
+  @media (min-width: 980px) {
+    .plug-keys { height: 4.25rem; padding-top: .35rem; padding-bottom: .45rem; }
+    .plugin .gen-preview .viz-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .plugin .gen-preview canvas[data-gen-view], .plugin .gen-preview canvas[data-gen-object] {
+      width: clamp(12rem, calc((100dvh - 47rem) * 1.24), 27rem);
+      max-width: 100%;
+    }
+    .plugin .gen-preview .view-switch { margin-bottom: .3rem; }
+    .plugin .gen-preview .view-switch .btn { min-height: 2.25rem; }
+    .plugin .gen-preview .gen-actions { gap: .4rem; }
+    .plugin .gen-preview .knob.volume { flex: 1 1 7rem; min-width: 7rem; }
+    .plugin .gen-preview .export-hint, .plugin .gen-preview .play-hint { font-size: .8rem; line-height: 1.3; }
+    .plugin .gen-preview .export-hint:not([hidden]) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+    }
+    .plugin .gen-preview .export-hint.is-open { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  }
+
+  @media (min-width: 980px) {
+    .plugin .gen-preview .leftout-note:not([hidden]),
+    .plugin .gen-preview .darker-label:not([hidden]),
+    .plugin .gen-preview .export-hint:not([hidden]) { flex: 1 1 calc(100% - 3.4rem); min-width: 0; }
+    .plugin .gen-preview .note-toggle { padding: 0 .3rem; }
   }
 </style>
 

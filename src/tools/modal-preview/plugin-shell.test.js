@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, PRESET_KEY } from './plugin-shell.js';
+import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, renamePreset, deletePreset, PRESET_KEY } from './plugin-shell.js';
 
 const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
 
@@ -91,10 +91,35 @@ test('knob drag: full range per 150 px, shift is ten times finer, clamped', () =
   assert.equal(knobFraction(500, r), 1);
 });
 
+test('rename keeps the state, refuses an empty or taken name, and delete removes only that preset', () => {
+  const storage = memoryStorage();
+  savePreset(storage, { tool: 'generator', name: 'One', state: { a: 1 }, now: 1 });
+  savePreset(storage, { tool: 'generator', name: 'Two', state: { a: 2 }, now: 2 });
+  savePreset(storage, { tool: 'designer', name: 'One', state: { a: 3 }, now: 3 });
+  assert.deepEqual(renamePreset(storage, { tool: 'generator', from: 'One', to: '  Bright  ' }), { ok: true, name: 'Bright' });
+  assert.deepEqual(renamePreset(storage, { tool: 'generator', from: 'Bright', to: 'Two' }), { ok: false, reason: 'taken' });
+  assert.deepEqual(renamePreset(storage, { tool: 'generator', from: 'Bright', to: '   ' }), { ok: false, reason: 'empty' });
+  assert.deepEqual(renamePreset(storage, { tool: 'generator', from: 'Nope', to: 'X' }), { ok: false, reason: 'missing' });
+  assert.deepEqual(renamePreset(storage, { tool: 'designer', from: 'One', to: 'Two' }), { ok: true, name: 'Two' }, 'names are per tool');
+  const gen = presetList([], readPresets(storage), 'generator');
+  assert.deepEqual(gen.map((p) => [p.name, p.state.a]), [['Bright', 1], ['Two', 2]]);
+  assert.equal(deletePreset(storage, { tool: 'generator', name: 'Bright' }), true);
+  assert.equal(deletePreset(storage, { tool: 'generator', name: 'Bright' }), false);
+  assert.deepEqual(presetList([], readPresets(storage), 'generator').map((p) => p.name), ['Two']);
+  assert.equal(readPresets(storage).length, 2, 'the designer preset is untouched');
+});
+
 test('the page keeps one plugin panel with the preset bar, A/B and the key strip', () => {
-  for (const needle of ['data-plug-prev', 'data-plug-next', 'data-plug-name', 'data-plug-save', 'data-plug-copy', 'data-plug-undo', 'data-plug-redo', 'data-plug-ab="a"', 'data-plug-ab="b"', 'data-plug-random', 'data-plug-keys']) {
+  for (const needle of ['data-plug-prev', 'data-plug-next', 'data-plug-name', 'data-plug-save', 'data-plug-copy', 'data-plug-undo', 'data-plug-redo', 'data-plug-ab="a"', 'data-plug-ab="b"', 'data-plug-random', 'data-plug-keys', 'data-plug-rename', 'data-plug-delete', 'data-plug-name-edit']) {
     assert.ok(PAGE.includes(needle), needle);
   }
   assert.doesNotMatch(PAGE, /text-transform:\s*uppercase/);
   assert.doesNotMatch(PAGE, /Inter|Geist|Space Grotesk|Poppins|DM Sans|Manrope|Plus Jakarta|JetBrains Mono|system-ui/);
+});
+
+test('the panel is sized to the viewport and the old pitch buttons and second undo are hidden', () => {
+  assert.match(PAGE, /\.plug-body \{ height: clamp\([^;]*100dvh/);
+  assert.match(PAGE, /\.plugin #tool-designer \[data-keys\],\s*\.plugin #tool-designer \[data-undo\],\s*\.plugin #tool-designer \[data-redo\] \{ display: none; \}/);
+  assert.ok(PAGE.includes('<h1>Modal generator</h1>'), 'the title words are unchanged');
+  assert.ok(PAGE.includes('Hear it, see its partials, and export a profile Zebra 3 can read. Work in progress.'), 'the intro words are unchanged');
 });

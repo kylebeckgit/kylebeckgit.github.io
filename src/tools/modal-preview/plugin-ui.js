@@ -3,7 +3,7 @@
 // through its own controls and its snapshotState/restoreState, so the sound
 // engine, the exports and the links are untouched.
 import { STARTERS } from './recipes.js';
-import { createAB, copyAB, createHistory, dragRaw, knobFraction, presetList, readPresets, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
+import { createAB, copyAB, createHistory, deletePreset, dragRaw, knobFraction, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
 
 const KEY_LOW = 48; // C3
 const KEY_HIGH = 72; // C5
@@ -20,15 +20,18 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   const storage = storageOrNull();
   const q = (sel) => app.querySelector(sel);
   const nameOut = q('[data-plug-name]');
+  const nameEdit = q('[data-plug-name-edit]');
   const status = q('[data-plug-status]');
   const undoButton = q('[data-plug-undo]');
   const redoButton = q('[data-plug-redo]');
+  const renameButton = q('[data-plug-rename]');
+  const deleteButton = q('[data-plug-delete]');
   const abButtons = [...app.querySelectorAll('[data-plug-ab]')];
   const factory = STARTERS.map((recipe) => recipe.name);
   const ctx = {};
   for (const [tool, entry] of Object.entries(tools)) {
     if (!entry?.api?.snapshotState) continue;
-    ctx[tool] = { ...entry, history: createHistory(safeSnap(entry.api)), ab: createAB(), preset: -1, presetName: '', timer: 0, quiet: false };
+    ctx[tool] = { ...entry, history: createHistory(safeSnap(entry.api)), ab: createAB(), preset: -1, savedName: '', dirty: false, timer: 0, quiet: false };
     entry.root.addEventListener('input', () => schedule(tool));
     entry.root.addEventListener('change', () => schedule(tool));
     entry.root.addEventListener('click', (event) => { if (event.target.closest('button, [role="tab"], label')) schedule(tool); });
@@ -39,6 +42,8 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   }
   function say(text) { if (status) status.textContent = text || ''; }
   function current() { return ctx[activeTool()]; }
+  // A/B sides hold the sound and which saved preset it came from.
+  const side = (c) => ({ snap: safeSnap(c.api), saved: c.savedName, dirty: c.dirty });
 
   function schedule(tool) {
     const c = ctx[tool];
@@ -51,7 +56,7 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     if (!c) return;
     c.timer = 0;
     const snap = safeSnap(c.api);
-    if (snap && c.history.commit(snap)) c.presetName = '';
+    if (snap && c.history.commit(snap) && c.savedName) c.dirty = true;
     refresh();
   }
   function load(c, snap) {
@@ -75,34 +80,52 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   function refresh() {
     const c = current();
     if (!c) return;
-    const name = c.presetName || c.api.currentName?.() || 'Untitled';
-    if (nameOut) nameOut.textContent = name;
+    const base = c.savedName || c.api.currentName?.() || 'Untitled';
+    if (nameOut) nameOut.textContent = c.savedName && c.dirty ? base + ', edited' : base;
     if (undoButton) undoButton.disabled = !c.history.canUndo();
     if (redoButton) redoButton.disabled = !c.history.canRedo();
     for (const button of abButtons) button.setAttribute('aria-pressed', String(button.dataset.plugAb === c.ab.active));
+    if (renameButton) renameButton.hidden = !c.savedName;
+    if (deleteButton) { deleteButton.hidden = !c.savedName; if (!c.savedName) resetDelete(); }
   }
 
-  q('[data-plug-undo]')?.addEventListener('click', () => {
+  function undo() {
     const c = current();
     if (c.timer) commit(activeTool());
     const snap = c.history.undo();
-    if (snap) { load(c, snap); say('Undone.'); }
+    if (snap) { load(c, snap); if (c.savedName) c.dirty = true; say('Undone.'); }
     refresh();
-  });
-  q('[data-plug-redo]')?.addEventListener('click', () => {
+  }
+  function redo() {
     const c = current();
     const snap = c.history.redo();
-    if (snap) { load(c, snap); say('Redone.'); }
+    if (snap) { load(c, snap); if (c.savedName) c.dirty = true; say('Redone.'); }
     refresh();
-  });
+  }
+  undoButton?.addEventListener('click', undo);
+  redoButton?.addEventListener('click', redo);
+  // One Undo for the panel. The designer's own list is hidden here, so
+  // Ctrl or Command Z goes to the bar, not to a second history.
+  window.addEventListener('keydown', (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+    const t = event.target;
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.shiftKey) redo();
+    else undo();
+  }, true);
+
   for (const button of abButtons) {
     button.addEventListener('click', () => {
       const c = current();
       if (c.timer) commit(activeTool());
-      const result = switchAB(c.ab, safeSnap(c.api), button.dataset.plugAb);
+      const result = switchAB(c.ab, side(c), button.dataset.plugAb);
       c.ab = result.ab;
       if (result.load) {
-        load(c, result.load);
+        load(c, result.load.snap);
+        c.savedName = result.load.saved;
+        c.dirty = result.load.dirty;
         settle(c);
         say(button.dataset.plugAb === 'a' ? 'Comparing: A.' : 'Comparing: B.');
       }
@@ -111,7 +134,7 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   }
   q('[data-plug-ab-copy]')?.addEventListener('click', () => {
     const c = current();
-    c.ab = copyAB(c.ab, safeSnap(c.api));
+    c.ab = copyAB(c.ab, side(c));
     say('A and B now hold the same sound.');
   });
 
@@ -142,7 +165,8 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     c.preset = index;
     const snap = safeSnap(c.api);
     if (snap) c.history.commit(snap);
-    c.presetName = preset.kind === 'saved' ? preset.name : '';
+    c.savedName = preset.kind === 'saved' ? preset.name : '';
+    c.dirty = false;
     say((index + 1) + ' of ' + list.length + (preset.kind === 'saved' ? ', saved' : ', starter'));
     refresh();
   }
@@ -153,13 +177,81 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     const tool = activeTool();
     const c = ctx[tool];
     if (!storage) { say('This browser does not allow saving.'); return; }
-    const name = savePreset(storage, { tool, name: nameOut?.textContent || c.api.currentName?.(), state: safeSnap(c.api) });
-    c.presetName = name;
+    const name = savePreset(storage, { tool, name: c.savedName || c.api.currentName?.(), state: safeSnap(c.api) });
+    c.savedName = name;
+    c.dirty = false;
     const list = presetList(factory, readPresets(storage), tool);
     c.preset = list.findIndex((p) => p.kind === 'saved' && p.name === name);
     say('Saved ' + name + ' in this browser.');
     refresh();
   });
+
+  // Rename in place: the name turns into a text field. Enter keeps it, Escape
+  // or leaving the field cancels. Delete asks once more on the same button.
+  function stopRename(restoreFocus) {
+    if (!nameEdit || nameEdit.hidden) return;
+    nameEdit.hidden = true;
+    if (nameOut) nameOut.hidden = false;
+    if (restoreFocus) renameButton?.focus();
+  }
+  renameButton?.addEventListener('click', () => {
+    const c = current();
+    if (!c.savedName || !nameEdit) return;
+    resetDelete();
+    nameEdit.value = c.savedName;
+    nameEdit.hidden = false;
+    if (nameOut) nameOut.hidden = true;
+    nameEdit.focus();
+    nameEdit.select();
+  });
+  nameEdit?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); stopRename(true); return; }
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const tool = activeTool();
+    const c = ctx[tool];
+    const result = renamePreset(storage, { tool, from: c.savedName, to: nameEdit.value });
+    if (!result.ok) {
+      say(result.reason === 'taken' ? 'Another saved sound already has that name.' : result.reason === 'empty' ? 'A name cannot be empty.' : 'That saved sound is gone.');
+      return;
+    }
+    c.savedName = result.name;
+    stopRename(true);
+    say('Renamed to ' + result.name + '.');
+    refresh();
+  });
+  nameEdit?.addEventListener('blur', () => stopRename(false));
+  let deleteTimer = 0;
+  function resetDelete() {
+    clearTimeout(deleteTimer);
+    deleteTimer = 0;
+    if (deleteButton && deleteButton.dataset.armed) {
+      delete deleteButton.dataset.armed;
+      deleteButton.textContent = 'Delete';
+    }
+  }
+  deleteButton?.addEventListener('click', () => {
+    const tool = activeTool();
+    const c = ctx[tool];
+    if (!c.savedName) return;
+    if (!deleteButton.dataset.armed) {
+      deleteButton.dataset.armed = '1';
+      deleteButton.textContent = 'Confirm delete';
+      say('Press again to delete ' + c.savedName + '. This only removes it from this browser.');
+      deleteTimer = setTimeout(resetDelete, 4000);
+      return;
+    }
+    const name = c.savedName;
+    resetDelete();
+    deletePreset(storage, { tool, name });
+    c.savedName = '';
+    c.dirty = false;
+    c.preset = -1;
+    say('Deleted ' + name + '. The sound on screen is unchanged.');
+    refresh();
+    q('[data-plug-save]')?.focus();
+  });
+
   q('[data-plug-copy]')?.addEventListener('click', () => {
     const c = current();
     c.root.querySelector(activeTool() === 'generator' ? '[data-gen-share]' : '[data-share]')?.click();
@@ -169,7 +261,35 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     const c = current();
     c.root.querySelector(activeTool() === 'generator' ? '[data-gen-roll]' : '[data-roll]')?.click();
   });
-  app.addEventListener('toolchange', () => { say(''); refresh(); });
+  app.addEventListener('toolchange', () => { say(''); stopRename(false); resetDelete(); refresh(); });
+
+  // Long notes under the badge (partials left out, darker label) are clamped
+  // to two lines so they do not push the column into a scroll. The words are
+  // the same; a More button shows all of it.
+  for (const note of app.querySelectorAll('[data-gen-cutoff-note], [data-gen-darker], [data-gen-export-hint]')) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'link-btn note-toggle';
+    toggle.textContent = 'More';
+    toggle.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    note.after(toggle);
+    const fit = () => {
+      if (note.hidden || !note.textContent) { toggle.hidden = true; return; }
+      const open = note.classList.contains('is-open');
+      if (open) { toggle.hidden = false; return; }
+      toggle.hidden = !(note.scrollHeight > note.clientHeight + 1);
+    };
+    toggle.addEventListener('click', () => {
+      const open = note.classList.toggle('is-open');
+      toggle.textContent = open ? 'Less' : 'More';
+      toggle.setAttribute('aria-expanded', String(open));
+      fit();
+    });
+    new MutationObserver(() => { note.classList.remove('is-open'); toggle.textContent = 'More'; toggle.setAttribute('aria-expanded', 'false'); requestAnimationFrame(fit); })
+      .observe(note, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(note);
+  }
 
   // Key strip: two octaves from C3, played through the same note router as
   // the computer keys and MIDI.
@@ -216,6 +336,23 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     });
     // On phones, start the strip near middle C.
     requestAnimationFrame(() => { const c4 = keyFor.get(60); if (c4 && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = c4.offsetLeft - 8; });
+  }
+  // The designer keeps a selected pitch. Its own note buttons are hidden on
+  // this panel, so the strip shows that pitch with a small marker.
+  const pitchKeys = app.querySelector('[data-tool="designer"] [data-keys]');
+  if (pitchKeys && strip) {
+    const noteMidi = (name) => {
+      const m = /^([A-G])(#?)(-?\d)$/.exec(name || '');
+      if (!m) return null;
+      return ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[m[1]] + (m[2] ? 1 : 0) + (Number(m[3]) + 1) * 12;
+    };
+    const sync = () => {
+      const on = pitchKeys.querySelector('[data-note][aria-pressed="true"]')?.dataset.note;
+      const midi = noteMidi(on);
+      for (const el of keyFor.values()) el.classList.toggle('is-pitch', Number(el.dataset.midiKey) === midi);
+    };
+    new MutationObserver(sync).observe(pitchKeys, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+    sync();
   }
   function mark(midi, on) {
     keyFor.get(midi)?.classList.toggle('is-down', on);

@@ -122,3 +122,28 @@ export function knobFraction(value, { min, max }) {
   if (!(span > 0)) return 0;
   return Math.min(1, Math.max(0, (Number(value) - Number(min)) / span));
 }
+
+const cleanName = (name) => String(name || '').trim().slice(0, 80);
+
+// Renames a saved preset. Returns { ok, name, reason }. A name that another
+// saved preset of the same tool already uses is refused, so nothing is lost.
+export function renamePreset(storage, { tool, from, to }) {
+  const next = cleanName(to);
+  if (!next) return { ok: false, reason: 'empty' };
+  const list = readPresets(storage);
+  const at = list.findIndex((p) => p.tool === tool && p.name === from);
+  if (at < 0) return { ok: false, reason: 'missing' };
+  if (next === from) return { ok: true, name: next };
+  if (list.some((p) => p.tool === tool && p.name === next)) return { ok: false, reason: 'taken' };
+  list[at] = { ...list[at], name: next };
+  storage?.setItem(PRESET_KEY, JSON.stringify(list));
+  return { ok: true, name: next };
+}
+
+export function deletePreset(storage, { tool, name }) {
+  const list = readPresets(storage);
+  const kept = list.filter((p) => !(p.tool === tool && p.name === name));
+  if (kept.length === list.length) return false;
+  storage?.setItem(PRESET_KEY, JSON.stringify(kept));
+  return true;
+}

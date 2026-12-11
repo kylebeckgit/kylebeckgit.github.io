@@ -1454,7 +1454,7 @@ export function mount(root) {
     densityChoice = count;
   }
 
-  function receiveHandoff(payload) {
+  function receiveHandoff(payload, { history = true } = {}) {
     if (!payload?.partials?.length) return;
     const controls = sanitizeControls(payload.controls || {});
     state.carried = carryControls(controls);
@@ -1511,7 +1511,7 @@ export function mount(root) {
       gainDb: partial.gainDb,
       decay: partial.decay,
     }));
-    pushHistory();
+    if (history) pushHistory();
     state.profilePartials = copy;
     state.partials = copy;
     state.custom = true;
@@ -1617,7 +1617,8 @@ export function mount(root) {
   }
   function restoreState(snap) {
     if (!snap?.profile?.partials?.length) return false;
-    receiveHandoff(snap.profile);
+    // The plugin bar owns undo, so a restore adds nothing to this tool's own list.
+    receiveHandoff(snap.profile, { history: false });
     for (const [name, value] of Object.entries(snap.knobs || {})) {
       const el = root.querySelector('[data-' + name + ']');
       if (!el || el.value === String(value)) continue;
@@ -1635,7 +1636,7 @@ export function mount(root) {
     loadStarter: (index) => {
       const recipe = STARTERS[index];
       if (!recipe) return false;
-      applyRecipe(recipe, { hear: false });
+      applyRecipe(recipe, { hear: false, history: false });
       const nameInput = root.querySelector('[data-name]');
       if (nameInput) nameInput.value = recipe.name;
       return true;
