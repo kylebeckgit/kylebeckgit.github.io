@@ -80,15 +80,23 @@ export function cutoffNote(partials, options = {}) {
   return leftOutNote(partialsLeftOut(partials, options), { moved: exportMovesRow(partials, options), limitHz: options.limitHz });
 }
 
-// Real cymbals, gongs, saw blades, and glass bowls ring far above 6 kHz, so
-// even a few dropped rows make these clearly darker than the object. Other
-// bodies (wine glass, marimba, singing bowl, plate) sound close enough.
-const DARKER_OBJECT_IDS = { 'saw-blade': 'saw blade', cymbal: 'cymbal', 'bowed-cymbal': 'cymbal' };
+// Real cymbals, gongs, saw blades, glass bowls and bells ring far above 6 kHz,
+// so even a few dropped rows make these clearly darker than the object. Bars,
+// marimba and the generic plate sound close enough at 6 kHz.
+const DARKER_OBJECT_IDS = {
+  'saw-blade': 'saw blade', cymbal: 'cymbal', 'bowed-cymbal': 'cymbal',
+  'singing-bowl': 'singing bowl', 'church-bell': 'church bell', 'wine-glass': 'wine glass',
+};
 const DARKER_NAMES = [
   [/\bcymbals?\b|\bhi-?\s?hat\b/, 'cymbal'],
   [/\bgong\b|\btam[\s-]?tam\b/, 'gong'],
   [/\bsaw\s?blade\b|\bcircular saw\b/, 'saw blade'],
   [/^soft glass bowl$/, 'glass bowl'],
+  // Round 7: the bells and blades whose bright rings are measured real.
+  [/^wine glass$/, 'wine glass'],
+  [/^prayer bell$/, 'prayer bell'],
+  [/^gamelan pot$/, 'gamelan pot'],
+  [/^bowed plate$/, 'bowed plate'],
 ];
 
 export function darkerObject(sound) {
@@ -112,10 +120,22 @@ function khz(limitHz) {
 // extended Zebra bias (engine.js ZEBRA_HIGH_ROW_BIAS_EXT and g(f)). No level
 // makeup: Zebra 3.0.2 normalizes GainDB, so a constant offset changes nothing
 // (measured: +1.2 dB on every glass bowl row moved the render 0.02 dB).
+//
+// Round 7 adds the bells, bowls and blades that passed the same gate (see
+// DECISION.md): singing bowl, church bell, wine glass, prayer bell, gamelan
+// pot, bowed plate and the saw blade object. Bars, kalimba, daxophone,
+// lithophone, slinky and the generic designer presets stay at 6 kHz.
 const RAISED_LIMITS = {
   gong: { limitHz: 14000 },
   cymbal: { limitHz: 14000 },
   'glass bowl': { limitHz: 14000 },
+  'singing bowl': { limitHz: 14000 },
+  'church bell': { limitHz: 14000 },
+  'wine glass': { limitHz: 14000 },
+  'prayer bell': { limitHz: 14000 },
+  'gamelan pot': { limitHz: 14000 },
+  'bowed plate': { limitHz: 14000 },
+  'saw blade': { limitHz: 14000 },
 };
 
 export function exportLimit(sound) {

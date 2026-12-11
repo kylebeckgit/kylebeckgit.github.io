@@ -38,12 +38,11 @@ const METALLIC = {
   'saw blade': objectVariation('saw-blade'),
   'glass bowl': STARTERS.find((starter) => starter.name === 'Soft glass bowl'),
 };
+// Round 7: wine glass, singing bowl object, prayer bell, gamelan pot and bowed
+// plate moved to 14 kHz; see round7.test.js. FINE keeps the 6 kHz bodies.
 const FINE = {
-  'wine glass': describePrompt('wine glass', null)[0],
-  'wine glass object': objectVariation('wine-glass'),
   marimba: describePrompt('wooden marimba bar', null)[0],
   'singing bowl': describePrompt('singing bowl', null)[0],
-  'singing bowl object': objectVariation('singing-bowl'),
   plate: describePrompt('metal plate', null)[0],
   'church bell': describePrompt('church bell', null)[0],
 };
@@ -56,8 +55,8 @@ test('cymbal, gong, saw blade and soft glass bowl get a darker-than-real label w
     assert.equal(left.count, leftOutForSnap(snap, variation));
     // Round 6: the label shows only when something audible is left out.
     // Gong and cymbal export to 14 kHz and keep every row; the saw blade
-    // object is published only up to 6 kHz. The glass bowl still drops rows
-    // above 14 kHz.
+    // object now also exports to 14 kHz (round 7). The glass bowl still drops
+    // rows above 14 kHz.
     if (noun !== 'glass bowl') {
       assert.equal(left.count, 0, noun);
       assert.equal(left.label, '', noun);
@@ -67,7 +66,7 @@ test('cymbal, gong, saw blade and soft glass bowl get a darker-than-real label w
     assert.equal(left.label, 'Darker than a real glass bowl: this profile stops at 14 kHz, so ' + left.count + ' partials of its bright ring are left out.');
   }
   assert.equal(darkerLabel({ name: 'Circular saw blade', objectName: 'Circular saw blade' }, 3),
-    'Darker than a real saw blade: this profile stops at 6 kHz, so 3 partials of its bright ring are left out.');
+    'Darker than a real saw blade: this profile stops at 14 kHz, so 3 partials of its bright ring are left out.');
   assert.equal(darkerLabel({ name: 'Gong', objectName: 'Gong' }, 1),
     'Darker than a real gong: this profile stops at 14 kHz, so 1 partial of its bright ring is left out.');
   assert.equal(darkerLabel({ name: 'Gong', objectName: 'Gong' }, 0), '');
@@ -127,7 +126,8 @@ test('the generator count reads the rows the export reads, solved shape included
   const variation = objectVariation('saw-blade');
   const snap = snapshotVariation(variation);
   // A shape solve rewrites the snapshot rows; the count must follow them.
-  snap.partials = snap.partials.map((partial, index) => (index === 3 ? { ...partial, ratio: 20 } : partial));
+  // Round 7: the saw blade cut is 14 kHz, so the moved row goes past it.
+  snap.partials = snap.partials.map((partial, index) => (index === 3 ? { ...partial, ratio: 40 } : partial));
   assert.equal(leftOutForSnap(snap, variation), 1);
   assert.equal(exportFromSound(snap).partials.length, snap.partials.length - 1);
 });

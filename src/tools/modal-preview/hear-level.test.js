@@ -263,13 +263,18 @@ test('Hear drops rows above 6 kHz the same way the file does', () => {
 });
 
 test('a body that already has partials is cut in Hear at the same rows as its file', () => {
-  const bowl = snapshotVariation(loadObjectVariation(objectById('singing-bowl')));
+  // A plain body (no object identity) keeps the 6 kHz cut; the singing bowl
+  // object itself is cut at 14 kHz since round 7 and keeps all its rows.
+  const bowl = { ...snapshotVariation(loadObjectVariation(objectById('singing-bowl'))), objectId: '', objectName: 'Body', name: 'Body' };
   const capAt = bowl.referenceHz > 0 ? bowl.referenceHz : A4_HZ;
   const above = bowl.partials.filter((partial) => partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ && partial.gainDb > -90);
   assert.ok(above.length > 0);
   const heard = partialsForHear(bowl, SR);
   assert.equal(heard.some((partial) => partial.ratio * capAt > ZEBRA_PARTIAL_LIMIT_HZ), false);
   assert.deepEqual(heard.map((partial) => partial.ratio), exportFromSound(bowl).partials.map((partial) => partial.ratio));
+  const raisedBowl = snapshotVariation(loadObjectVariation(objectById('singing-bowl')));
+  assert.equal(partialsForHear(raisedBowl, SR).length > heard.length, true);
+  assert.deepEqual(partialsForHear(raisedBowl, SR).map((partial) => partial.ratio), exportFromSound(raisedBowl).partials.map((partial) => partial.ratio));
   const glass = snapshotVariation(loadObjectVariation(objectById('wine-glass')));
   const heardGlass = partialsForHear(glass, SR);
   const atA4 = audiblePartials(glass.partials, { fundamental: glass.fundamental, sampleRate: SR });
