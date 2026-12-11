@@ -7,14 +7,13 @@ import { STARTERS } from '../../../tools/modal-preview/recipes.js';
 const featured = featuredObjects();
 const more = moreObjects();
 ---
-<Base title="Modal generator" path="/labs/modal-generator/" description="Shape a Zebra 3 modal profile, hear it, and download the file Zebra reads. Work in progress.">
+<Base title="Modal Resonator Suite" path="/labs/modal-generator/" description="Shape a Zebra 3 modal profile, hear it, and download the file Zebra reads. Work in progress.">
   <p class="eyebrow"><a href="/labs/">Labs</a></p>
-  <h1>Modal generator</h1>
-  <p class="lede">Hear it, see its partials, and export a profile Zebra 3 can read. Work in progress.</p>
+  <h1>Modal Resonator Suite</h1>
+  <p class="lede">A set of tools to build modal profiles for Zebra 3.</p>
 
   <div id="modal-app" data-count-url="https://modal-count.kbsound.workers.dev/count" class="plugin">
     <div class="plug-head">
-      <p class="plug-brand">Modal<span class="plug-maker">Kyle Beck</span></p>
       <div class="tool-switch" role="tablist" aria-label="Tools">
         <button type="button" class="tool-tab" role="tab" id="tab-designer" data-tool-tab="designer" aria-controls="tool-designer" aria-selected="false">Modal designer</button>
         <button type="button" class="tool-tab" role="tab" id="tab-generator" data-tool-tab="generator" aria-controls="tool-generator" aria-selected="true">Modal generator</button>
@@ -436,7 +435,6 @@ const more = moreObjects();
     <div class="plug-keys" data-plug-keys role="group" aria-label="Keyboard, C3 to C5"></div>
   </div>
 
-  <p class="quiet made-by">Made by Kyle Beck. Hear <a href="https://www.youtube.com/@kylebeckx">my jams on YouTube</a>, or browse <a href="/packs/zebra3-themes-vol1/">Zebra 3 themes</a>.</p>
 </Base>
 
 <style>
@@ -1122,8 +1120,6 @@ const more = moreObjects();
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
-#modal-app .plug-brand { margin: 0; font-family: var(--head); font-stretch: var(--head-stretch); font-weight: var(--head-weight); font-size: 1.05rem; white-space: nowrap; }
-#modal-app .plug-maker { color: var(--muted); font-family: var(--body); font-weight: 500; font-size: .8rem; margin-left: .4rem; }
 #modal-app .tool-switch { margin: 0; border: 0; gap: .15rem; }
 #modal-app .tool-tab { min-height: 2.75rem; margin: 0; padding: 0 .7rem; font-size: .92rem; border-bottom-width: 2px; }
 #modal-app .tool-tab:hover { color: var(--fg); }
@@ -1209,7 +1205,7 @@ const more = moreObjects();
   border-radius: 0;
   background: var(--lcd-bg);
   color: var(--lcd-fg);
-  font-family: var(--mono);
+  font-family: var(--body);
   font-size: .86rem;
   white-space: nowrap;
   overflow: hidden;
@@ -1249,7 +1245,6 @@ const more = moreObjects();
 
 /* Body */
 #modal-app .plug-body { position: relative; padding: .8rem .9rem; }
-#modal-app.plugin .made-by { margin: 0; }
 #modal-app.plugin [data-gen-share] { display: none; }
 #modal-app .plug-keys {
   position: sticky;
@@ -1491,7 +1486,6 @@ const more = moreObjects();
 @media (max-width: 720px) {
   #modal-app.plugin { margin-left: -.6rem; margin-right: -.6rem; }
   #modal-app .plug-head { padding: 0 .6rem; }
-  #modal-app .plug-maker, #modal-app .plug-brand { display: none; }
   #modal-app .plug-bar { flex-wrap: nowrap; overflow-x: auto; gap: .3rem; padding: .35rem .6rem; }
   #modal-app .plug-preset { flex: 0 0 13.5rem; }
   #modal-app .plug-sep { display: none; }

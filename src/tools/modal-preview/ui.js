@@ -18,6 +18,7 @@ import { decodeProfile } from './studio.js';
 import { decodeShare, presentShare, sharedPitch, shareUrl } from './share.js';
 import { SILENT_MODE_HINT, audioContextClass, beginAudio, installGestureUnlock, playSilentUnlock, prepareAudioSession, resumeInGesture } from './audio-session.js';
 import { darkerLabel, decayBadgeText, downloadExport, exportFromSound, exportLimit, exportMovesRow, leftOutNote, partialsLeftOut, showExportInstructions, countExport } from './export-file.js';
+import { pageExportLimit, allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from './export-limit.js';
 
 // Last-note priority for computer keys and MIDI, and a separate owner for the
 // on-screen pointer. held is newest-last, and each entry keeps the velocity of
@@ -74,6 +75,7 @@ export function createHeldNotes({ onPlay, onRelease }) {
 }
 
 export function mount(root) {
+  pageExportLimit(); // starts the members check at page load
   const noteApi = {};
   const flatTrack = trackFlatModes(() => {
     syncShapeSound();
@@ -1119,7 +1121,7 @@ export function mount(root) {
     input.closest('tr')?.classList.add('is-selected');
   });
 
-  root.querySelector('[data-export]').addEventListener('click', () => {
+  root.querySelector('[data-export]').addEventListener('click', async () => {
     const named = root.querySelector('[data-name]')?.value?.trim();
     const description = (named && named !== 'Modal profile' ? named : '')
       || root.querySelector('[data-ask]')?.value
@@ -1131,6 +1133,10 @@ export function mount(root) {
       fundamental: heardOptions().fundamental,
       referenceHz: heardOptions().referenceHz,
     }, { sampleRate: heardOptions().sampleRate });
+    const exportWhere = root.querySelector('[data-export-where]');
+    const allowed = allowProfileExport(exported);
+    if (allowed !== true && !(await allowed)) { showExportLimitMessage(exportWhere); return; }
+    hideExportLimitMessage(exportWhere);
     downloadExport(exported);
     countExport(exported, 'designer');
     const hint = root.querySelector('[data-export-hint]');

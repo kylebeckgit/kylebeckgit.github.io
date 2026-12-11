@@ -3,7 +3,7 @@ import test from 'node:test';
 import { performance } from 'node:perf_hooks';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { aimSlices, clampCamera, createFitMotion, createSliceMotion, defaultCamera, detuneT, followFit, frameMotion, hitPartial, layoutTriangles, paintModalView, PLANE, sampleSlices, sliceFromPartial, spaceByLog, worldOf } from './modal-view.js';
+import { aimSlices, clampCamera, createFitMotion, createSliceMotion, decayStrandSegments, defaultCamera, detuneT, followFit, frameMotion, hitPartial, layoutTriangles, measureFit, paintModalView, PLANE, sampleSlices, sliceFromPartial, spaceByLog, worldOf } from './modal-view.js';
 import { shapePartials } from './shape.js';
 import { rollSound } from './randomize.js';
 
@@ -291,7 +291,8 @@ function assertOwnDecayCurves(partials, label) {
     }
     assert.ok(curve[curve.length - 1].y < curve[0].y * 0.2, `${label} partial ${row.index} does not fall`);
     const zLen = curve[curve.length - 1].z - curve[0].z;
-    scales.push(zLen / row.slice.seconds);
+    // Fixed log-time axis: length follows log2(seconds), not seconds.
+    scales.push(zLen / Math.max(1e-6, Math.log2(Math.max(0.05, row.slice.seconds) / 0.05)));
     starts.push(curve[0].x);
   }
   const distinct = new Set(starts.map((x) => x.toFixed(4)));
@@ -425,6 +426,25 @@ function shotContext(width, height) {
     set globalCompositeOperation(value) {},
   };
 }
+
+test('lengthening one decay does not move the frame or the other tails', () => {
+  const slicesFor = (last) => [0.2, 1, last].map((decay, index) => sliceFromPartial({
+    ratio: index + 1,
+    gainDb: -6 * index,
+    decay,
+  }));
+  const camera = defaultCamera();
+  const fitA = measureFit(slicesFor(2), camera, 800, 520, 0);
+  const fitB = measureFit(slicesFor(40), camera, 800, 520, 0);
+  assert.equal(fitA.scale, fitB.scale);
+  assert.equal(fitA.cx, fitB.cx);
+  assert.equal(fitA.cy, fitB.cy);
+  const short = decayStrandSegments(slicesFor(2), camera, 800, 520, 0);
+  const long = decayStrandSegments(slicesFor(40), camera, 800, 520, 0);
+  assert.deepEqual(short[0], long[0]);
+  assert.deepEqual(short[1], long[1]);
+  assert.ok(long[2].depth > short[2].depth);
+});
 
 test('each long partial has its own decay curve', () => {
   const rolls = [

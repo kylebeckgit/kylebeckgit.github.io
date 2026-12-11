@@ -68,8 +68,8 @@ export const PLANE = {
   span: 8.4,
   height: 2.15,
   depth: 3.15,
-  // World length of the decay axis for the longest partial. Every other
-  // curve is this times its decay / the longest decay.
+  // World length of the fixed decay axis (0.05 s to 60 s). A tail takes
+  // the log fraction of this, and the frame always includes the whole axis.
   decayReach: 9.2,
   // Exponential drop across a curve, in nepers. The tip is about a tenth
   // of the bar, so the fall reads and the line does not collapse to a dot.
@@ -253,11 +253,12 @@ export function measureFit(slices, camera, width, height, detune = 0) {
   let minY = Infinity;
   let maxY = -Infinity;
   const list = slices?.length ? slices : [sliceFromPartial({ ratio: 1, gainDb: 0, decay: 1 })];
-  const clock = longestSeconds(list);
   for (const slice of list) {
     if (!slice || (slice.alpha < 0.04 && slice.height < 0.02 && slice.depth < 0.02)) continue;
     const world = worldOf(slice, detune);
-    const tail = decayCurveWorld(slice, detune, clock);
+    // Frame the whole axis, not this tail. Lengthening a decay can only
+    // draw a longer curve inside the same box, so the comb does not zoom.
+    const tail = decayCurveWorld({ ...slice, seconds: DECAY_SCALE_MAX_SECONDS }, detune);
     const samples = [
       { x: world.x, y: 0, z: 0 },
       { x: world.x, y: world.y, z: 0 },
@@ -470,20 +471,32 @@ function longestSeconds(slices) {
   return max;
 }
 
-// One decay curve per partial. z is proportional to that row's decay.
-// Level falls exponentially in y, from the bar top toward the floor.
-// A stub floor keeps short decays visible. It sits under a quarter of the
-// longest decay, so curves at or above that quarter stay proportional.
-function drawShape(seconds, maxSeconds) {
-  const rel = Math.max(0.02, seconds) / Math.max(0.05, maxSeconds);
-  return { rel };
+// Stroke weight for one tail. Same fixed log time as the curve length, so
+// the weight follows this tail only and a neighbor's decay does not restyle it.
+function drawShape(seconds) {
+  return { rel: decayTimeFraction(seconds) };
+}
+
+// Fixed log-time scale. The shortest tail drawn (0.05 s) is the start of
+// the axis and DECAY_SCALE_MAX_SECONDS fills it. The scale never depends on
+// the other partials, so it holds still while knobs move: turning Decay up
+// can only lengthen tails. Log time keeps short tails visible and long
+// ones (up to the 60 s shape cap) on screen.
+export const DECAY_SCALE_MIN_SECONDS = 0.05;
+export const DECAY_SCALE_MAX_SECONDS = 60;
+
+export function decayTimeFraction(seconds) {
+  const s = Math.max(DECAY_SCALE_MIN_SECONDS, Number(seconds) || DECAY_SCALE_MIN_SECONDS);
+  const f = Math.log2(s / DECAY_SCALE_MIN_SECONDS) / Math.log2(DECAY_SCALE_MAX_SECONDS / DECAY_SCALE_MIN_SECONDS);
+  return Math.min(1, Math.max(0, f));
 }
 
 export function decayCurveWorld(slice, detune = 0, maxSeconds = 0) {
   const world = worldOf(slice, detune);
   const seconds = Math.max(0.05, Number(slice?.seconds) || 0.2);
-  const longest = Math.max(seconds, Number(maxSeconds) || 0);
-  const rel = seconds / longest;
+  // Absolute time on the fixed log scale above, so the picture does not
+  // depend on the longest tail and Decay moves every tail the same way.
+  const rel = decayTimeFraction(seconds);
   const reach = PLANE.decayReach;
   const zLen = Math.max(reach * rel, reach * 0.1);
   const fall = PLANE.decayFall;

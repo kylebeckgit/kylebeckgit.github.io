@@ -12,6 +12,7 @@ import { presentShare, shareUrl } from './share.js';
 import { renderRing } from './hear-render.js';
 import { bindVolume, levelForHear, masterOut, ringSeconds } from './hear-level.js';
 import { mountStudio } from './studio.js';
+import { pageExportLimit, allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from './export-limit.js';
 import { STARTERS } from './recipes.js';
 import { readLinkState, writeLinkState } from './link-state.js';
 import { midiToHz } from './play-input.js';
@@ -920,6 +921,7 @@ function playSnapshot(audioState, snap, gain = 1) {
 }
 
 export function mountGenerator(root, { openInDesigner } = {}) {
+  pageExportLimit(); // starts the members check at page load
   const flatTrack = trackFlatModes(() => paintCurrent(null));
   if (!root || typeof document === 'undefined') return null;
   const canvas = root.querySelector('[data-gen-view]');
@@ -1166,10 +1168,13 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     try { countHear(countPayload(exportFromSound(audioState.snap), 'generator').object); } catch { /* counting never matters */ }
   });
   bindVolume(root.querySelector('[data-gen-volume]'), root.querySelector('[data-gen-volume-out]'));
-  root.querySelector('[data-gen-export]')?.addEventListener('click', () => {
+  root.querySelector('[data-gen-export]')?.addEventListener('click', async () => {
     const variation = controller?.current();
     if (!variation) return;
     const exported = exportFromSound(snapshotVariation(variation));
+    const allowed = allowProfileExport(exported);
+    if (allowed !== true && !(await allowed)) { showExportLimitMessage(exportWhere); return; }
+    hideExportLimitMessage(exportWhere);
     downloadExport(exported);
     countExport(exported, 'generator');
     if (exportHint) exportHint.hidden = true;
