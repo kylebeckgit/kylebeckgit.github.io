@@ -200,8 +200,9 @@ test('strand length grows with decay and stays out of neighboring posts', () => 
   const length = (segment) => Math.hypot(segment.end.x - segment.start.x, segment.end.y - segment.start.y);
   const longest = length(segments[0]);
   const shortest = length(segments[segments.length - 1]);
-  assert.ok(longest > shortest * 2.4, `decay length ${longest.toFixed(1)} vs ${shortest.toFixed(1)}`);
-  assert.ok(segments[0].depth > segments[segments.length - 1].depth * 2.4);
+  // Fixed log-time decay axis: the longest tail is still well over twice the shortest.
+  assert.ok(longest > shortest * 2, `decay length ${longest.toFixed(1)} vs ${shortest.toFixed(1)}`);
+  assert.ok(segments[0].depth > segments[segments.length - 1].depth * 2);
   const narrow = { ...BASE, density: 256, decay: 1, decayKf: -1, detune: 1 };
   const packed = shaped(narrow);
   const packedSlices = combHeights(packed.map((partial) => sliceFromPartial(partial, 1)), narrow.position);

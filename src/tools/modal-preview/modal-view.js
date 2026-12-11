@@ -479,11 +479,26 @@ function drawShape(seconds, maxSeconds) {
   return { rel };
 }
 
+// Fixed log-time scale. The shortest tail drawn (0.05 s) is the start of
+// the axis and DECAY_SCALE_MAX_SECONDS fills it. The scale never depends on
+// the other partials, so it holds still while knobs move: turning Decay up
+// can only lengthen tails. Log time keeps short tails visible and long
+// ones (up to the 60 s shape cap) on screen.
+export const DECAY_SCALE_MIN_SECONDS = 0.05;
+export const DECAY_SCALE_MAX_SECONDS = 60;
+
+export function decayTimeFraction(seconds) {
+  const s = Math.max(DECAY_SCALE_MIN_SECONDS, Number(seconds) || DECAY_SCALE_MIN_SECONDS);
+  const f = Math.log2(s / DECAY_SCALE_MIN_SECONDS) / Math.log2(DECAY_SCALE_MAX_SECONDS / DECAY_SCALE_MIN_SECONDS);
+  return Math.min(1, Math.max(0, f));
+}
+
 export function decayCurveWorld(slice, detune = 0, maxSeconds = 0) {
   const world = worldOf(slice, detune);
   const seconds = Math.max(0.05, Number(slice?.seconds) || 0.2);
-  const longest = Math.max(seconds, Number(maxSeconds) || 0);
-  const rel = seconds / longest;
+  // Absolute time on the fixed log scale above, so the picture does not
+  // depend on the longest tail and Decay moves every tail the same way.
+  const rel = decayTimeFraction(seconds);
   const reach = PLANE.decayReach;
   const zLen = Math.max(reach * rel, reach * 0.1);
   const fall = PLANE.decayFall;

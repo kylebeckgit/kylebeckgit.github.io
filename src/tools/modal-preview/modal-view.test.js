@@ -291,7 +291,8 @@ function assertOwnDecayCurves(partials, label) {
     }
     assert.ok(curve[curve.length - 1].y < curve[0].y * 0.2, `${label} partial ${row.index} does not fall`);
     const zLen = curve[curve.length - 1].z - curve[0].z;
-    scales.push(zLen / row.slice.seconds);
+    // Fixed log-time axis: length follows log2(seconds), not seconds.
+    scales.push(zLen / Math.max(1e-6, Math.log2(Math.max(0.05, row.slice.seconds) / 0.05)));
     starts.push(curve[0].x);
   }
   const distinct = new Set(starts.map((x) => x.toFixed(4)));

@@ -155,6 +155,6 @@ test('the panel is sized to the viewport; help, duplicates and the old pitch but
   assert.ok(PAGE.includes('data-plug-help'), 'Help toggle');
   assert.match(PAGE, /\.plug-keys \{\s*position: sticky;/, 'the key strip stays reachable in short windows');
   assert.match(PAGE, /#tool-designer \[data-keys\],\s*#modal-app\.plugin #tool-designer \[data-undo\]|#tool-designer \[data-keys\]/);
-  assert.ok(PAGE.includes('<h1>Modal generator</h1>'), 'the title words are unchanged');
-  assert.ok(PAGE.includes('Hear it, see its partials, and export a profile Zebra 3 can read. Work in progress.'), 'the intro words are unchanged');
+  assert.ok(PAGE.includes('<h1>Modal Resonator Suite</h1>'), 'the title words are the ones Kyle chose');
+  assert.ok(PAGE.includes('A set of tools to build modal profiles for Zebra 3.'), 'the intro words are the ones Kyle chose');
 });
