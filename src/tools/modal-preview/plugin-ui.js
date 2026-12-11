@@ -3,7 +3,7 @@
 // through its own controls and its snapshotState/restoreState, so the sound
 // engine, the exports and the links are untouched.
 import { STARTERS } from './recipes.js';
-import { createAB, copyAB, createHistory, deletePreset, dragRaw, knobFraction, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
+import { createAB, copyAB, createHistory, deletePreset, dragRaw, keyVelocity, touchIntent, TOUCH_HOLD_MS, knobFraction, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
 
 const KEY_LOW = 48; // C3
 const KEY_HIGH = 72; // C5
@@ -252,6 +252,12 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     q('[data-plug-save]')?.focus();
   });
 
+  const helpButton = q('[data-plug-help]');
+  helpButton?.addEventListener('click', () => {
+    const on = app.classList.toggle('show-help');
+    helpButton.setAttribute('aria-pressed', String(on));
+  });
+
   q('[data-plug-copy]')?.addEventListener('click', () => {
     const c = current();
     c.root.querySelector(activeTool() === 'generator' ? '[data-gen-share]' : '[data-share]')?.click();
@@ -311,18 +317,50 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
       mark(held, false);
       held = null;
     };
+    // Where on the key the pointer landed sets the velocity: soft at the top.
+    const velocityAt = (key, clientY) => {
+      const r = key.getBoundingClientRect();
+      return keyVelocity(r.height > 0 ? (clientY - r.top) / r.height : 1);
+    };
+    const press = (key, velocity) => {
+      release();
+      held = Number(key.dataset.midiKey);
+      noteDown?.(held, velocity);
+      mark(held, true);
+    };
+    // A touch waits briefly: if the finger travels it is a swipe to scroll the
+    // strip and no note sounds. A quick tap sounds on lift, a hold sounds
+    // after the delay.
+    let pending = null;
+    const clearPending = () => { if (pending) { clearTimeout(pending.timer); pending = null; } };
     strip.addEventListener('pointerdown', (event) => {
       const key = event.target.closest('[data-midi-key]');
       if (!key) return;
+      if (event.pointerType === 'touch') {
+        clearPending();
+        const velocity = velocityAt(key, event.clientY);
+        pending = { id: event.pointerId, key, velocity, x: event.clientX, y: event.clientY, timer: setTimeout(() => { const p = pending; pending = null; if (p) press(p.key, p.velocity); }, TOUCH_HOLD_MS) };
+        return;
+      }
       event.preventDefault();
-      release();
-      held = Number(key.dataset.midiKey);
       try { strip.setPointerCapture?.(event.pointerId); } catch { /* no pointer */ }
-      noteDown?.(held, 0.8);
-      mark(held, true);
+      press(key, velocityAt(key, event.clientY));
     });
-    strip.addEventListener('pointerup', release);
-    strip.addEventListener('pointercancel', release);
+    strip.addEventListener('pointermove', (event) => {
+      if (pending && pending.id === event.pointerId && touchIntent(event.clientX - pending.x, event.clientY - pending.y) === 'pan') clearPending();
+    });
+    strip.addEventListener('pointerup', (event) => {
+      if (pending && pending.id === event.pointerId) {
+        const p = pending;
+        clearPending();
+        press(p.key, p.velocity);
+        setTimeout(release, 180);
+        return;
+      }
+      release();
+    });
+    strip.addEventListener('pointercancel', () => { clearPending(); release(); });
+    strip.addEventListener('contextmenu', (event) => event.preventDefault());
     strip.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       const key = event.target.closest('[data-midi-key]');
@@ -359,6 +397,7 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   }
 
   for (const input of app.querySelectorAll('[data-dial]')) dialFor(input);
+  for (const lock of app.querySelectorAll('.knob > .lock')) lock.parentElement.classList.add('has-dial');
   refresh();
   return { refresh, mark };
 }

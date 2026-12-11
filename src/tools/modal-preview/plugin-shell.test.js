@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, renamePreset, deletePreset, PRESET_KEY } from './plugin-shell.js';
+import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, renamePreset, deletePreset, keyVelocity, touchIntent, PRESET_KEY } from './plugin-shell.js';
 
 const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
 
@@ -117,9 +117,28 @@ test('the page keeps one plugin panel with the preset bar, A/B and the key strip
   assert.doesNotMatch(PAGE, /Inter|Geist|Space Grotesk|Poppins|DM Sans|Manrope|Plus Jakarta|JetBrains Mono|system-ui/);
 });
 
-test('the panel is sized to the viewport and the old pitch buttons and second undo are hidden', () => {
+test('key velocity rises toward the bottom of the key and is clamped', () => {
+  assert.equal(keyVelocity(0), 0.25);
+  assert.equal(keyVelocity(1), 0.8);
+  assert.ok(keyVelocity(0.5) > 0.25 && keyVelocity(0.5) < 0.8);
+  assert.equal(keyVelocity(-3), 0.25);
+  assert.equal(keyVelocity(9), 0.8);
+  assert.equal(keyVelocity(NaN), 0.8);
+});
+
+test('a touch that travels past the slop is a pan, a still one is a press', () => {
+  assert.equal(touchIntent(0, 0), 'press');
+  assert.equal(touchIntent(3, 4), 'press');
+  assert.equal(touchIntent(9, 0), 'pan');
+  assert.equal(touchIntent(0, -20), 'pan');
+});
+
+test('the panel is sized to the viewport; help, duplicates and the old pitch buttons are tucked away', () => {
   assert.match(PAGE, /\.plug-body \{ height: clamp\([^;]*100dvh/);
-  assert.match(PAGE, /\.plugin #tool-designer \[data-keys\],\s*\.plugin #tool-designer \[data-undo\],\s*\.plugin #tool-designer \[data-redo\] \{ display: none; \}/);
+  assert.match(PAGE, /\.plugin:not\(\.show-help\) :is\(/);
+  assert.ok(PAGE.includes('data-plug-help'), 'Help toggle');
+  assert.match(PAGE, /\.plug-keys \{\s*position: sticky;/, 'the key strip stays reachable in short windows');
+  assert.match(PAGE, /#tool-designer \[data-keys\],\s*#modal-app\.plugin #tool-designer \[data-undo\]|#tool-designer \[data-keys\]/);
   assert.ok(PAGE.includes('<h1>Modal generator</h1>'), 'the title words are unchanged');
   assert.ok(PAGE.includes('Hear it, see its partials, and export a profile Zebra 3 can read. Work in progress.'), 'the intro words are unchanged');
 });

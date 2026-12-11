@@ -147,3 +147,21 @@ export function deletePreset(storage, { tool, name }) {
   storage?.setItem(PRESET_KEY, JSON.stringify(kept));
   return true;
 }
+
+// Key strip. Velocity comes from where the key is struck: near the top is soft,
+// near the bottom is full, as on a plugin keyboard. 0.8 is the strip's
+// full-gain value, the same one the note router treats as gain 1.
+export const VEL_SOFT = 0.25;
+export const VEL_FULL = 0.8;
+export function keyVelocity(fraction) {
+  const f = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 1));
+  return Number((VEL_SOFT + (VEL_FULL - VEL_SOFT) * f).toFixed(3));
+}
+
+// A touch that moves more than the slop before the hold delay is a pan, not
+// a note. Mouse and pen never wait.
+export const TOUCH_HOLD_MS = 140;
+export const TOUCH_SLOP = 8;
+export function touchIntent(dx, dy, slop = TOUCH_SLOP) {
+  return Math.hypot(dx, dy) > slop ? 'pan' : 'press';
+}
