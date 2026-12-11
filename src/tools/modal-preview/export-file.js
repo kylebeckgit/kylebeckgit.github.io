@@ -86,6 +86,7 @@ export function cutoffNote(partials, options = {}) {
 const DARKER_OBJECT_IDS = {
   'saw-blade': 'saw blade', cymbal: 'cymbal', 'bowed-cymbal': 'cymbal',
   'singing-bowl': 'singing bowl', 'church-bell': 'church bell', 'wine-glass': 'wine glass',
+  hubcap: 'hubcap',
 };
 const DARKER_NAMES = [
   [/\bcymbals?\b|\bhi-?\s?hat\b/, 'cymbal'],
@@ -123,8 +124,9 @@ function khz(limitHz) {
 //
 // Round 7 adds the bells, bowls and blades that passed the same gate (see
 // DECISION.md): singing bowl, church bell, wine glass, prayer bell, gamelan
-// pot, bowed plate and the saw blade object. Bars, kalimba, daxophone,
-// lithophone, slinky and the generic designer presets stay at 6 kHz.
+// pot, bowed plate, the saw blade object and (Kyle, Dec 11) the hubcap
+// object. Bars, kalimba, daxophone, lithophone, slinky and the generic
+// designer presets stay at 6 kHz.
 const RAISED_LIMITS = {
   gong: { limitHz: 14000 },
   cymbal: { limitHz: 14000 },
@@ -136,6 +138,7 @@ const RAISED_LIMITS = {
   'gamelan pot': { limitHz: 14000 },
   'bowed plate': { limitHz: 14000 },
   'saw blade': { limitHz: 14000 },
+  hubcap: { limitHz: 14000 },
 };
 
 export function exportLimit(sound) {

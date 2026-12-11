@@ -9,11 +9,11 @@ import { variationFromLoaded } from './objects-chips.js';
 import { loadObject } from './objects-randomize.js';
 import { describePrompt, STARTERS } from './recipes.js';
 
-const RAISED_OBJECTS = ['singing-bowl', 'church-bell', 'wine-glass', 'saw-blade', 'cymbal', 'bowed-cymbal'];
+const RAISED_OBJECTS = ['singing-bowl', 'church-bell', 'wine-glass', 'saw-blade', 'hubcap', 'cymbal', 'bowed-cymbal'];
 const objectVariation = (object) => variationFromLoaded(object, loadObject(object));
 const starter = (name) => STARTERS.find((entry) => entry.name === name);
 
-test('singing bowl, church bell, wine glass and saw blade objects export to 14 kHz, like the cymbals', () => {
+test('singing bowl, church bell, wine glass, saw blade and hubcap objects export to 14 kHz, like the cymbals', () => {
   for (const id of RAISED_OBJECTS) {
     const object = OBJECTS.find((entry) => entry.id === id);
     assert.ok(object, id);
@@ -41,7 +41,7 @@ test('every other object, the bars and the designer presets stay at 6 kHz', () =
 
 test('rows at or under 6 kHz are byte-identical at 14 kHz, for every raised sound', () => {
   const sounds = [
-    ...['singing-bowl', 'church-bell', 'wine-glass', 'saw-blade'].map((id) => objectVariation(OBJECTS.find((entry) => entry.id === id))),
+    ...['singing-bowl', 'church-bell', 'wine-glass', 'saw-blade', 'hubcap'].map((id) => objectVariation(OBJECTS.find((entry) => entry.id === id))),
     ...['Prayer bell', 'Gamelan pot', 'Bowed plate'].map(starter),
     ...describePrompt('wine glass', null),
   ];
@@ -77,7 +77,7 @@ test('the 14 kHz label shows only when something audible is left out, with the r
 });
 
 test('a Randomize roll inside a raised object keeps its 14 kHz cut', () => {
-  for (const id of ['singing-bowl', 'church-bell', 'wine-glass', 'saw-blade']) {
+  for (const id of ['singing-bowl', 'church-bell', 'wine-glass', 'saw-blade', 'hubcap']) {
     const object = OBJECTS.find((entry) => entry.id === id);
     for (const wildness of [0.3, 0.7]) {
       for (let seed = 1; seed <= 6; seed += 1) {

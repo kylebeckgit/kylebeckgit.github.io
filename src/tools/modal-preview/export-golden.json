@@ -549,7 +549,7 @@
   "csv": "5fd1b90da8dbefcf48547f45060c6947f411150de61f6f209da06176c3116012",
   "filename": "car-hubcap-decay63-20261203-02c128.csv",
   "knob": 63,
-  "hint": "In Zebra's Modal Resonator, set Decay to 63 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 63 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "object:brake-drum": {
   "csv": "e7958beba7c947c58c9d2a5453d2886dc95b8c8167779b75070d59b2fedd9781",
