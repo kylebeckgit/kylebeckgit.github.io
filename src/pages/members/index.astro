@@ -122,7 +122,18 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
           if (item.size) li.append(' (' + item.size + ')');
           return li;
         }));
-        if (note) note.textContent = 'These links expire in a few minutes. Sign in again, or use the Polar customer portal, for new ones.';
+        if (note) {
+          note.replaceChildren('These links expire in a few minutes. Sign in again, or use the ');
+          if (portal) {
+            const a = document.createElement('a');
+            a.href = portal;
+            a.textContent = 'Polar customer portal';
+            note.append(a);
+          } else {
+            note.append('Polar customer portal');
+          }
+          note.append(', for new ones.');
+        }
       };
       const describe = (json) => {
         const plan = json.plan === 'year' ? 'yearly' : json.plan === 'month' ? 'monthly' : '';
@@ -171,19 +182,22 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
         event.preventDefault();
         const field = event.currentTarget.elements.code;
         const code = field.value;
-        field.value = '';
         status.textContent = 'Signing you in.';
         try {
           const res = await post('/signin/verify', { code });
           if (res.json.isMember) {
+            field.value = '';
             askForEmail();
             signedIn(res.json);
           } else if (res.json.reason === 'no_active_membership') {
+            field.value = '';
             askForEmail();
             show(false, 'That account has no active membership.');
           } else if (res.json.error === 'invalid_code' || res.json.error === 'bad_code') {
             status.textContent = 'That code was not accepted. Check it and try again, or ask for a new one.';
+            field.focus();
           } else if (res.json.error === 'code_expired') {
+            field.value = '';
             askForEmail();
             status.textContent = 'That code has expired. Ask for a new one.';
           } else if (res.status === 429) {
@@ -218,6 +232,20 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
         }
       };
 
+      // Polar puts the session value in customer_session_token. A bare token is used as-is.
+      const sessionToken = (raw) => {
+        const value = String(raw ?? '').trim();
+        if (!value) return '';
+        try {
+          const url = new URL(value);
+          return new URLSearchParams(url.hash.replace(/^#/, '')).get('customer_session_token')
+            || url.searchParams.get('customer_session_token')
+            || '';
+        } catch {
+          return value;
+        }
+      };
+
       // A link that carries the token in the address is used once, then removed from the address bar.
       const fromAddress = new URLSearchParams(location.hash.replace(/^#/, '')).get('customer_session_token')
         || new URLSearchParams(location.search).get('customer_session_token');
@@ -236,12 +264,23 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
       root.querySelector('[data-signin-form]').addEventListener('submit', (event) => {
         event.preventDefault();
         const field = event.currentTarget.elements.link;
-        const value = field.value;
+        const token = sessionToken(field.value);
+        if (!token) {
+          status.textContent = 'That sign-in link was not accepted. It may have expired. Open a new one from the Polar customer portal.';
+          return;
+        }
         field.value = '';
-        signIn(value);
+        signIn(token);
       });
-      root.querySelector('[data-signout]').addEventListener('click', () => {
-        call('/signout', { method: 'POST' }).finally(() => show(false, 'You are signed out.'));
+      root.querySelector('[data-signout]').addEventListener('click', async () => {
+        status.textContent = 'Signing you out.';
+        try {
+          const res = await fetch(worker + '/signout', { method: 'POST', credentials: 'include' });
+          if (res.ok) show(false, 'You are signed out.');
+          else status.textContent = 'Sign-out is not available right now. Try again later.';
+        } catch {
+          status.textContent = 'Sign-out is not available right now. Try again later.';
+        }
       });
     }
   </script>
