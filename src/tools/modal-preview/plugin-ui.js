@@ -91,15 +91,35 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
 
   function undo() {
     const c = current();
+    if (!c) return;
     if (c.timer) commit(activeTool());
     const snap = c.history.undo();
-    if (snap) { load(c, snap); if (c.savedName) c.dirty = true; say('Undone.'); }
+    if (!snap) { refresh(); return; }
+    if (load(c, snap)) {
+      if (c.savedName) c.dirty = true;
+      say('Undone.');
+    } else {
+      c.history.redo();
+      const back = c.history.present;
+      if (back) load(c, back);
+      say('That step could not be restored.');
+    }
     refresh();
   }
   function redo() {
     const c = current();
+    if (!c) return;
     const snap = c.history.redo();
-    if (snap) { load(c, snap); if (c.savedName) c.dirty = true; say('Redone.'); }
+    if (!snap) { refresh(); return; }
+    if (load(c, snap)) {
+      if (c.savedName) c.dirty = true;
+      say('Redone.');
+    } else {
+      c.history.undo();
+      const back = c.history.present;
+      if (back) load(c, back);
+      say('That step could not be restored.');
+    }
     refresh();
   }
   undoButton?.addEventListener('click', undo);
@@ -119,16 +139,24 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   for (const button of abButtons) {
     button.addEventListener('click', () => {
       const c = current();
+      if (!c) return;
       if (c.timer) commit(activeTool());
       const result = switchAB(c.ab, side(c), button.dataset.plugAb);
-      c.ab = result.ab;
-      if (result.load) {
-        load(c, result.load.snap);
-        c.savedName = result.load.saved;
-        c.dirty = result.load.dirty;
-        settle(c);
-        say(button.dataset.plugAb === 'a' ? 'Comparing: A.' : 'Comparing: B.');
+      if (!result.load) {
+        c.ab = result.ab;
+        refresh();
+        return;
       }
+      if (!load(c, result.load.snap)) {
+        say('That side could not be loaded.');
+        refresh();
+        return;
+      }
+      c.ab = result.ab;
+      c.savedName = result.load.saved;
+      c.dirty = result.load.dirty;
+      settle(c);
+      say(button.dataset.plugAb === 'a' ? 'Comparing: A.' : 'Comparing: B.');
       refresh();
     });
   }
@@ -146,6 +174,7 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     if (index < 0) return;
     const preset = list[index];
     if (c.timer) commit(tool);
+    const before = safeSnap(c.api);
     c.quiet = true;
     let ok = false;
     try {
@@ -161,7 +190,12 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     c.quiet = false;
     clearTimeout(c.timer);
     c.timer = 0;
-    if (!ok) { say('That preset could not be loaded.'); return; }
+    if (!ok) {
+      if (before) load(c, before);
+      say('That preset could not be loaded.');
+      refresh();
+      return;
+    }
     c.preset = index;
     const snap = safeSnap(c.api);
     if (snap) c.history.commit(snap);
@@ -311,7 +345,10 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     strip.innerHTML = parts.join('');
     for (const el of strip.querySelectorAll('[data-midi-key]')) keyFor.set(Number(el.dataset.midiKey), el);
     let held = null;
+    let tapOff = 0;
     const release = () => {
+      clearTimeout(tapOff);
+      tapOff = 0;
       if (held == null) return;
       noteUp?.(held);
       mark(held, false);
@@ -335,31 +372,45 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     const clearPending = () => { if (pending) { clearTimeout(pending.timer); pending = null; } };
     strip.addEventListener('pointerdown', (event) => {
       const key = event.target.closest('[data-midi-key]');
-      if (!key) return;
+      if (!key || event.button > 0) return;
+      // Capture so a finger that slides off the strip still delivers pointerup.
+      // Without that, the note stays held and a pending tap can start later
+      // and never stop. Touch is not preventDefault'd, so the strip can still
+      // scroll sideways. The window listeners cover a capture that does not stick.
+      if (event.pointerType !== 'touch') event.preventDefault();
+      try { strip.setPointerCapture(event.pointerId); } catch { /* watched on window */ }
+      const velocity = velocityAt(key, event.clientY);
       if (event.pointerType === 'touch') {
         clearPending();
-        const velocity = velocityAt(key, event.clientY);
         pending = { id: event.pointerId, key, velocity, x: event.clientX, y: event.clientY, timer: setTimeout(() => { const p = pending; pending = null; if (p) press(p.key, p.velocity); }, TOUCH_HOLD_MS) };
-        return;
+      } else {
+        press(key, velocity);
       }
-      event.preventDefault();
-      try { strip.setPointerCapture?.(event.pointerId); } catch { /* no pointer */ }
-      press(key, velocityAt(key, event.clientY));
+      const id = event.pointerId;
+      const move = (ev) => {
+        if (ev.pointerId !== id) return;
+        if (pending && pending.id === id && touchIntent(ev.clientX - pending.x, ev.clientY - pending.y) === 'pan') clearPending();
+      };
+      const finish = (ev) => {
+        if (ev.pointerId !== id) return;
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', finish, true);
+        window.removeEventListener('pointercancel', finish, true);
+        if (ev.type === 'pointercancel') { clearPending(); release(); return; }
+        if (pending && pending.id === id) {
+          const p = pending;
+          clearPending();
+          press(p.key, p.velocity);
+          // A later key must cancel this tail, or it releases whatever is held.
+          tapOff = setTimeout(release, 180);
+          return;
+        }
+        release();
+      };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', finish, true);
+      window.addEventListener('pointercancel', finish, true);
     });
-    strip.addEventListener('pointermove', (event) => {
-      if (pending && pending.id === event.pointerId && touchIntent(event.clientX - pending.x, event.clientY - pending.y) === 'pan') clearPending();
-    });
-    strip.addEventListener('pointerup', (event) => {
-      if (pending && pending.id === event.pointerId) {
-        const p = pending;
-        clearPending();
-        press(p.key, p.velocity);
-        setTimeout(release, 180);
-        return;
-      }
-      release();
-    });
-    strip.addEventListener('pointercancel', () => { clearPending(); release(); });
     strip.addEventListener('contextmenu', (event) => event.preventDefault());
     strip.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;

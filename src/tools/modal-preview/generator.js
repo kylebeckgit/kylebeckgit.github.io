@@ -1519,26 +1519,41 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     controller.currentName = () => controller.current()?.name || '';
     controller.restoreState = (snap) => {
       if (!Array.isArray(snap?.steps) || !snap.steps.length) return false;
-      if (wild && Number.isFinite(Number(snap.wild))) {
-        wild.value = String(snap.wild);
-        if (wildOut) wildOut.textContent = Number(snap.wild).toFixed(2);
-      }
-      replaying = true;
-      let ok = false;
-      try {
+      const previous = controller.snapshotState();
+      const applySteps = (source) => {
+        if (wild && Number.isFinite(Number(source.wild))) {
+          wild.value = String(source.wild);
+          if (wildOut) wildOut.textContent = Number(source.wild).toFixed(2);
+        }
         controller.reset();
         clearChosenObject();
-        ok = controller.replay(snap.steps, {
+        return controller.replay(source.steps, {
           applyObject: (id) => applyChosenObject(objectById(id), { hear: false }),
           roll: (step) => rollWith(step, false),
         });
+      };
+      replaying = true;
+      let ok = false;
+      try {
+        ok = applySteps(snap);
       } catch {
         ok = false;
       }
+      // A step list that cannot be replayed must leave the sound that was
+      // already on screen. Replacing it with a fresh church bell would make
+      // Undo and preset stepping look like they did nothing.
       if (!ok) {
-        controller.reset();
-        clearChosenObject();
-        controller.showFresh('church bell', false);
+        let rolled = false;
+        try {
+          if (Array.isArray(previous?.steps) && previous.steps.length) rolled = applySteps(previous) !== false;
+        } catch {
+          rolled = false;
+        }
+        if (!rolled) {
+          controller.reset();
+          clearChosenObject();
+          controller.showFresh('church bell', false);
+        }
       }
       replaying = false;
       writeLink();

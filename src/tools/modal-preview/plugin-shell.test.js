@@ -28,6 +28,22 @@ test('undo and redo walk the history and a new change drops redo', () => {
   assert.deepEqual(h.undo(), { n: 1 }, 'settle replaces the present without an entry');
 });
 
+test('settle drops a past or redo copy of the state just loaded', () => {
+  const h = createHistory({ n: 0 });
+  h.commit({ n: 1 });
+  h.commit({ n: 2 });
+  h.settle({ n: 1 });
+  assert.deepEqual(h.present, { n: 1 });
+  assert.deepEqual(h.undo(), { n: 0 }, 'undo skips the copy of the loaded state');
+  assert.equal(h.undo(), null);
+  const redo = createHistory({ n: 0 });
+  redo.commit({ n: 1 });
+  redo.undo();
+  redo.settle({ n: 1 });
+  assert.equal(redo.canRedo(), false, 'redo is not a copy of the loaded state');
+  assert.deepEqual(redo.present, { n: 1 });
+});
+
 test('history keeps at most the limit', () => {
   const h = createHistory(0, 3);
   for (let i = 1; i <= 10; i++) h.commit(i);

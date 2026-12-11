@@ -18,8 +18,15 @@ export function createHistory(present = null, limit = HISTORY_LIMIT) {
     canUndo: () => past.length > 0,
     canRedo: () => future.length > 0,
     // Replaces the present without a history entry, for loads the user did not
-    // make by hand, such as restoring an undo step.
-    settle(state) { present = state; },
+    // make by hand, such as restoring an undo step or the other A/B side.
+    // If that state is already the top of the past or the redo stack, drop
+    // the copy. Otherwise the next Undo or Redo loads the same sound and
+    // spends a real step.
+    settle(state) {
+      present = state;
+      while (past.length && same(past[past.length - 1], present)) past.pop();
+      while (future.length && same(future[future.length - 1], present)) future.pop();
+    },
     commit(state) {
       if (present != null && same(state, present)) return false;
       if (present != null) past.push(present);
