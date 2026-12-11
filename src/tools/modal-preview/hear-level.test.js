@@ -117,17 +117,17 @@ test('the Decay badge reads the knob the file asks for', () => {
 test('the 6 kHz note counts the partials the file leaves out', () => {
   assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 10, gainDb: -6, decay: 1 }]), '');
   assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }]),
-    '1 audible partial above 6 kHz is left out, so this will sound darker than the real object.');
+    '1 partial above 6 kHz that is louder than -90 dB is left out, so this will sound darker than the real object.');
   // Audible rows above 6 kHz count, past Nyquist too. A silent row (-100 dB) does not.
   assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }, { ratio: 20, gainDb: -6, decay: 1 }, { ratio: 30, gainDb: -100, decay: 1 }, { ratio: 80, gainDb: -6, decay: 1 }]),
-    '3 audible partials above 6 kHz are left out, so this will sound darker than the real object.');
+    '3 partials above 6 kHz that are louder than -90 dB are left out, so this will sound darker than the real object.');
   // A lower reference pitch keeps more rows.
   assert.equal(cutoffNote([{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 14, gainDb: -6, decay: 1 }], { referenceHz: 220 }), '');
   for (const prompt of ['cymbal', 'gong']) {
     const variation = describePrompt(prompt, null)[0];
     const snap = snapshotVariation(variation);
     const note = cutoffNote(previewPartials(snap.controls), { fundamental: snap.fundamental, referenceHz: snap.referenceHz });
-    assert.match(note, /^\d+ audible partials above 6 kHz are left out, so this will sound darker than the real object\.$/, prompt);
+    assert.match(note, /^\d+ partials above 6 kHz that are louder than -90 dB are left out, so this will sound darker than the real object\.$/, prompt);
   }
 });
 

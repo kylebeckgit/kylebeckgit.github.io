@@ -72,28 +72,28 @@
   "hint": "In Zebra's Modal Resonator, set Decay to 91 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
  },
  "prompt:gong:0": {
-  "csv": "7e5a4e958f124fdd60f135e85d4d34f9ec8c5883d782a23458dfde7a8e37cdb4",
-  "filename": "gong-decay88-20261203-601f9d.csv",
+  "csv": "7ad3ffed587d063a701412946fc1e0bb51aebe6fe10fc1b915576b9a4011b77c",
+  "filename": "gong-decay88-20261203-0a3bd3.csv",
   "knob": 88,
-  "hint": "In Zebra's Modal Resonator, set Decay to 88 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 88 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:gong:1": {
-  "csv": "fbfae4821811ac92d5826ec1c3a3206744a9326b4a08bfd1171aa7de06be3d69",
-  "filename": "bright-gong-decay87-20261203-1de658.csv",
+  "csv": "3394698a521a85ce6f7b1b147bf3a2a3d6b9f65b9d033c194f93744642edb563",
+  "filename": "bright-gong-decay87-20261203-a3e888.csv",
   "knob": 87,
-  "hint": "In Zebra's Modal Resonator, set Decay to 87 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 87 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:gong:2": {
-  "csv": "2b58a409f9cd953b907d735f2d1fbdb40924f12efcd6e3249341107f5df1ddf8",
-  "filename": "dark-gong-decay80-20261203-070eda.csv",
+  "csv": "ccca6d6b82e8ef85e11d4af34c3cf80f381a0174a83cc1eca637a3eec6fcae6a",
+  "filename": "dark-gong-decay80-20261203-bcb195.csv",
   "knob": 80,
-  "hint": "In Zebra's Modal Resonator, set Decay to 80 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 80 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:gong:3": {
-  "csv": "7e5a4e958f124fdd60f135e85d4d34f9ec8c5883d782a23458dfde7a8e37cdb4",
-  "filename": "long-gong-decay95-20261203-601f9d.csv",
+  "csv": "7ad3ffed587d063a701412946fc1e0bb51aebe6fe10fc1b915576b9a4011b77c",
+  "filename": "long-gong-decay95-20261203-0a3bd3.csv",
   "knob": 95,
-  "hint": "In Zebra's Modal Resonator, set Decay to 95 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 95 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:wooden marimba bar:0": {
   "csv": "c7fa597d85a6283011211880830cfed6f2ffc1375603f7d662ec8c58b2a106aa",
@@ -120,28 +120,28 @@
   "hint": "In Zebra's Modal Resonator, set Decay to 69 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
  },
  "prompt:cymbal:0": {
-  "csv": "2408b0da239828f5e8d8656feaa1141ecacb37a1cc7f0934922e25648680196b",
-  "filename": "cymbal-decay85-20261203-9a73a5.csv",
+  "csv": "4dfaf4b6a7840675d2c26de358905fa27dd5baca92f68bb8da577eed46cf6768",
+  "filename": "cymbal-decay85-20261203-b78acf.csv",
   "knob": 85,
-  "hint": "In Zebra's Modal Resonator, set Decay to 85 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 85 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:cymbal:1": {
-  "csv": "87fb1cfbae50dbc4200ee54b9043d260fed800bcc19b8a4479c57a3cab59b2ef",
-  "filename": "bright-cymbal-decay85-20261203-4dabf3.csv",
+  "csv": "1b5f837773d80bb96d85d497be1c64f1ac4dd40d75641b8d81f0cfc921a994a0",
+  "filename": "bright-cymbal-decay85-20261203-ac295d.csv",
   "knob": 85,
-  "hint": "In Zebra's Modal Resonator, set Decay to 85 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 85 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:cymbal:2": {
-  "csv": "f432dd9c3ec38d6b3e29ecc6623e1bc13750cdf6811f9c84c3a1de422995587a",
-  "filename": "dark-cymbal-decay78-20261203-6f0865.csv",
+  "csv": "3e1d995e06864155dd72ee4afce2c9523111948287d7428e12f7a7ed3e3c6934",
+  "filename": "dark-cymbal-decay78-20261203-7b1761.csv",
   "knob": 78,
-  "hint": "In Zebra's Modal Resonator, set Decay to 78 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 78 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:cymbal:3": {
-  "csv": "2408b0da239828f5e8d8656feaa1141ecacb37a1cc7f0934922e25648680196b",
-  "filename": "long-cymbal-decay95-20261203-9a73a5.csv",
+  "csv": "4dfaf4b6a7840675d2c26de358905fa27dd5baca92f68bb8da577eed46cf6768",
+  "filename": "long-cymbal-decay95-20261203-b78acf.csv",
   "knob": 95,
-  "hint": "In Zebra's Modal Resonator, set Decay to 95 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 95 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "prompt:saw blade:0": {
   "csv": "9f77720f441feddd94f1cb24683e3377bf2cbfb183b064e549c058a3c3abdb18",
@@ -432,10 +432,10 @@
   "hint": "In Zebra's Modal Resonator, set Decay to 29 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
  },
  "starter:Soft glass bowl": {
-  "csv": "48198d1acae45b735dfe6c807d00f793516221383d3f97dc85c7c29504ecf77d",
-  "filename": "soft-glass-bowl-decay64-20261203-3ad981.csv",
+  "csv": "fd954a21ea52b70192f4b8e76147162d58814a87df15f1bb2edd091eea8426cd",
+  "filename": "soft-glass-bowl-decay64-20261203-9ce112.csv",
   "knob": 64,
-  "hint": "In Zebra's Modal Resonator, set Decay to 64 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 64 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "starter:Rosewood bar": {
   "csv": "cb0ee7825866cc73a2de83f440268b5ffa4e72276f07d70c55442fc04cf748df",
@@ -534,16 +534,16 @@
   "hint": "In Zebra's Modal Resonator, set Decay to 72 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
  },
  "object:cymbal": {
-  "csv": "c770072044e210c9231fa008f7491fd64af818eab58b6cb80a461ce1466d811d",
-  "filename": "cymbal-decay66-20261203-dc2313.csv",
+  "csv": "bf742ea128295bd3e785804672e0dc24e42de3142bc25e513fbc0a9b06304013",
+  "filename": "cymbal-decay66-20261203-9411dd.csv",
   "knob": 66,
-  "hint": "In Zebra's Modal Resonator, set Decay to 66 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 66 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "object:bowed-cymbal": {
-  "csv": "071ed610a34b423f16ef1ae1c9365f1844035cfaaf79ddc356434468b976f1e3",
-  "filename": "bowed-cymbal-decay82-20261203-aa82e7.csv",
+  "csv": "48ceb0b93fc92351b9e543185e28bc15aa5e62ee9db1642557a5918332d793bb",
+  "filename": "bowed-cymbal-decay82-20261203-52cd8c.csv",
   "knob": 82,
-  "hint": "In Zebra's Modal Resonator, set Decay to 82 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 6 kHz when the fundamental is A4."
+  "hint": "In Zebra's Modal Resonator, set Decay to 82 and Position to 0 so the ring times match this page. Leave the other modal knobs at 0. Rows stop at 14 kHz when the fundamental is A4."
  },
  "object:hubcap": {
   "csv": "5fd1b90da8dbefcf48547f45060c6947f411150de61f6f209da06176c3116012",

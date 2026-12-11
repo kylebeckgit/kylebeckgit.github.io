@@ -20,7 +20,7 @@ test('String at Tune +48: the note says the file keeps one row moved down to 6 k
   assert.equal(exported.partials[0].ratio.toFixed(4), '13.6364');
   assert.equal(exportMovesRow(tuned, options), true);
   const left = designerLeftOut(tuned, options);
-  assert.equal(left.note, `Nothing here is under 6 kHz, so the file keeps only the lowest partial, moved down to 6 kHz. ${left.count} audible partials above 6 kHz are left out, so this will sound darker than the real object.`);
+  assert.equal(left.note, `Nothing here is under 6 kHz, so the file keeps only the lowest partial, moved down to 6 kHz. ${left.count} partials above 6 kHz that are louder than -90 dB are left out, so this will sound darker than the real object.`);
   // One step lower, a row is really under 6 kHz, so there is no move and no lead.
   const lower = shapePartials(base, { absorb: 0, disperse: 0, decay: 0, decayKf: 0, normalize: 0, tune: 44, density: base.length });
   assert.equal(designerLeftOut(lower, options).moved, false);
@@ -42,7 +42,7 @@ test('a short under-6 kHz row stays at its own ratio and the note does not say i
   const note = leftOutNote(partialsLeftOut(partials, options), { moved });
   assert.equal(cutoffNote(partials, options), note);
   assert.equal(note.includes('moved down to 6 kHz'), false);
-  assert.match(note, /2 audible partials above 6 kHz are left out/);
+  assert.match(note, /2 partials above 6 kHz that are louder than -90 dB are left out/);
 });
 
 test('a key down sends no configure before its fresh down', () => {

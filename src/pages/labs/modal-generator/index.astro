@@ -12,7 +12,7 @@ const more = moreObjects();
   <h1>Modal generator</h1>
   <p class="lede">Hear it, see its partials, and export a profile Zebra 3 can read. Work in progress.</p>
 
-  <div id="modal-app">
+  <div id="modal-app" data-count-url="https://modal-count.kbsound.workers.dev/count">
     <div class="tool-switch" role="tablist" aria-label="Tools">
       <button type="button" class="tool-tab" role="tab" id="tab-designer" data-tool-tab="designer" aria-controls="tool-designer" aria-selected="false">Modal designer</button>
       <button type="button" class="tool-tab" role="tab" id="tab-generator" data-tool-tab="generator" aria-controls="tool-generator" aria-selected="true">Modal generator</button>
@@ -514,6 +514,22 @@ const more = moreObjects();
       clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
     }
     .describe > .ask-bar { margin-top: .7rem; }
+  }
+  /* Phones: Hear, Export and the Decay badge come right after the example
+     chips (and the status line), before the starters, so they sit above the
+     fold at 360x780 and 390x844. Desktop order is unchanged. */
+  @media (max-width: 720px) {
+    .describe > .status, .describe > [data-gen-anyway] { order: 4; }
+    .gen-preview > .gen-actions { order: 5; margin-top: .6rem; }
+    .describe > .starters-inline { order: 6; margin-top: .8rem; }
+  }
+  /* 360-class phones: tighten the page top so the badge row also fits. */
+  @media (max-width: 420px) {
+    :global(main) { padding-top: 1rem; }
+    .eyebrow { margin-bottom: 0; }
+    h1 { font-size: 1.9rem; margin-bottom: .2rem; }
+    .lede { font-size: .95rem; line-height: 1.45; margin-top: .35rem; }
+    .gen-bar .decay-badge { font-size: .95rem; }
   }
   .gen-actions .export-hint { flex: 1 1 100%; margin: 0; }
   .gen-roll { margin-top: 1.25rem; }

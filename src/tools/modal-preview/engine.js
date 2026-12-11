@@ -694,6 +694,9 @@ export const A4_HZ = 440;
 // Zebra rings partials above about 5 kHz longer and a few dB louder.
 // 6 kHz at A4 (440 Hz) keeps the file in the range it renders faithfully.
 export const ZEBRA_PARTIAL_LIMIT_HZ = 6000;
+// A row is audible when it is louder than this. The keys, Hear and the
+// left-out note all use it.
+export const AUDIBLE_FLOOR_DB = -90;
 export const ZEBRA_DECAY_MAX = 2 ** ((100 - 50) / 10);
 
 // Zebra reads the Decay column as a fraction of its Decay knob. Measured in
@@ -724,7 +727,8 @@ export function zebraDecaySeconds(unit, knob) {
   return column * 2 ** ((step - 50) / 10);
 }
 
-export function audiblePartials(partials, { fundamental = A4_HZ, sampleRate = 48000, referenceHz } = {}) {
+export function audiblePartials(partials, { fundamental = A4_HZ, sampleRate = 48000, referenceHz, limitHz } = {}) {
+  const limit = limitHz > 0 ? limitHz : ZEBRA_PARTIAL_LIMIT_HZ;
   const nyquist = (sampleRate > 0 ? sampleRate : 48000) / 2;
   const note = fundamental > 0 ? fundamental : A4_HZ;
   // Materials keep the 6 kHz cap at A4, so existing rolls and files do not change.
@@ -735,7 +739,7 @@ export function audiblePartials(partials, { fundamental = A4_HZ, sampleRate = 48
     if (!(partial.ratio > 0) || !(partial.decay > 0)) continue;
     const atCap = partial.ratio * capAt;
     const atNote = partial.ratio * note;
-    if (atCap > ZEBRA_PARTIAL_LIMIT_HZ || atNote > nyquist) continue;
+    if (atCap > limit || atNote > nyquist) continue;
     if (!(partial.decay >= 0.005)) continue;
     kept.push({ ...partial, decay: Math.min(partial.decay, ZEBRA_DECAY_MAX) });
   }
@@ -743,7 +747,7 @@ export function audiblePartials(partials, { fundamental = A4_HZ, sampleRate = 48
   if (kept.length) return kept;
   const lowest = [...(partials || [])].filter((partial) => partial.ratio > 0).sort((a, b) => a.ratio - b.ratio)[0];
   if (!lowest) return [];
-  const ratio = Math.min(lowest.ratio, ZEBRA_PARTIAL_LIMIT_HZ / capAt);
+  const ratio = Math.min(lowest.ratio, limit / capAt);
   return [{ ...lowest, ratio, decay: Math.min(Math.max(lowest.decay, 0.001), ZEBRA_DECAY_MAX) }];
 }
 
@@ -800,7 +804,46 @@ export const ZEBRA_HIGH_ROW_BIAS = [
   { hz: 5800, db: 2.8, t60: 1.10 },
 ];
 
+// Above 6 kHz (only reached when a sound raises limitHz) Zebra 3.0.2's error
+// depends on absolute frequency. Level bias measured in round 4 (dB to
+// subtract from GainDB) and T60 factor g(f) = 1 / cos(pi f / 48000)^1.275.
+// Rows at or under 6 kHz keep the table above, so 6 kHz files do not change.
+export const ZEBRA_HIGH_ROW_BIAS_EXT = [
+  { hz: 6000, db: 2.5 },
+  { hz: 7000, db: 2.8 },
+  { hz: 8000, db: 2.4 },
+  { hz: 9000, db: 1.4 },
+  { hz: 10000, db: 0.23 },
+  { hz: 11000, db: -2.07 },
+  { hz: 12000, db: -2.5 },
+  { hz: 13000, db: -5.0 },
+  { hz: 14000, db: -6.95 },
+  { hz: 16000, db: -9.92 },
+  { hz: 17000, db: -12.6 },
+];
+// Highest limit the extended table covers at the reference note.
+export const ZEBRA_EXTENDED_LIMIT_HZ = 14000;
+
+export function zebraT60Factor(hz) {
+  return 1 / Math.cos((Math.PI * Math.min(hz, 20000)) / 48000) ** 1.275;
+}
+
+function interpLog(table, hz) {
+  if (hz <= table[0].hz) return table[0].db;
+  const last = table[table.length - 1];
+  if (hz >= last.hz) return last.db;
+  for (let i = 1; i < table.length; i++) {
+    const left = table[i - 1];
+    const right = table[i];
+    if (hz > right.hz) continue;
+    const t = (Math.log(hz) - Math.log(left.hz)) / (Math.log(right.hz) - Math.log(left.hz));
+    return left.db + (right.db - left.db) * t;
+  }
+  return last.db;
+}
+
 export function zebraHighRowBias(hz) {
+  if (hz > ZEBRA_PARTIAL_LIMIT_HZ) return { db: interpLog(ZEBRA_HIGH_ROW_BIAS_EXT, hz), t60: zebraT60Factor(hz) };
   const table = ZEBRA_HIGH_ROW_BIAS;
   if (!(hz > 0) || hz <= table[0].hz) return { db: 0, t60: 1 };
   const last = table[table.length - 1];
@@ -830,7 +873,8 @@ function compensateForZebra(partial, referenceHz) {
   };
 }
 
-export function zebraHint(knob, fundamental = A4_HZ, referenceHz, info = null) {
+export function zebraHint(knob, fundamental = A4_HZ, referenceHz, info = null, limitHz = ZEBRA_PARTIAL_LIMIT_HZ) {
+  const kHz = `${Math.round(limitHz / 1000)} kHz`;
   let text = `In Zebra's Modal Resonator, set Decay to ${knob} and Position to 0 so the ring times match this page. Leave the other modal knobs at 0.`;
   if (info?.clamped === 'short') {
     text += ` This sound is shorter than Decay 0 reaches: its longest partial rings ${formatSeconds(info.tmax)} here and about ${formatSeconds(ZEBRA_DECAY_MIN)} in Zebra.`;
@@ -839,9 +883,9 @@ export function zebraHint(knob, fundamental = A4_HZ, referenceHz, info = null) {
   }
   if (referenceHz > 0 && Math.abs(Math.log2(referenceHz / A4_HZ)) >= 0.04) {
     const note = noteNameFromHz(referenceHz);
-    return `${text} Play at ${note} (${Math.round(referenceHz)} Hz). Rows stay under 6 kHz at that note.`;
+    return `${text} Play at ${note} (${Math.round(referenceHz)} Hz). Rows stay under ${kHz} at that note.`;
   }
-  const base = `${text} Rows stop at 6 kHz when the fundamental is A4.`;
+  const base = `${text} Rows stop at ${kHz} when the fundamental is A4.`;
   if (!(fundamental > 0) || Math.abs(Math.log2(fundamental / A4_HZ)) < 0.04) return base;
   return `${base} Play the note near ${Math.round(fundamental)} Hz.`;
 }
@@ -881,7 +925,8 @@ function decayCell(unit, longest) {
 export function zebraExport(partials, options = {}) {
   const referenceHz = options.referenceHz;
   const capAt = referenceHz > 0 ? referenceHz : A4_HZ;
-  const capped = (partials || []).some((partial) => partial.ratio > 0 && partial.ratio * capAt <= ZEBRA_PARTIAL_LIMIT_HZ && partial.decay > ZEBRA_DECAY_MAX);
+  const limit = options.limitHz > 0 ? options.limitHz : ZEBRA_PARTIAL_LIMIT_HZ;
+  const capped = (partials || []).some((partial) => partial.ratio > 0 && partial.ratio * capAt <= limit && partial.decay > ZEBRA_DECAY_MAX);
   let audible = audiblePartials(partials, options)
     .map((partial) => compensateForZebra(partial, referenceHz))
     .map((partial) => ({
@@ -924,10 +969,11 @@ export function zebraExport(partials, options = {}) {
     knobExact: info.exact,
     clamped: info.clamped,
     capped,
-    hint: zebraHint(knob, options.fundamental, referenceHz, info),
+    hint: zebraHint(knob, options.fundamental, referenceHz, info, limit),
     filename: exportFileName(options.description, knob, referenceHz, { date: options.date, id: options.id ?? shortId(csv) }),
     partials: audible,
     tmax,
+    limitHz: limit,
   };
 }
 
