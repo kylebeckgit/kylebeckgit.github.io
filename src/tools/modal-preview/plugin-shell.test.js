@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, PRESET_KEY } from './plugin-shell.js';
+
+const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
+
+function memoryStorage() {
+  const data = new Map();
+  return { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), data };
+}
+
+test('undo and redo walk the history and a new change drops redo', () => {
+  const h = createHistory({ n: 0 });
+  assert.equal(h.canUndo(), false);
+  assert.equal(h.commit({ n: 1 }), true);
+  assert.equal(h.commit({ n: 1 }), false, 'the same state is not a change');
+  h.commit({ n: 2 });
+  assert.deepEqual(h.undo(), { n: 1 });
+  assert.deepEqual(h.undo(), { n: 0 });
+  assert.equal(h.undo(), null);
+  assert.deepEqual(h.redo(), { n: 1 });
+  assert.equal(h.canRedo(), true);
+  h.commit({ n: 5 });
+  assert.equal(h.canRedo(), false);
+  assert.deepEqual(h.present, { n: 5 });
+  h.settle({ n: 6 });
+  assert.deepEqual(h.undo(), { n: 1 }, 'settle replaces the present without an entry');
+});
+
+test('history keeps at most the limit', () => {
+  const h = createHistory(0, 3);
+  for (let i = 1; i <= 10; i++) h.commit(i);
+  let count = 0;
+  while (h.undo() != null) count += 1;
+  assert.equal(count, 3);
+  assert.equal(h.present, 7);
+});
+
+test('A/B starts B as a copy of A and keeps each side', () => {
+  let ab = createAB();
+  let r = switchAB(ab, 'sound A', 'b');
+  assert.equal(r.load, 'sound A');
+  assert.equal(r.ab.active, 'b');
+  ab = r.ab;
+  r = switchAB(ab, 'sound B edited', 'a');
+  assert.equal(r.load, 'sound A');
+  assert.equal(r.ab.b, 'sound B edited');
+  r = switchAB(r.ab, 'sound A2');
+  assert.equal(r.load, 'sound B edited');
+  assert.equal(r.ab.a, 'sound A2');
+  const same = switchAB(r.ab, 'x', 'b');
+  assert.equal(same.load, null, 'choosing the side you are on loads nothing');
+  const copied = copyAB(same.ab, 'y');
+  assert.equal(copied.a, 'y');
+  assert.equal(copied.b, 'y');
+});
+
+test('preset stepping wraps and starts from either end', () => {
+  assert.equal(stepIndex(-1, 1, 6), 0);
+  assert.equal(stepIndex(-1, -1, 6), 5);
+  assert.equal(stepIndex(5, 1, 6), 0);
+  assert.equal(stepIndex(0, -1, 6), 5);
+  assert.equal(stepIndex(2, 1, 6), 3);
+  assert.equal(stepIndex(0, 1, 0), -1);
+});
+
+test('saved presets go after the factory starters, per tool, and replace by name', () => {
+  const storage = memoryStorage();
+  assert.deepEqual(readPresets(storage), []);
+  savePreset(storage, { tool: 'generator', name: ' Bright bell ', state: { steps: [['s', 1]] }, now: 1 });
+  savePreset(storage, { tool: 'designer', name: 'Plate', state: { k: 1 }, now: 2 });
+  savePreset(storage, { tool: 'generator', name: 'Bright bell', state: { steps: [['s', 2]] }, now: 3 });
+  const list = presetList(['A', 'B'], readPresets(storage), 'generator');
+  assert.deepEqual(list.map((p) => p.name), ['A', 'B', 'Bright bell']);
+  assert.deepEqual(list[2].state, { steps: [['s', 2]] });
+  storage.setItem(PRESET_KEY, 'not json');
+  assert.deepEqual(readPresets(storage), []);
+});
+
+test('knob drag: full range per 150 px, shift is ten times finer, clamped', () => {
+  const r = { min: -100, max: 100, step: 1 };
+  assert.equal(dragRaw(0, 75, r), 100);
+  assert.equal(dragRaw(0, 75, r, true), 10);
+  assert.equal(dragRaw(90, 75, r), 100);
+  assert.equal(dragRaw(0, -1000, r), -100);
+  assert.equal(snapToStep(10.4, r), 10);
+  assert.equal(snapToStep(0.333, { min: 0, max: 1, step: 0.01 }), 0.33);
+  assert.equal(snapToStep(0.2, { min: 0.02, max: 0.98, step: 0.01 }), 0.2);
+  assert.equal(knobFraction(0, r), 0.5);
+  assert.equal(knobFraction(500, r), 1);
+});
+
+test('the page keeps one plugin panel with the preset bar, A/B and the key strip', () => {
+  for (const needle of ['data-plug-prev', 'data-plug-next', 'data-plug-name', 'data-plug-save', 'data-plug-copy', 'data-plug-undo', 'data-plug-redo', 'data-plug-ab="a"', 'data-plug-ab="b"', 'data-plug-random', 'data-plug-keys']) {
+    assert.ok(PAGE.includes(needle), needle);
+  }
+  assert.doesNotMatch(PAGE, /text-transform:\s*uppercase/);
+  assert.doesNotMatch(PAGE, /Inter|Geist|Space Grotesk|Poppins|DM Sans|Manrope|Plus Jakarta|JetBrains Mono|system-ui/);
+});

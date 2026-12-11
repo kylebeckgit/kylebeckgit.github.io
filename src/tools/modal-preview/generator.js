@@ -1512,6 +1512,38 @@ export function mountGenerator(root, { openInDesigner } = {}) {
       showSnap(variation, { hear: true, fundamental: midiToHz(midi), gain: Math.max(0.05, Math.min(1, velocity / 0.8)) });
       return true;
     };
+    // The plugin panel's undo, A/B and saved presets keep the steps behind the
+    // sound, the same steps a copied link holds, so a restored sound and its
+    // export are identical to the original.
+    controller.snapshotState = () => ({ steps: controller.steps?.() || null, wild: Number(wild?.value ?? 0.3) });
+    controller.currentName = () => controller.current()?.name || '';
+    controller.restoreState = (snap) => {
+      if (!Array.isArray(snap?.steps) || !snap.steps.length) return false;
+      if (wild && Number.isFinite(Number(snap.wild))) {
+        wild.value = String(snap.wild);
+        if (wildOut) wildOut.textContent = Number(snap.wild).toFixed(2);
+      }
+      replaying = true;
+      let ok = false;
+      try {
+        controller.reset();
+        clearChosenObject();
+        ok = controller.replay(snap.steps, {
+          applyObject: (id) => applyChosenObject(objectById(id), { hear: false }),
+          roll: (step) => rollWith(step, false),
+        });
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        controller.reset();
+        clearChosenObject();
+        controller.showFresh('church bell', false);
+      }
+      replaying = false;
+      writeLink();
+      return ok;
+    };
   }
   return controller;
 
