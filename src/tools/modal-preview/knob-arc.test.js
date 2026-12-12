@@ -49,6 +49,8 @@ test('lock buttons are small icon buttons with the same label and pressed state'
   }
   assert.equal(locks.filter((h) => h.includes('aria-pressed="true"')).length, 1, 'only Tune starts locked');
   assert.match(PAGE, /\.lock\[aria-pressed="true"\]:hover \{ color: var\(--accent\)/);
+  assert.match(PAGE, /pointer: coarse\) \{ #modal-app\.plugin \.knob\.has-dial > \.lock::after \{[^}]*top: 0;/);
+  assert.equal(PAGE.includes('inset: -.7rem'), false, 'the coarse lock target must not cover the dial');
 });
 
 test('only Export is solid in the designer panel, and the preset bar is light', () => {

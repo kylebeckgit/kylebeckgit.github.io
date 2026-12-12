@@ -1326,9 +1326,11 @@ const more = moreObjects();
 #modal-app.plugin .knob.has-dial > .lock:hover { color: var(--fg); }
 #modal-app.plugin .knob.has-dial > .lock[aria-pressed="true"],
 #modal-app.plugin .knob.has-dial > .lock[aria-pressed="true"]:hover { color: var(--accent); background: transparent; border-color: transparent; }
-/* A touch screen needs a bigger target than the icon. */
-@media (pointer: coarse) { #modal-app.plugin .knob.has-dial > .lock::after { content: ""; position: absolute; inset: -.7rem; } }
-#modal-app .dial { grid-column: 1 / -1; justify-self: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; cursor: ns-resize; touch-action: none; }
+/* A touch screen needs a bigger target than the icon. Grow it down and
+   sideways only: the lock is positioned, so a target that crosses the row gap
+   sits on top of the dial and steals the drag. */
+@media (pointer: coarse) { #modal-app.plugin .knob.has-dial > .lock::after { content: ""; position: absolute; top: 0; right: -.7rem; bottom: -.7rem; left: -.7rem; } }
+#modal-app .dial { position: relative; z-index: 1; grid-column: 1 / -1; justify-self: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; cursor: ns-resize; touch-action: none; }
 #modal-app .dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
 #modal-app .dial circle { fill: none; stroke-width: 4.5; stroke-linecap: round; transform: rotate(135deg); transform-origin: 24px 24px; }
 #modal-app .dial .dial-track { stroke: var(--dial-track); stroke-dasharray: 75 100; transition: stroke .12s; }
@@ -1392,9 +1394,17 @@ const more = moreObjects();
   }
   #modal-app .plug-body { height: clamp(24rem, calc(100dvh - 22.25rem), 46rem); overflow: hidden; padding: .8rem 0; }
   /* The designer is as tall as its tallest column, up to the same viewport cap as before,
-     so no column ends in empty space and the panel still fits the window. */
-  #modal-app .plug-body:has(> #tool-designer:not([hidden])) { height: auto; max-height: clamp(24rem, calc(100dvh - 22.25rem), 46rem); }
-  #modal-app.plugin #tool-designer:not([hidden]) { max-height: calc(clamp(24rem, calc(100dvh - 22.25rem), 46rem) - 1.6rem); }
+     so no column ends in empty space and the panel still fits the window.
+     The column flex gives that cap a definite height. A percentage height on
+     #tool-designer would not resolve against height: auto, and the columns
+     would be clipped instead of scrolling. */
+  #modal-app .plug-body:has(> #tool-designer:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    max-height: clamp(24rem, calc(100dvh - 22.25rem), 46rem);
+  }
+  #modal-app.plugin #tool-designer:not([hidden]) { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden; }
   #modal-app .plug-keys { height: 4.25rem; padding-top: .35rem; padding-bottom: .45rem; }
   #modal-app .plug-head, #modal-app .plug-bar { padding-left: .9rem; padding-right: .9rem; }
 
@@ -1432,7 +1442,7 @@ const more = moreObjects();
 
   /* Designer: display | knobs | roll and export. */
   #modal-app.plugin #tool-designer:not([hidden]) {
-    height: 100%;
+    height: auto;
     margin-top: 0;
     display: grid;
     grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 18rem);

@@ -151,6 +151,8 @@ test('a touch that travels past the slop is a pan, a still one is a press', () =
 
 test('the panel is sized to the viewport; help, duplicates and the old pitch buttons are tucked away', () => {
   assert.match(PAGE, /\.plug-body \{ height: clamp\([^;]*100dvh/);
+  assert.match(PAGE, /\.plug-body:has\(> #tool-designer:not\(\[hidden\]\)\) \{[^}]*display: flex;[^}]*flex-direction: column;/);
+  assert.match(PAGE, /#tool-designer:not\(\[hidden\]\) \{[^}]*min-height: 0;/);
   assert.match(PAGE, /\.plugin:not\(\.show-help\) :is\(/);
   assert.ok(PAGE.includes('data-plug-help'), 'Help toggle');
   assert.match(PAGE, /\.plug-keys \{\s*position: sticky;/, 'the key strip stays reachable in short windows');
