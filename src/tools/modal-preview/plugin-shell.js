@@ -130,6 +130,19 @@ export function knobFraction(value, { min, max }) {
   return Math.min(1, Math.max(0, (Number(value) - Number(min)) / span));
 }
 
+// The part of the knob's 75-unit track that the red arc covers. A knob whose
+// range crosses zero rests at its middle and fills outward from there. Any
+// other knob rests at its minimum. At rest the arc has no length.
+export function knobArc(value, { min, max }, sweep = 75) {
+  const lo = Number(min);
+  const hi = Number(max);
+  const f = knobFraction(value, { min: lo, max: hi });
+  const rest = lo < 0 && hi > 0 ? knobFraction(0, { min: lo, max: hi }) : 0;
+  const from = Math.min(f, rest);
+  const to = Math.max(f, rest);
+  return { start: from * sweep, len: (to - from) * sweep };
+}
+
 const cleanName = (name) => String(name || '').trim().slice(0, 80);
 
 // Renames a saved preset. Returns { ok, name, reason }. A name that another

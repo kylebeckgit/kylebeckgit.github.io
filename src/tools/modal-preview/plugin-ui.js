@@ -3,7 +3,7 @@
 // through its own controls and its snapshotState/restoreState, so the sound
 // engine, the exports and the links are untouched.
 import { STARTERS } from './recipes.js';
-import { createAB, copyAB, createHistory, deletePreset, dragRaw, keyVelocity, touchIntent, TOUCH_HOLD_MS, knobFraction, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
+import { createAB, copyAB, createHistory, deletePreset, dragRaw, keyVelocity, touchIntent, TOUCH_HOLD_MS, knobFraction, knobArc, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
 
 const KEY_LOW = 48; // C3
 const KEY_HIGH = 72; // C5
@@ -475,8 +475,13 @@ export function dialFor(input) {
     if (input.value === shown) return;
     shown = input.value;
     const f = knobFraction(input.value, range);
-    // 270 degree sweep starting at the lower left.
-    arc.style.strokeDasharray = (f * 75).toFixed(2) + ' 100';
+    // 270 degree sweep starting at the lower left. The red arc runs from the
+    // knob's rest point to its value: the left end of a one-way knob, the
+    // center of a two-way knob. At rest nothing is drawn.
+    const span = knobArc(input.value, range);
+    arc.style.strokeDasharray = span.len.toFixed(2) + ' 100';
+    arc.style.strokeDashoffset = (-span.start).toFixed(2);
+    arc.style.visibility = span.len > 0.05 ? 'visible' : 'hidden';
     tick.style.transform = 'rotate(' + (-135 + f * 270).toFixed(1) + 'deg)';
   };
   const set = (value, type = 'input') => {
