@@ -61,10 +61,19 @@ test('only Export is solid in the designer panel, and the preset bar is light', 
 });
 
 test('the decay hint is quiet gray text in the designer', () => {
-  assert.match(PAGE, /#modal-app\.plugin \.save \.decay-badge \{[^}]*border: 0;[^}]*color: var\(--muted\)/);
+  assert.match(PAGE, /#modal-app\.plugin :is\(\.save, \.gen-bar\) \.decay-badge \{[^}]*border: 0;[^}]*color: var\(--muted\)/);
 });
 
 test('no banned fonts or monospace were added to the panel', () => {
   const css = PAGE.slice(PAGE.indexOf('/* Plugin panel.'));
   assert.equal(/Inter|Geist|Space Grotesk|Poppins|DM Sans|Manrope|Plus Jakarta|JetBrains|system-ui|monospace|ui-monospace/.test(css), false);
 });
+
+test('the generator has one solid action, Export profile, and Describe and Open in designer are plain', () => {
+  assert.match(PAGE, /#tool-generator :is\(\[data-ask-btn\], \[data-open-designer\]\) \{ background: var\(--bg\)/);
+  assert.match(PAGE, /#tool-generator \[data-gen-export\] \{ background: var\(--fg\)/);
+  const gen = PAGE.slice(PAGE.indexOf('id="tool-generator"'));
+  assert.match(gen, /<button type="button" class="btn" data-gen-export/);
+  assert.match(gen, /data-gen-decay-badge/);
+});
+

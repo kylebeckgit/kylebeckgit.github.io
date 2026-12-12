@@ -1360,8 +1360,15 @@ const more = moreObjects();
 #modal-app.plugin .gen-preview .note-toggle[hidden] { display: none; }
 #modal-app.plugin .decay-badge { min-height: var(--ctl-h); padding: 0 .7rem; font-size: 1rem; border-width: 1px; border-radius: 3px; }
 #modal-app.plugin .des-controls .save { align-items: center; }
-/* In the designer the decay readout is a quiet gray hint beside Export, not a boxed alert. */
-#modal-app.plugin .save .decay-badge { min-height: 0; padding: 0 .1rem; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: .85rem; font-weight: 500; }
+/* In the designer and the generator the decay readout is a quiet gray hint beside Export, not a boxed alert. */
+#modal-app.plugin :is(.save, .gen-bar) .decay-badge { min-height: 0; padding: 0 .1rem; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: .85rem; font-weight: 500; }
+
+/* Generator: Export profile is the one solid action, as Export is in the designer.
+   Describe and Open in designer become plain buttons. Markup keeps its classes. */
+#modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]) { background: var(--bg); border-color: var(--ctl-line); color: var(--fg); }
+#modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]):hover:not(:disabled) { background: var(--bg); border-color: var(--accent); color: var(--accent); }
+#modal-app#modal-app.plugin #tool-generator [data-gen-export] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+#modal-app#modal-app.plugin #tool-generator [data-gen-export]:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* Variation cards */
 #modal-app.plugin .var-card { border-radius: 3px; padding: .5rem .65rem; gap: .2rem; background: var(--bg); }
@@ -1403,7 +1410,10 @@ const more = moreObjects();
   #modal-app.plugin .describe, #modal-app.plugin .gen-preview, #modal-app.plugin .gen-side { min-height: 0; overflow: auto; margin-top: 0; padding: 0 .9rem; }
   #modal-app.plugin .describe { max-width: none; border-right: 1px solid var(--line); }
   #modal-app.plugin .gen-side { border-left: 1px solid var(--line); }
-  #modal-app.plugin .gen-preview { align-content: start; align-items: start; gap: .5rem; }
+  #modal-app.plugin .gen-preview { align-content: stretch; align-items: start; gap: .5rem; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  /* The actions sit at the bottom of the middle column, as Name and Export do in the designer, so the column does not end in empty space. */
+  #modal-app.plugin .gen-preview > .stage-view { align-self: start; }
+  #modal-app.plugin .gen-preview > .gen-actions { align-self: end; margin-top: auto; }
   #modal-app.plugin .describe > .tool-title, #modal-app.plugin .gen-preview .viz-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #modal-app.plugin .describe .ask-bar { margin-top: 0; grid-template-columns: 1fr; gap: .4rem; }
   #modal-app.plugin .describe .starters-inline, #modal-app.plugin .describe .gen-objects { margin-top: .7rem; }
