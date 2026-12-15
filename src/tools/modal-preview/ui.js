@@ -576,6 +576,7 @@ export function mount(root) {
     state.idleFrame = requestAnimationFrame(frame);
   }
   new MutationObserver(() => {
+    if (!root.hidden) repaintPending();
     if (!objectOnScreen()) {
       if (state.idleFrame) cancelAnimationFrame(state.idleFrame);
       state.idleFrame = 0;
@@ -1902,8 +1903,29 @@ function playHeard(state, recipe) {
   }).catch(() => setPlayError(root, SILENT_MODE_HINT));
 }
 
+// Canvases inside a hidden tab are not painted. The latest paint waits
+// here and runs when the tab is shown (see repaintPending).
+const pendingPaints = new Map();
+
+function offScreen(canvas) {
+  return typeof canvas.getClientRects === 'function' && canvas.getClientRects().length === 0;
+}
+
+function repaintPending() {
+  for (const [canvas, paint] of pendingPaints) {
+    if (offScreen(canvas)) continue;
+    pendingPaints.delete(canvas);
+    paint();
+  }
+}
+
 function drawZebra(canvas, partials, state) {
   if (!canvas || canvas.hidden) return;
+  if (offScreen(canvas)) {
+    pendingPaints.set(canvas, () => drawZebra(canvas, partials, state));
+    return;
+  }
+  pendingPaints.delete(canvas);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = canvas.clientWidth || 640;
   const height = canvas.clientHeight || 220;

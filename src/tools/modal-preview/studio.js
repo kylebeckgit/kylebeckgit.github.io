@@ -79,7 +79,7 @@ export function mountStudio(root, api) {
     results.hidden = false;
     thread.innerHTML = turn.thread.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
     cards.innerHTML = turn.variations.map((variation, index) => `
-      <article class="var-card${index === selected ? ' is-selected' : ''}" data-variation="${index}" aria-pressed="${index === selected}">
+      <article class="var-card${index === selected ? ' is-selected' : ''}" data-variation="${index}"${index === selected ? ' aria-current="true"' : ''}>
         <h3>${escapeHtml(variation.name)}</h3>
         <p>${escapeHtml(variation.line)}</p>
         <button type="button" class="btn" data-hear="${index}">Hear</button>

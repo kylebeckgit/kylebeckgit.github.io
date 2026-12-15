@@ -11,6 +11,11 @@ const site = 'https://kyle-beck.com';
 export const EXCLUDED_URLS = new Set([
   `${site}/labs/style-room/`,
 ]);
+// Public pages that are listed even though no page links to them yet. They
+// still have to exist in dist and must not be noindex.
+export const EXTRA_URLS = new Set([
+  `${site}/about/`,
+]);
 const root = path.resolve(process.argv[2] || 'dist');
 
 async function walkHtml(dir) {
@@ -83,6 +88,10 @@ export async function writeSitemap(destRoot = root) {
     for (const href of extractHrefs(page.html, url)) {
       if (!seen.has(href)) queue.push(href);
     }
+  }
+  for (const url of EXTRA_URLS) {
+    const page = byUrl.get(url);
+    if (page && !page.noindex && !page.notFound) seen.add(url);
   }
   const urls = [...seen].filter((u) => !EXCLUDED_URLS.has(u)).sort((a, b) => a.localeCompare(b));
   const body = [

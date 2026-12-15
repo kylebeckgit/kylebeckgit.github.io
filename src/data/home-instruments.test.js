@@ -76,10 +76,10 @@ test('Labs lists Unusual instruments with the external kyle-instruments link', (
   const labs = readFileSync(new URL('../pages/labs/index.astro', import.meta.url), 'utf8');
   assert.match(
     labs,
-    /<a href="https:\/\/kyle-instruments\.kbsound\.workers\.dev\/" rel="noopener"><h3>Unusual instruments<\/h3><\/a><p>Browser based instruments for you to tinker around with\.<\/p>/,
+    /<a href="https:\/\/kyle-instruments\.kbsound\.workers\.dev\/" rel="noopener"><h2>Unusual instruments<\/h2><\/a><p>Browser based instruments for you to tinker around with\.<\/p>/,
   );
-  assert.match(labs, /<a href="\/labs\/style-room\/"><h3>Style room<\/h3><\/a>/);
-  assert.match(labs, /<a href="\/labs\/modal-generator\/"><h3>Modal generator<\/h3><\/a>/);
+  assert.match(labs, /<a href="\/labs\/style-room\/"><h2>Style room<\/h2><\/a>/);
+  assert.match(labs, /<a href="\/labs\/modal-generator\/"><h2>Modal generator<\/h2><\/a>/);
   assert.doesNotMatch(tonverk, /h-unusual|instrumentsSite|They live on a separate site/);
   assert.equal(home.includes('<a href="([^"]+)"[^>]*>'), true);
   assert.equal(home.includes("item.href !== '/labs/'"), true);

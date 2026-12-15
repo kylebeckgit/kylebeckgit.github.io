@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { EXCLUDED_URLS, writeSitemap } from './write-sitemap.mjs';
+import { EXCLUDED_URLS, EXTRA_URLS, writeSitemap } from './write-sitemap.mjs';
 
 function page({ title = 'X', robots, links = [] }) {
   const robot = robots ? `<meta name="robots" content="${robots}">` : '';
@@ -72,5 +72,20 @@ test('built sitemap.xml has no /labs/style-room/ and keeps the expected pages', 
   assert.doesNotMatch(xml, /\/labs\/style-room\//);
   for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/labs/modal-generator/', '/tools/', '/library/', '/tonverk/', '/contact/']) {
     assert.ok(xml.includes(`<loc>https://kyle-beck.com${p}</loc>`), p);
+  }
+});
+
+test('sitemap lists /about/ when it exists and is indexable, even though nothing links to it', async () => {
+  assert.ok(EXTRA_URLS.has('https://kyle-beck.com/about/'));
+  const root = await mkdtemp(path.join(tmpdir(), 'sitemap-about-'));
+  try {
+    await mkdir(path.join(root, 'about'), { recursive: true });
+    await writeFile(path.join(root, 'index.html'), page({}));
+    await writeFile(path.join(root, 'about', 'index.html'), page({}));
+    assert.deepEqual(await writeSitemap(root), ['https://kyle-beck.com/', 'https://kyle-beck.com/about/']);
+    await writeFile(path.join(root, 'about', 'index.html'), page({ robots: 'noindex' }));
+    assert.deepEqual(await writeSitemap(root), ['https://kyle-beck.com/']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
