@@ -323,6 +323,40 @@ export function followFit(motion, ideal, now) {
   return motion.shown;
 }
 
+const BLOOM_SCALE = 0.5;
+const bloomLayers = new WeakMap();
+
+// A transparent half-size layer for the bloom passes, matched to ctx's
+// transform. Returns null for contexts without a real canvas (tests).
+function bloomLayer(ctx) {
+  const target = ctx && ctx.canvas;
+  if (!target || typeof ctx.getTransform !== 'function' || typeof ctx.drawImage !== 'function') return null;
+  if (!(target.width > 0 && target.height > 0)) return null;
+  const width = Math.max(1, Math.ceil(target.width * BLOOM_SCALE));
+  const height = Math.max(1, Math.ceil(target.height * BLOOM_SCALE));
+  let layer = bloomLayers.get(target);
+  if (!layer) {
+    let canvas = null;
+    if (typeof OffscreenCanvas !== 'undefined') canvas = new OffscreenCanvas(width, height);
+    else if (typeof document !== 'undefined') canvas = document.createElement('canvas');
+    const layerCtx = canvas && canvas.getContext('2d');
+    if (!layerCtx) return null;
+    layer = { canvas, ctx: layerCtx };
+    bloomLayers.set(target, layer);
+  }
+  if (layer.canvas.width !== width || layer.canvas.height !== height) {
+    layer.canvas.width = width;
+    layer.canvas.height = height;
+  }
+  const m = ctx.getTransform();
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, width, height);
+  layer.ctx.setTransform(m.a * BLOOM_SCALE, m.b * BLOOM_SCALE, m.c * BLOOM_SCALE, m.d * BLOOM_SCALE, m.e * BLOOM_SCALE, m.f * BLOOM_SCALE);
+  layer.ctx.lineCap = ctx.lineCap;
+  layer.ctx.lineJoin = ctx.lineJoin;
+  return layer;
+}
+
 export function paintModalView(ctx, partials, options = {}) {
   const { width, height, style = 'fast', colors, selected = -1, detune = 0 } = options;
   const camera = clampCamera(options.camera);
@@ -346,21 +380,38 @@ export function paintModalView(ctx, partials, options = {}) {
   const wide = Math.max(3.4 / crowd, weight * (style === 'eco' ? 0.85 : 1.35));
   const tight = Math.max(1.8 / crowd, weight * (style === 'eco' ? 0.5 : 0.72));
   const scene = Math.max(7.5 / crowd, weight * 1.7);
-  ctx.save();
-  ctx.filter = `blur(${scene}px)`;
-  ctx.globalCompositeOperation = palette.bloom;
-  drawSlices(ctx, slices, detune, place, camera, look, palette, clock, style, selected, true, weight, 1.15, 0.07, 0.03, 0.04);
-  ctx.restore();
-  ctx.save();
-  ctx.filter = `blur(${wide}px)`;
-  ctx.globalCompositeOperation = palette.bloom;
-  drawSlices(ctx, slices, detune, place, camera, look, palette, clock, style, selected, true, weight, 1.12, 0.08, 0.035, 0.05);
-  ctx.restore();
-  ctx.save();
-  ctx.filter = `blur(${tight}px)`;
-  ctx.globalCompositeOperation = palette.bloom;
-  drawSlices(ctx, slices, detune, place, camera, look, palette, clock, style, selected, true, weight, 1.04, 0.06, 0.025, 0.04);
-  ctx.restore();
+  // The three blurred bloom passes are the costly part of a frame: canvas
+  // blur runs on the CPU on many phones and in headless browsers. On a real
+  // canvas they draw into a half-size layer that is scaled back up once.
+  // The passes are blurred anyway, so the picture looks the same. Mock
+  // contexts in tests draw directly, as before.
+  const layer = bloomLayer(ctx);
+  const bctx = layer ? layer.ctx : ctx;
+  const k = layer ? BLOOM_SCALE : 1;
+  bctx.save();
+  bctx.filter = `blur(${scene * k}px)`;
+  bctx.globalCompositeOperation = palette.bloom;
+  drawSlices(bctx, slices, detune, place, camera, look, palette, clock, style, selected, true, weight, 1.15, 0.07, 0.03, 0.04);
+  bctx.restore();
+  bctx.save();
+  bctx.filter = `blur(${wide * k}px)`;
+  bctx.globalCompositeOperation = palette.bloom;
+  drawSlices(bctx, slices, detune, place, camera, look, palette, clock, style, selected, true, weight, 1.12, 0.08, 0.035, 0.05);
+  bctx.restore();
+  bctx.save();
+  bctx.filter = `blur(${tight * k}px)`;
+  bctx.globalCompositeOperation = palette.bloom;
+  drawSlices(bctx, slices, detune, place, camera, look, palette, clock, style, selected, true, weight, 1.04, 0.06, 0.025, 0.04);
+  bctx.restore();
+  if (layer) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = palette.bloom;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(layer.canvas, 0, 0, layer.canvas.width, layer.canvas.height, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.restore();
+  }
   drawSlices(ctx, slices, detune, place, camera, look, palette, clock, style, selected, false, weight, 1, 1, 0.48, 0.55);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';

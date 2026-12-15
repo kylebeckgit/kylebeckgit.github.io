@@ -778,8 +778,30 @@ export function previewHitSlices(partials, position = 0.18) {
   return combHeights(slices, position);
 }
 
-function paintPreview(canvas, partials, { detune = 0, position = 0.18, selected = -1 } = {}) {
+// Canvases inside a hidden tab are not painted. The latest paint waits
+// here and runs when the tab is shown.
+const pendingPreviews = new Map();
+
+function previewOffScreen(canvas) {
+  return typeof canvas.getClientRects === 'function' && canvas.getClientRects().length === 0;
+}
+
+function repaintPendingPreviews() {
+  for (const [canvas, paint] of pendingPreviews) {
+    if (previewOffScreen(canvas)) continue;
+    pendingPreviews.delete(canvas);
+    paint();
+  }
+}
+
+function paintPreview(canvas, partials, options = {}) {
   if (!canvas) return;
+  if (previewOffScreen(canvas)) {
+    pendingPreviews.set(canvas, () => paintPreview(canvas, partials, options));
+    return;
+  }
+  pendingPreviews.delete(canvas);
+  const { detune = 0, position = 0.18, selected = -1 } = options;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = canvas.clientWidth || 420;
   const height = canvas.clientHeight || 280;
@@ -1043,6 +1065,7 @@ export function mountGenerator(root, { openInDesigner } = {}) {
     audioState.idle = requestAnimationFrame(frame);
   }
   new MutationObserver(() => {
+    if (!root.hidden) repaintPendingPreviews();
     if (!objectOnScreen()) {
       if (audioState.idle) cancelAnimationFrame(audioState.idle);
       audioState.idle = 0;
