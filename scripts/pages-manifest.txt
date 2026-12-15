@@ -66,11 +66,15 @@ modal-resonator.worklet.js
 modal-stream-preview.html
 models/basic-pitch/group1-shard1of1.bin
 models/basic-pitch/model.json
+packs/chordspeak-tonverk/cover-176.webp
 packs/chordspeak-tonverk/cover-480.webp
 packs/chordspeak-tonverk/cover-720.webp
 packs/chordspeak-tonverk/cover.webp
 packs/chordspeak-tonverk/index.html
 packs/index.html
+packs/zebra3-themes-vol1/cover-square-176.webp
+packs/zebra3-themes-vol1/cover-square-480.webp
+packs/zebra3-themes-vol1/cover-square-720.webp
 packs/zebra3-themes-vol1/cover-square.jpg
 packs/zebra3-themes-vol1/cover.jpg
 packs/zebra3-themes-vol1/gallery/burgundy-ivory-1600.avif
