@@ -274,6 +274,32 @@ test('light themes stay off with a plain message', () => {
   }
 });
 
+test('a nudge after a grid change keeps the panel and the grid', () => {
+  const teal = buildPalette('teal and mustard');
+  const gridded = buildPalette('navy blue grid', { previous: teal.intent });
+  for (const word of ['warmer', 'cooler', 'more red']) {
+    const next = buildPalette(word, { previous: gridded.intent });
+    assert.equal(next.theme_name, 'Teal Mustard Navy Grid', word);
+    assert.ok(hueDist(hue(next.colors['Module Panel']), hue(gridded.colors['Module Panel'])) <= 15, `${word} panel ${hue(next.colors['Module Panel'])}`);
+    assert.ok(hueDist(hue(next.colors['Editor Grid']), hue(gridded.colors['Editor Grid'])) <= 15, `${word} grid ${hue(next.colors['Editor Grid'])}`);
+    assert.ok(hueDist(hue(next.colors['Editor Grid']), 222) < 18, `${word} navy ${hue(next.colors['Editor Grid'])}`);
+  }
+  const warmer = buildPalette('warmer', { previous: gridded.intent });
+  assert.ok(hueDist(hue(warmer.colors['Knob-Mid']), 34) < hueDist(hue(gridded.colors['Knob-Mid']), 34));
+  assert.ok(hueDist(hue(warmer.colors['Knob-Mid']), hue(gridded.colors['Knob-Mid'])) <= 15);
+  const cooler = buildPalette('cooler', { previous: gridded.intent });
+  assert.ok(hueDist(hue(cooler.colors['Knob-Mid']), hue(gridded.colors['Knob-Mid'])) <= 15);
+});
+
+test('a dropped picture is named from its colours', () => {
+  const teal = buildPalette('white', { imageFirst: true, imageColors: ['#1c1e1f', '#147874', '#2ec4b6'] });
+  assert.match(teal.theme_name, /^Teal/);
+  assert.doesNotMatch(teal.theme_name, /Charcoal|White/);
+  const sand = buildPalette('white', { imageFirst: true, imageColors: ['#785a14', '#a08214', '#c4a574'] });
+  assert.match(sand.theme_name, /^Sand/);
+  assert.doesNotMatch(sand.theme_name, /Brass|Mustard|White/);
+});
+
 test('a replacement keeps the second colour', () => {
   const start = buildPalette('cool charcoal with a copper grid in the editor');
   const next = buildPalette('forest green with gold instead', { previous: start.intent });

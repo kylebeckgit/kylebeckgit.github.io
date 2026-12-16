@@ -283,21 +283,33 @@ export function readIntent(text, previous) {
       }
     }
     if (/\bwarmer\b/.test(raw)) {
-      base.surfaceHue = moveHue(base.surfaceHue, 26, 0.8);
-      base.surfaceSat = clamp(base.surfaceSat + 0.18, 0.16, 0.4);
-      base.gridHue = moveHue(base.gridHue, 34, 0.75);
-      base.gridSat = clamp((base.gridSat || 0.4) + 0.1, 0.4, 0.7);
-      if (base.knobHue != null) base.knobHue = moveHue(base.knobHue, 34, 0.75);
+      if (gridIsLocked(base)) {
+        base.surfaceHue = limitedHue(base.surfaceHue, 26, 10);
+        base.surfaceSat = clamp(base.surfaceSat + 0.04, 0.06, 0.55);
+        base.knobHue = limitedHue(base.knobHue, 34, 10);
+      } else {
+        base.surfaceHue = moveHue(base.surfaceHue, 26, 0.8);
+        base.surfaceSat = clamp(base.surfaceSat + 0.18, 0.16, 0.4);
+        base.gridHue = moveHue(base.gridHue, 34, 0.75);
+        base.gridSat = clamp((base.gridSat || 0.4) + 0.1, 0.4, 0.7);
+        if (base.knobHue != null) base.knobHue = moveHue(base.knobHue, 34, 0.75);
+      }
     }
     if (/\b(cooler|colder)\b/.test(raw)) {
       const next = nudgeChannels(base.surfaceHue, base.surfaceSat, -16, 0, 18);
-      base.surfaceHue = next.hue;
-      base.surfaceSat = clamp(next.sat, 0.04, 0.55);
       const grid = nudgeChannels(base.gridHue, base.gridSat || 0.2, -10, 0, 12);
-      base.gridHue = grid.hue;
-      base.gridSat = grid.sat;
-      if (base.knobHue != null) {
-        base.knobHue = nudgeChannels(base.knobHue, base.gridSat || 0.2, -10, 0, 12).hue;
+      if (gridIsLocked(base)) {
+        base.surfaceHue = limitedHue(base.surfaceHue, next.hue, 10);
+        base.surfaceSat = clamp(base.surfaceSat + Math.max(-0.04, Math.min(0.04, next.sat - base.surfaceSat)), 0.04, 0.55);
+        base.knobHue = limitedHue(base.knobHue, nudgeChannels(base.knobHue, 0.4, -10, 0, 12).hue, 10);
+      } else {
+        base.surfaceHue = next.hue;
+        base.surfaceSat = clamp(next.sat, 0.04, 0.55);
+        base.gridHue = grid.hue;
+        base.gridSat = grid.sat;
+        if (base.knobHue != null) {
+          base.knobHue = nudgeChannels(base.knobHue, base.gridSat || 0.2, -10, 0, 12).hue;
+        }
       }
     }
     if (/\bdarker\b/.test(raw) || /\bdimmer\b/.test(raw)) base.lightBias -= 4;
@@ -336,6 +348,9 @@ export function readIntent(text, previous) {
     if (accent) {
       base.accentWord = accent;
       if (base.knobHue == null) base.knobHue = base.gridHue;
+    } else if (base.fromImage && base.knobHue == null) {
+      base.knobHue = base.gridHue;
+      if (!base.accentWord && base.imageSurface && base.imageSurface !== roles.grid) base.accentWord = base.imageSurface;
     }
   } else if (roles.grid && !roles.knob) {
     if (accentWord && accentWord !== roles.grid) {
@@ -387,8 +402,26 @@ export function readIntent(text, previous) {
   return base;
 }
 
+/** A named grid stays put. Warmth only nudges the panels and the knobs. */
+function gridIsLocked(base) {
+  return base.knobHue != null && Boolean(base.gridWord) && Boolean(base.accentWord) && base.accentWord !== base.gridWord;
+}
+
+/** Move toward a hue, but never by more than maxDeg. */
+function limitedHue(from, to, maxDeg) {
+  const delta = ((to - from + 540) % 360) - 180;
+  const shift = Math.sign(delta) * Math.min(Math.abs(delta), maxDeg);
+  return (from + shift + 360) % 360;
+}
+
 /** Move the surface and the grid toward a hue. A small saturation change keeps it the same theme. */
 function shiftHue(base, target, amount, satStep) {
+  if (gridIsLocked(base)) {
+    base.surfaceHue = limitedHue(base.surfaceHue, target, 10);
+    base.knobHue = limitedHue(base.knobHue, target, 10);
+    base.surfaceSat = clamp(base.surfaceSat + satStep * 0.2, 0.05, 0.45);
+    return;
+  }
   base.surfaceHue = moveHue(base.surfaceHue, target, amount);
   base.gridHue = moveHue(base.gridHue, target, amount * 0.65);
   if (base.knobHue != null) base.knobHue = moveHue(base.knobHue, target, amount * 0.65);
@@ -683,8 +716,8 @@ export function buildPalette(description, options = {}) {
       gridExplicit: true,
       gridWord: options.imageFirst ? '' : intent.gridWord,
       fromImage: Boolean(options.imageFirst),
-      imageSurface: options.imageFirst ? nearestWord(pulled.surfaceHue, pulled.surfaceSat) : '',
-      imageAccent: options.imageFirst ? nearestWord(pulled.accentHue, pulled.accentSat) : '',
+      imageSurface: options.imageFirst ? pulled.imageSurface : '',
+      imageAccent: options.imageFirst ? pulled.imageAccent : '',
     };
   }
   if (intent.light) {
@@ -940,12 +973,37 @@ function pullImage(list) {
   const accent = [...parsed].filter((color) => color.s >= 0.15 && color.l > 0.1 && color.l < 0.92)
     .sort((a, b) => b.s - a.s)[0] || parsed[0];
   const surface = parsed.find((color) => color !== accent) || accent;
+  const labels = imageLabels(parsed);
   return {
     surfaceHue: surface.s < 0.18 ? accent.h : surface.h,
     surfaceSat: surface.s < 0.18 ? 0.05 : clamp(surface.s, 0.12, 0.42),
     accentHue: accent.h,
     accentSat: clamp(Math.max(accent.s, 0.45), 0.4, 0.7),
+    imageSurface: labels.surface,
+    imageAccent: labels.accent,
   };
+}
+
+/** Name a picture from its dominant colours. A neutral shadow is not the name. */
+function imageLabels(parsed) {
+  const tan = new Set(['sand', 'brass', 'mustard', 'amber', 'gold', 'bronze']);
+  const chromatic = parsed.filter((color) => color.s >= 0.15 && color.l > 0.1 && color.l < 0.92);
+  const lead = chromatic[0] || parsed[0];
+  let surface = nearestWord(lead.h, Math.max(lead.s, 0.2));
+  let accent = '';
+  for (const color of chromatic) {
+    if (color === lead || hueDistance(color.h, lead.h) <= 18) continue;
+    const word = nearestWord(color.h, Math.max(color.s, 0.2));
+    if (word !== surface) {
+      accent = word;
+      break;
+    }
+  }
+  if (tan.has(surface) && (!accent || tan.has(accent))) {
+    surface = 'sand';
+    accent = '';
+  }
+  return { surface, accent };
 }
 
 export function folderName(themeName) {
