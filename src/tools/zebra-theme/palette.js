@@ -89,6 +89,16 @@ const COLORS = {};
 const HUES = Object.fromEntries(Object.entries(COLORS).map(([name, spec]) => [name, spec.hue]));
 const LIGHT_WORDS = new Set(Object.entries(COLORS).filter(([, spec]) => spec.light).map(([name]) => name));
 
+/** Design words the model may use. Light words stay out. CSS names stay out so names stay plain color words. */
+export function classifyColor(word) {
+  if (!Object.prototype.hasOwnProperty.call(DESIGN, word)) return '';
+  return COLORS[word]?.light ? 'light' : 'color';
+}
+
+export function colorVocabulary() {
+  return Object.keys(DESIGN).filter((name) => classifyColor(name) === 'color');
+}
+
 const PHRASES = new Map([
   ['navy blue', 'navy'],
   ['forest green', 'forest'],
@@ -112,6 +122,48 @@ plus but or so as at by be is are was not no yes than then that these those your
 highlight accent accents colored coloured dont cant wont im thats`.split(/\s+/));
 
 export const LIGHT_THEME_MESSAGE = "Light themes aren't available yet. Try a darker take, like warm stone or sand.";
+export const UNKNOWN_MESSAGE = "I can't read that one yet. Try colors and materials, like dark blue-grey with cyan knobs.";
+export const MEMBER_UNKNOWN_MESSAGE = `${UNKNOWN_MESSAGE} Members can describe it in their own words.`;
+
+const FINISH = {
+  gloss: 'gloss', glossy: 'gloss', shiny: 'gloss', metal: 'gloss',
+  matte: 'matte', chalk: 'matte', flat: 'matte',
+};
+
+function colorLabel(name) {
+  if (name === 'gray') return 'grey';
+  const phrases = [...PHRASES.entries()].filter(([, word]) => word === name).map(([phrase]) => phrase);
+  const grey = phrases.find((phrase) => phrase.includes('grey') && !phrase.includes('gray'));
+  if (grey) return grey;
+  const plain = phrases.find((phrase) => !phrase.includes('gray'));
+  return plain || name;
+}
+
+/** The words the page may list. Every one is recognized by this parser. */
+export const PARSER_GUIDE = {
+  parts: [
+    ['Panels', ['panel', 'panels']],
+    ['Knobs', ['knob', 'knobs']],
+    ['Lettering', ['lettering', 'labels', 'text', 'letters']],
+    ['Grid', ['grid', 'editor']],
+  ],
+  colors: [...new Set(Object.keys(DESIGN).filter((name) => !DESIGN[name][3]).map(colorLabel))].sort(),
+  lightColors: ['white', 'ivory', 'cream', 'paper'],
+  modifiers: ['deep', 'dark', 'pale', 'bright', 'warm', 'cool', 'icy', 'midnight', 'dusty', 'rich', 'soft', 'muted'],
+  finishes: Object.keys(FINISH),
+  shownFinishes: ['gloss', 'metal', 'matte', 'chalk', 'flat'],
+  finishOf: FINISH,
+  nudges: ['warmer', 'cooler', 'colder', 'darker', 'lighter', 'brighter', 'dimmer'],
+  shownParts: ['panels', 'knobs', 'lettering', 'grid'],
+  colorSample: ['charcoal', 'grey', 'navy', 'blue', 'teal', 'green', 'red', 'copper', 'brass', 'purple', 'sand', 'gold'],
+  examples: [
+    'cool charcoal with a copper grid in the editor',
+    'warm terracotta',
+    'dark purple',
+    'navy with cyan knobs',
+    'matte charcoal',
+  ],
+};
 
 const FAMILY_TIERS = {
   LFO: [['ModColour_LFO', null]],
@@ -203,9 +255,8 @@ function namedColors(text) {
   return describeWords(text).named;
 }
 
-function unknownMessage(words) {
-  if (words.length === 1) return `I don't know ${words[0]}.`;
-  return `I don't know ${words.slice(0, -1).join(', ')} or ${words.at(-1)}.`;
+function unknownMessage() {
+  return UNKNOWN_MESSAGE;
 }
 
 function useSurface(base, word) {
@@ -392,7 +443,9 @@ export function readIntent(text, previous) {
   else if (/\bmatte|chalk|flat\b/.test(raw)) base.material = 'matte';
   else if (!base.material) base.material = 'plain';
   if (/\blight\b/.test(raw) && /\b(theme|panels|zebra)\b/.test(raw)) base.light = true;
-  if (/\b(light theme|paper|white panels)\b/.test(raw)) base.light = true;
+  if (/\blight theme\b/.test(raw)) base.light = true;
+  if (/\b(paper|white|cream)\s+(panels?|background|theme)\b/.test(raw)) base.light = true;
+  if (/\b(panels?|background|theme)\s+(?:is\s+|are\s+)?(paper|white|cream)\b/.test(raw)) base.light = true;
   if (/\bdark\b/.test(raw)) base.light = false;
   if (/\b(deep|midnight)\b/.test(raw)) base.lightBias = (base.lightBias || 0) - 2;
   if (/\b(pale|dusty|muted)\b/.test(raw)) base.surfaceSat = clamp(base.surfaceSat - 0.08, 0.06, 0.55);
@@ -699,7 +752,7 @@ export function buildPalette(description, options = {}) {
   if (!text) throw new Error('Describe the theme first.');
   let intent = readIntent(text, options.previous || null);
   if (intent.unknown?.length && !options.imageFirst) {
-    const error = new Error(unknownMessage(intent.unknown));
+    const error = new Error(unknownMessage());
     error.code = 'unknown';
     throw error;
   }
@@ -745,16 +798,21 @@ export function buildPalette(description, options = {}) {
   const displayBg = baseColours['Module Display BG'];
   const display = composite(displayBg, panel);
 
-  const gridSeparate = intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
+  const neutralKnobs = intent.knobWord === 'white' || intent.knobWord === 'paper';
+  const neutralLetter = intent.letterWord === 'white' || intent.letterWord === 'paper';
+  const nearWhite = () => hslToRgb(210, 0.03, 0.9);
+  const gridSeparate = !neutralKnobs && intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
   const accentHue = gridSeparate ? intent.knobHue : intent.gridHue;
   const accentSat = clamp(Math.max(intent.gridSat, 0.48), 0.42, 0.72);
   const letterHue = intent.letterWord ? intent.letterHue : accentHue;
   const letterSat = intent.letterWord ? 0.2 : (intent.light ? 0.06 : 0.14);
   const letterPreferLight = !intent.light;
-  let label = fitAgainst(letterHue, letterSat, panel, 4.6, letterPreferLight);
-  if (wcag(label, bottom) < 4.6) label = fitAgainst(letterHue, letterSat, wcag(label, bottom) < wcag(label, panel) ? bottom : panel, 4.6, letterPreferLight);
-  for (let i = 0; i < 12 && (wcag(label, panel) < 4.55 || wcag(label, bottom) < 4.55); i++) {
-    label = label.map((channel) => (letterPreferLight ? channel + (255 - channel) * 0.15 : channel * 0.85));
+  let label = neutralLetter ? nearWhite() : fitAgainst(letterHue, letterSat, panel, 4.6, letterPreferLight);
+  if (!neutralLetter && wcag(label, bottom) < 4.6) label = fitAgainst(letterHue, letterSat, wcag(label, bottom) < wcag(label, panel) ? bottom : panel, 4.6, letterPreferLight);
+  if (!neutralLetter) {
+    for (let i = 0; i < 12 && (wcag(label, panel) < 4.55 || wcag(label, bottom) < 4.55); i++) {
+      label = label.map((channel) => (letterPreferLight ? channel + (255 - channel) * 0.15 : channel * 0.85));
+    }
   }
   const labelAlpha = Math.max(alphaOf('Module-Label White'), wcag(label, panel) < 4.6 ? 255 : 230);
   paint(colors, 'Module-Label White', label, labelAlpha);
@@ -768,9 +826,10 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Tooltip', max, 255);
   paint(colors, 'Zebra-Logo', max, alphaOf('Zebra-Logo'));
 
-  const knobHue = intent.knobHue ?? accentHue;
+  const knobHue = neutralKnobs ? accentHue : (intent.knobHue ?? accentHue);
   const knob = fitAccent(knobHue, accentSat, panel, 3.15);
-  paint(colors, 'Knob-Mid', knob, 255);
+  const knobBody = neutralKnobs ? nearWhite() : knob;
+  paint(colors, 'Knob-Mid', knobBody, 255);
   paint(colors, 'Knob-Volume', hslToRgb(accentHue, accentSat * 0.45, intent.light ? 0.62 : 0.3), 255);
 
   const lineHue = accentHue;
@@ -809,7 +868,7 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'ModColour_MS25', msegTrace.rgb, msegTrace.alpha);
 
   const highlightAlpha = intent.material === 'gloss' ? 0xe0 : intent.material === 'matte' ? 0x90 : 0xc8;
-  paint(colors, 'Knob-Highlight', knob, highlightAlpha);
+  paint(colors, 'Knob-Highlight', knobBody, highlightAlpha);
   const edgeAlpha = intent.material === 'gloss' ? 0xc0 : intent.material === 'matte' ? 0x80 : 0xa8;
   paint(colors, 'Module Edge Light', knob, edgeAlpha);
 

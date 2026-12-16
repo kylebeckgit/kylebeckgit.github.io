@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   MEMBER_DOWNLOADS_PER_MONTH,
@@ -291,4 +292,67 @@ test('an expired grant renews while the purchase is still good', async () => {
     body: JSON.stringify({ palette: buildPalette('dark purple') }),
   }), { cfg: cfgLive, ledger: memoryLedger(), loadBase: async () => tinyBase() });
   assert.equal(denied.status, 402);
+});
+
+test('a missing Polar customer is not a member, and an outage stays an outage', async () => {
+  const secret = 'dev-secret';
+  const grant = await signGrant({ plan: 'member', sub: 'cus_missing', exp: '2099-01-01T00:00:00Z' }, secret);
+  const cfgLive = { token: 'polar-token', memberProductIds: SITE_MEMBER_PRODUCT_IDS, grantSecret: secret, allowDev: false };
+  const missing = await handle(new Request('https://zebra-theme.example/download', {
+    method: 'POST',
+    headers: { origin: 'https://kyle-beck.com', 'content-type': 'application/json', authorization: `Bearer ${grant}` },
+    body: JSON.stringify({ palette: buildPalette('dark purple') }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => tinyBase(),
+    fetchImpl: async () => new Response('{}', { status: 404 }),
+  });
+  assert.equal(missing.status, 402);
+  assert.equal((await missing.json()).error, 'free');
+
+  const down = await handle(new Request('https://zebra-theme.example/download', {
+    method: 'POST',
+    headers: { origin: 'https://kyle-beck.com', 'content-type': 'application/json', authorization: `Bearer ${grant}` },
+    body: JSON.stringify({ palette: buildPalette('dark purple') }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => tinyBase(),
+    fetchImpl: async () => new Response('{}', { status: 503 }),
+  });
+  assert.equal(down.status, 502);
+  assert.equal((await down.json()).error, 'polar');
+});
+
+test('the monthly download is the Moss Brass zip and does not use a custom slot', async () => {
+  const zip = await readFile(new URL('../../../workers/zebra-theme/base/monthly/Zebra3-Theme-Moss-Brass.zip', import.meta.url));
+  const secret = 'dev-secret';
+  const grant = await signGrant({ plan: 'member', sub: 'cus_9', exp: '2099-01-01T00:00:00Z' }, secret);
+  const ledger = memoryLedger();
+  const cfgLive = { token: 'polar-token', memberProductIds: SITE_MEMBER_PRODUCT_IDS, grantSecret: secret, allowDev: false };
+  const memberState = async () => new Response(JSON.stringify({
+    id: 'cus_9',
+    active_subscriptions: [{ id: 'sub_9', product_id: SITE_MEMBER_PRODUCT_IDS[0], status: 'active' }],
+  }), { status: 200 });
+  const res = await handle(new Request('https://zebra-theme.example/download', {
+    method: 'POST',
+    headers: { origin: 'https://kyle-beck.com', 'content-type': 'application/json', authorization: `Bearer ${grant}` },
+    body: JSON.stringify({ kind: 'monthly' }),
+  }), { cfg: cfgLive, ledger, loadBase: async () => tinyBase(), loadMonthly: async () => zip, fetchImpl: memberState });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="Zebra3-Theme-Moss-Brass.zip"');
+  assert.equal(res.headers.get('x-theme-name'), 'Moss Brass');
+  assert.equal(Buffer.compare(Buffer.from(await res.arrayBuffer()), zip), 0);
+  const month = monthKey(new Date());
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await ledger.take({ plan: 'member', kind: 'custom', month, customerId: 'cus_9' })).ok, true);
+  }
+  assert.equal((await ledger.take({ plan: 'member', kind: 'custom', month, customerId: 'cus_9' })).reason, 'limit');
+  const again = await handle(new Request('https://zebra-theme.example/download', {
+    method: 'POST',
+    headers: { origin: 'https://kyle-beck.com', 'content-type': 'application/json', authorization: `Bearer ${grant}` },
+    body: JSON.stringify({ kind: 'monthly' }),
+  }), { cfg: cfgLive, ledger, loadBase: async () => tinyBase(), loadMonthly: async () => zip, fetchImpl: memberState });
+  assert.equal((await again.json()).error, 'monthly_taken');
 });

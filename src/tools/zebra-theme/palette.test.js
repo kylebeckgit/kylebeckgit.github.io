@@ -11,7 +11,7 @@ import { de2000, retintHex, rgbToHsl, rgba } from './color.js';
 import { checkTheme, isStockAccentHex, isStockSourceHex, survivingStockAccents, unchangedNonNeutrals } from './contrast.js';
 import { bindChipGraphics, recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
-import { buildPalette, LIGHT_THEME_MESSAGE } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, PARSER_GUIDE, UNKNOWN_MESSAGE } from './palette.js';
 import { openSlotPack, renderSlotPreview } from './slot-preview.js';
 import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
@@ -174,7 +174,8 @@ test('design colour words name the theme', () => {
   assert.ok(hueDist(hue(sand.colors['Module Panel']), 34) < 8, `sand hue ${hue(sand.colors['Module Panel'])} ${sand.colors['Module Panel']}`);
   assert.ok(lum(sandRgb) > lum(stoneRgb) + 6, `sand ${sandRgb} stone ${stoneRgb}`);
   assert.ok(sandRgb[0] > sandRgb[2] + 12, 'sand stays tan');
-  assert.throws(() => buildPalette('navy with periwinkle'), /I don't know periwinkle/);
+  assert.throws(() => buildPalette('serum'), /I can't read that one yet/);
+  assert.throws(() => buildPalette('navy with periwinkle'), /Try colors and materials/);
   for (const text of ['icy blue steel', 'midnight blue with amber', 'deep navy with coral']) {
     assert.equal(buildPalette(text).report.ok, true, text);
   }
@@ -261,6 +262,92 @@ test('grey names stay grey and gallery phrases build', () => {
   assert.ok(hueDist(hue(sandGrid.colors['LFO Text']), 46) < 20);
   assert.ok(hueDist(hue(sandGrid.colors['Editor Grid']), 222) < 18);
   assert.ok(hueDist(hue(sandGrid.colors['Module Panel']), hue(sandTheme.colors['Module Panel'])) < 3);
+});
+
+test('paper lettering stays dark, and white knobs stay near-white', () => {
+  const paper = buildPalette('charcoal with paper lettering');
+  assert.equal(paper.intent.light, false);
+  assert.equal(paper.intent.surfaceWord, 'charcoal');
+  assert.equal(paper.intent.letterWord, 'paper');
+  for (const text of ['paper panels', 'white panels', 'cream panels', 'paper theme', 'cream theme']) {
+    assert.throws(() => buildPalette(text), (error) => error.code === 'light', text);
+  }
+  const knobs = buildPalette('dark grey with white knobs');
+  const mid = knobs.colors['Knob-Mid'];
+  const n = parseInt(mid.slice(0, 6), 16);
+  const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  assert.ok(sat(mid) < 0.08, `white knob sat ${sat(mid)} ${mid}`);
+  assert.ok(Math.min(...channels) > 200, `white knob ${mid}`);
+  assert.ok(Math.max(...channels) - Math.min(...channels) < 20, `white knob spread ${mid}`);
+  const highlight = knobs.colors['Knob-Highlight'];
+  assert.ok(sat(highlight) < 0.08, `knob highlight ${highlight}`);
+  for (const name of ['Grp-Osc-100', 'Grp-Filters-100', 'Knob-Osc-CM']) {
+    assert.ok(hueDist(hue(knobs.colors[name]), 40) > 25, `${name} ${knobs.colors[name]}`);
+  }
+  const paperKnobs = buildPalette('charcoal with paper knobs');
+  assert.ok(sat(paperKnobs.colors['Knob-Mid']) < 0.08, paperKnobs.colors['Knob-Mid']);
+  assert.ok(sat(paper.colors['Module-Label White']) < 0.08, paper.colors['Module-Label White']);
+});
+
+test('the how it works list is the parser vocabulary', async () => {
+  const page = await readFile(new URL('../../pages/design-zebra-theme.astro', import.meta.url), 'utf8');
+  assert.equal([...page.matchAll(/data-word="[^"]+"/g)].length, 0);
+  assert.match(page, /PARSER_GUIDE\.shownParts\.map/);
+  assert.match(page, /PARSER_GUIDE\.colorSample\.map/);
+  assert.match(page, /PARSER_GUIDE\.colors\.map/);
+  assert.match(page, /PARSER_GUIDE\.lightColors\.map/);
+  assert.match(page, /PARSER_GUIDE\.modifiers\.map/);
+  assert.match(page, /PARSER_GUIDE\.shownFinishes\.map/);
+  assert.doesNotMatch(page, /Materials:/);
+  assert.match(page, /PARSER_GUIDE\.nudges\.map/);
+  assert.match(page, /PARSER_GUIDE\.examples\.slice/);
+  assert.match(page, /PARSER_GUIDE\.parts\.flatMap/);
+  assert.doesNotMatch(page, /walnut/i);
+  assert.equal(PARSER_GUIDE.nudges.includes('instead'), false);
+  assert.equal(PARSER_GUIDE.colorSample.includes('gray'), false);
+  assert.equal(PARSER_GUIDE.colorSample.includes('grey'), true);
+  assert.equal(PARSER_GUIDE.colors.some((word) => /\bgray\b/.test(word)), false);
+  assert.match(UNKNOWN_MESSAGE, /grey/);
+  assert.doesNotMatch(UNKNOWN_MESSAGE, /\bgray\b/);
+  assert.equal(buildPalette('grey').report.ok, true);
+  assert.equal(buildPalette('gray').report.ok, true);
+  for (const word of PARSER_GUIDE.colorSample) assert.equal(buildPalette(word).report.ok, true, word);
+  assert.equal(PARSER_GUIDE.shownParts.includes('accents'), false);
+  assert.deepEqual(PARSER_GUIDE.shownFinishes, ['gloss', 'metal', 'matte', 'chalk', 'flat']);
+  for (const word of ['glossy', 'shiny']) {
+    assert.equal(buildPalette(`${word} charcoal`).intent.material, 'gloss', word);
+  }
+  const follows = [...page.matchAll(/data-follow="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(follows, ['more red', 'less blue']);
+  const previous = buildPalette('teal').intent;
+  for (const word of PARSER_GUIDE.colors) {
+    assert.equal(buildPalette(word).report.ok, true, word);
+  }
+  for (const word of PARSER_GUIDE.lightColors) {
+    assert.throws(() => buildPalette(word), (error) => error.code === 'light', word);
+    const knobs = buildPalette(`charcoal with ${word} knobs`);
+    assert.equal(knobs.intent.light, false, word);
+    assert.equal(knobs.intent.knobWord, word, word);
+  }
+  for (const word of PARSER_GUIDE.modifiers) {
+    assert.equal(buildPalette(`${word} charcoal`).report.ok, true, word);
+  }
+  for (const word of PARSER_GUIDE.finishes) {
+    const palette = buildPalette(`${word} charcoal`);
+    assert.equal(palette.intent.material, PARSER_GUIDE.finishOf[word], word);
+  }
+  for (const word of PARSER_GUIDE.parts.flatMap(([, words]) => words)) {
+    assert.equal(buildPalette(`charcoal with cyan ${word}`).report.ok, true, word);
+  }
+  for (const word of PARSER_GUIDE.nudges) {
+    assert.equal(buildPalette(word, { previous }).report.ok, true, word);
+  }
+  for (const phrase of PARSER_GUIDE.examples) {
+    assert.equal(buildPalette(phrase).report.ok, true, phrase);
+  }
+  for (const phrase of follows) {
+    assert.equal(buildPalette(phrase, { previous }).report.ok, true, phrase);
+  }
 });
 
 test('light themes stay off with a plain message', () => {

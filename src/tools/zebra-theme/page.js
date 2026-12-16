@@ -1,6 +1,6 @@
 /** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
 
-import { buildPalette } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { dominantColors, loadCapture } from './preview.js';
 import { openSlotPack, paintSlotImageData } from './slot-preview.js';
 
@@ -31,13 +31,29 @@ export function previewRequests() {
 /** Plain status text. Technical errors stay in the console. */
 export function publicMessage(error, { hasTheme = false } = {}) {
   if (error?.detail) console.error(error.detail);
-  if (error?.code === 'light' || error?.code === 'unknown') return error.message;
+  if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'polar') return error.message;
   if (error?.code === 'redraw') return hasTheme ? REDRAW_MESSAGE : PREVIEW_FAILED_MESSAGE;
   console.error(error);
   const raw = String(error?.message || '');
   if (/hard to read/i.test(raw)) return READABILITY_MESSAGE;
   if (/failed to load|did not load/i.test(raw)) return PICTURE_FAILED_MESSAGE;
   return hasTheme ? "That didn't work. Your last theme is still here." : PREVIEW_FAILED_MESSAGE;
+}
+
+export function codedApiError(body) {
+  if (body?.error === 'polar') {
+    const error = new Error(body.detail || 'The membership check did not answer. Try again.');
+    error.code = 'polar';
+    return error;
+  }
+  const detail = body?.detail;
+  if (!detail || (body.error !== 'description' && body.error !== 'contrast')) return null;
+  const error = new Error(detail);
+  if (detail === LIGHT_THEME_MESSAGE) error.code = 'light';
+  else if (detail === UNKNOWN_MESSAGE || detail === MEMBER_UNKNOWN_MESSAGE) error.code = 'unknown';
+  else if (/hard to read/i.test(detail)) error.code = 'contrast';
+  else return null;
+  return error;
 }
 
 function redrawError() {
@@ -116,10 +132,19 @@ export function boot(doc = document) {
   let config = { paymentsLive: false, devDownload: false };
   let imageColors = [];
   let grant = '';
+  let memberToken = '';
   try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
   const previews = previewRequests();
 
-  const say = (text) => { status.textContent = text; };
+  const say = (text) => {
+    if (text !== MEMBER_UNKNOWN_MESSAGE) { status.textContent = text; return; }
+    const [head, tail] = text.split('Members');
+    const link = doc.createElement('a');
+    link.href = '/members/';
+    link.className = 'link';
+    link.textContent = 'Members';
+    status.replaceChildren(doc.createTextNode(head), link, doc.createTextNode(tail));
+  };
 
   const drawSlots = (target, colors) => {
     if (!slotView || !target) return false;
@@ -134,7 +159,7 @@ export function boot(doc = document) {
 
   const reveal = (palette) => {
     current = palette;
-    quote.textContent = `“${palette.description}”`;
+    quote.textContent = palette.description;
     folder.textContent = palette.theme_name;
     swatches.replaceChildren(...palette.swatches.map((color) => {
       const chip = doc.createElement('i');
@@ -159,13 +184,10 @@ export function boot(doc = document) {
   const turn = (who, text) => {
     const row = doc.createElement('div');
     row.className = who === 'you' ? 'turn' : 'turn tool';
-    const label = doc.createElement('span');
-    label.className = 'who';
-    label.textContent = who === 'you' ? 'YOU' : '';
     const bubble = doc.createElement('span');
     bubble.className = 'bubble';
     bubble.textContent = text;
-    row.append(label, bubble);
+    row.append(bubble);
     return row;
   };
 
@@ -174,8 +196,26 @@ export function boot(doc = document) {
     log.replaceChildren(...items.map(([who, text]) => turn(who, text)));
   };
 
+  async function refreshMemberToken() {
+    if (!api) return memberToken;
+    try {
+      const res = await fetch(`${membersApi}/session`, { method: 'GET', credentials: 'include', cache: 'no-store' });
+      if (!res.ok) return memberToken;
+      const json = await res.json();
+      memberToken = json?.isMember === true && json.memberToken ? json.memberToken : '';
+    } catch { /* keep the token already in hand */ }
+    return memberToken;
+  }
+
   async function paletteFor(description, previous, opts = {}) {
-    const payload = { description, previous, imageColors: opts.imageFirst ? imageColors : [], imageFirst: Boolean(opts.imageFirst) };
+    await refreshMemberToken();
+    const payload = {
+      description,
+      previous,
+      imageColors: opts.imageFirst ? imageColors : [],
+      imageFirst: Boolean(opts.imageFirst),
+      memberToken: memberToken || undefined,
+    };
     if (api) {
       try {
         const res = await fetch(`${api}/palette`, {
@@ -183,8 +223,13 @@ export function boot(doc = document) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (res.ok) return res.json();
-      } catch { /* the browser engine still previews */ }
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.colors) return body;
+        const coded = codedApiError(body);
+        if (coded) throw coded;
+      } catch (error) {
+        if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'contrast' || error?.code === 'polar') throw error;
+      }
     }
     return buildPalette(description, payload);
   }
@@ -210,7 +255,8 @@ export function boot(doc = document) {
       return true;
     } catch (error) {
       if (!previews.isLatest(ticket)) return false;
-      say(publicMessage(error, { hasTheme: userTheme }));
+      const message = publicMessage(error, { hasTheme: userTheme });
+      say(error?.code === 'unknown' && !memberToken ? MEMBER_UNKNOWN_MESSAGE : message);
       return false;
     }
   }
@@ -251,8 +297,8 @@ export function boot(doc = document) {
           after.hidden = false;
           root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
           const caps = root.querySelectorAll('[data-cap]');
-          if (caps[0]) caps[0].textContent = `after “${previous.description}”`;
-          if (caps[1]) caps[1].textContent = `after “${text}”`;
+          if (caps[0]) caps[0].textContent = `after ${previous.description}`;
+          if (caps[1]) caps[1].textContent = `after ${text}`;
         }
       }
       if (steps) {
@@ -282,10 +328,11 @@ export function boot(doc = document) {
     } catch (error) {
       if (!previews.isLatest(ticket)) return;
       const message = publicMessage(error, { hasTheme: userTheme });
+      const shown = error?.code === 'unknown' && !memberToken ? MEMBER_UNKNOWN_MESSAGE : message;
       if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
-      log.append(turn('you', text), turn('tool', message));
+      log.append(turn('you', text), turn('tool', shown));
       sample = false;
-      say(message);
+      say(shown);
     }
   }
 
@@ -353,8 +400,16 @@ export function boot(doc = document) {
           : SIGN_IN_AGAIN_MESSAGE;
         return;
       }
+      if (body.error === 'free') {
+        downloadNote.replaceChildren('Previews are free. A download needs a membership. ');
+        const join = doc.createElement('a');
+        join.href = '/members/';
+        join.className = 'link';
+        join.textContent = 'Become a member';
+        downloadNote.append(join, '.');
+        return;
+      }
       const messages = {
-        free: 'Previews are free. A download needs a membership.',
         limit: 'That is 5 themes this month. Unused downloads do not carry over.',
         used: 'That purchase has already been downloaded.',
         monthly_taken: 'The member theme for this month is already downloaded.',
@@ -392,6 +447,12 @@ export function boot(doc = document) {
     });
   }
 
+  root.querySelector('.how')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-example]');
+    if (!chip || !prompt) return;
+    prompt.value = chip.dataset.example;
+    prompt.focus();
+  });
   root.querySelector('[data-show]').addEventListener('click', () => {
     imageColors = [];
     show(prompt.value);
@@ -505,6 +566,7 @@ export function boot(doc = document) {
           say("You're a member. Downloads will work once sign-in can confirm it.");
           return;
         }
+        memberToken = json.memberToken;
         return fetch(`${api}/session`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
