@@ -190,7 +190,7 @@ export function boot(doc = document) {
 
   async function show(description, opts = {}) {
     const text = description.trim();
-    if (!text) { say('Type what you want it to look like.'); return; }
+    if (!text) { say('Type what you want it to look like.'); return false; }
     const ticket = previews.start();
     say('Making the preview.');
     try {
@@ -198,16 +198,18 @@ export function boot(doc = document) {
       const palette = await paletteFor(text, null, opts);
       const sampleUrl = !opts.imageFirst && SAMPLE_PREVIEWS.get(text.toLowerCase());
       const photo = sampleUrl ? await loadCapture(sampleUrl) : null;
-      if (!previews.isLatest(ticket)) return;
+      if (!previews.isLatest(ticket)) return false;
       if (!paint({ ...palette, description: text }, photo)) {
         say(slotError || SLOT_ERROR);
-        return;
+        return false;
       }
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
+      return true;
     } catch (error) {
-      if (!previews.isLatest(ticket)) return;
+      if (!previews.isLatest(ticket)) return false;
       say(publicMessage(error, { hasTheme: Boolean(current) }));
+      return false;
     }
   }
 
@@ -496,8 +498,8 @@ export function boot(doc = document) {
   if (fallback) fallback.hidden = true;
   say('Loading the preview.');
   slotsReady.then(async () => {
-    await show(prompt.value);
-    if (thenChange) await change(thenChange);
+    const kept = await show(prompt.value);
+    if (thenChange && kept) await change(thenChange);
   }).catch(() => say(SLOT_ERROR));
 
   if (api) {

@@ -37,6 +37,14 @@ test('an older preview cannot replace a newer one', () => {
   assert.equal(requests.isLatest(second), true);
 });
 
+test('a queued follow-up runs only if the opening preview is still current', () => {
+  const requests = previewRequests();
+  const opening = requests.start();
+  requests.start();
+  const runFollowUp = requests.isLatest(opening);
+  assert.equal(runFollowUp, false);
+});
+
 test('a lost canvas context leaves the current picture alone', () => {
   const visible = canvas({ failContext: true, width: 1300, height: 910 });
   const doc = { createElement: () => canvas({ width: 2, height: 2 }) };
