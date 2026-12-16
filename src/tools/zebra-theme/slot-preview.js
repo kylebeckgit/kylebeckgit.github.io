@@ -96,25 +96,26 @@ function addGradient(out, baseline, width, slot, next, childNext, skip) {
     const br = baseline[i];
     const bg = baseline[i + 1];
     const bb = baseline[i + 2];
-    let bestErr = 1e9;
-    let bestT = 0;
-    let bestS = 1;
-    for (let step = 0; step <= 20; step += 1) {
-      const t = step / 20;
-      const mr = Sp[0] + (Sc[0] - Sp[0]) * t;
-      const mg = Sp[1] + (Sc[1] - Sp[1]) * t;
-      const mb = Sp[2] + (Sc[2] - Sp[2]) * t;
-      const denom = mr * mr + mg * mg + mb * mb + 1e-6;
-      let shade = (br * mr + bg * mg + bb * mb) / denom;
-      if (shade < 0) shade = 0;
-      else if (shade > 1.4) shade = 1.4;
-      const err = (Math.abs(br - shade * mr) + Math.abs(bg - shade * mg) + Math.abs(bb - shade * mb)) / 3;
-      if (err < bestErr) {
-        bestErr = err;
-        bestT = t;
-        bestS = shade;
-      }
-    }
+    const Dx = Sc[0] - Sp[0];
+    const Dy = Sc[1] - Sp[1];
+    const Dz = Sc[2] - Sp[2];
+    const d2 = Dx * Dx + Dy * Dy + Dz * Dz;
+    const dotBD = br * Dx + bg * Dy + bb * Dz;
+    const dotBS = br * Sp[0] + bg * Sp[1] + bb * Sp[2];
+    const dotSD = Sp[0] * Dx + Sp[1] * Dy + Sp[2] * Dz;
+    const s2 = Sp[0] * Sp[0] + Sp[1] * Sp[1] + Sp[2] * Sp[2];
+    const denomT = dotBS * d2 - dotBD * dotSD;
+    let bestT = d2 < 1 || Math.abs(denomT) < 1e-4 ? 0 : (dotBD * s2 - dotBS * dotSD) / denomT;
+    if (bestT < 0) bestT = 0;
+    else if (bestT > 1) bestT = 1;
+    const mr = Sp[0] + Dx * bestT;
+    const mg = Sp[1] + Dy * bestT;
+    const mb = Sp[2] + Dz * bestT;
+    const denom = mr * mr + mg * mg + mb * mb + 1e-6;
+    let bestS = (br * mr + bg * mg + bb * mb) / denom;
+    if (bestS < 0) bestS = 0;
+    else if (bestS > 1.4) bestS = 1.4;
+    const bestErr = (Math.abs(br - bestS * mr) + Math.abs(bg - bestS * mg) + Math.abs(bb - bestS * mb)) / 3;
     let dr;
     let dg;
     let db;

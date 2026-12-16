@@ -112,6 +112,7 @@ export function boot(doc = document) {
   let painted = false;
   let current = null;
   let sample = true;
+  let userTheme = false;
   let config = { paymentsLive: false, devDownload: false, memberCheckoutUrl: '', singleCheckoutUrl: '' };
   let imageColors = [];
   let grant = '';
@@ -205,10 +206,11 @@ export function boot(doc = document) {
       }
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
+      if (!opts.opening) userTheme = true;
       return true;
     } catch (error) {
       if (!previews.isLatest(ticket)) return false;
-      say(publicMessage(error, { hasTheme: Boolean(current) }));
+      say(publicMessage(error, { hasTheme: userTheme }));
       return false;
     }
   }
@@ -275,10 +277,11 @@ export function boot(doc = document) {
           }
         }
       }
+      userTheme = true;
       say('Updated.');
     } catch (error) {
       if (!previews.isLatest(ticket)) return;
-      const message = publicMessage(error, { hasTheme: true });
+      const message = publicMessage(error, { hasTheme: userTheme });
       if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
       log.append(turn('you', text), turn('tool', message));
       sample = false;
@@ -498,7 +501,7 @@ export function boot(doc = document) {
   if (fallback) fallback.hidden = true;
   say('Loading the preview.');
   slotsReady.then(async () => {
-    const kept = await show(prompt.value);
+    const kept = await show(prompt.value, { opening: true });
     if (thenChange && kept) await change(thenChange);
   }).catch(() => say(SLOT_ERROR));
 

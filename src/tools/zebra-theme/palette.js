@@ -23,7 +23,9 @@ const DESIGN = {
   paper: [40, 0.08, 0, true],
   navy: [222, 0.44, -1], coral: [12, 0.62, 0], olive: [78, 0.34, -2], mustard: [48, 0.55, 0],
   sage: [110, 0.22, 0], rust: [14, 0.5, -2], slate: [215, 0.16, -2], mint: [162, 0.32, 0],
-  sand: [48, 0.36, 6], stone: [25, 0.09, -1], lilac: [292, 0.32, 1], ember: [14, 0.58, 0],
+  sand: [34, 0.22, 3], stone: [25, 0.09, -1], lilac: [292, 0.32, 1], ember: [14, 0.58, 0],
+  rose: [348, 0.4, 0], blush: [352, 0.3, 1], mauve: [318, 0.24, 0], wine: [346, 0.42, -2],
+  oxblood: [356, 0.46, -3], peach: [18, 0.4, 1], bronze: [30, 0.36, -1],
   sky: [200, 0.4, 0], royal: [225, 0.48, -2],
   steel: [207, 0.36, -2], hotpink: [330, 0.5, 0], seagreen: [146, 0.4, -2],
 };
@@ -219,6 +221,7 @@ function useAccent(base, word) {
   const spec = COLORS[word];
   base.gridExplicit = true;
   base.gridWord = word;
+  base.accentWord = word;
   base.gridHue = spec.hue;
   base.gridSat = spec.neutral ? 0.12 : (spec.accentSat || 0.5);
 }
@@ -247,14 +250,16 @@ function rolesFrom(raw) {
 export function readIntent(text, previous) {
   const raw = String(text || '').trim().toLowerCase();
   const relative = /\b(warmer|cooler|colder|darker|lighter|brighter|dimmer|more|less|instead)\b/.test(raw);
-  const base = previous && relative ? { ...previous } : freshIntent();
   const roles = rolesFrom(raw);
   const described = describeWords(raw);
   const named = described.named;
-  base.unknown = described.unknown;
   const usedByRole = new Set(Object.values(roles));
   const surfaceWord = roles.panel || named.find((word) => !usedByRole.has(word)) || '';
   const accentWord = named.find((word) => word !== surfaceWord && !usedByRole.has(word));
+  const roleOnly = Boolean(previous) && !relative && !surfaceWord && named.length > 0
+    && named.every((word) => usedByRole.has(word));
+  const base = previous && (relative || roleOnly) ? { ...previous } : freshIntent();
+  base.unknown = described.unknown;
 
   if (relative && previous) {
     if (/\binstead\b/.test(raw) && surfaceWord) {
@@ -302,7 +307,7 @@ export function readIntent(text, previous) {
     base.gridHue = roles.grid ? HUES[roles.grid] : base.surfaceHue;
     base.gridSat = roles.grid ? (isNeutral(roles.grid) ? 0.12 : 0.5) : 0.22;
     if (!roles.grid && accentWord) useAccent(base, accentWord);
-  } else {
+  } else if (!roleOnly) {
     base.surfaceWord = 'charcoal';
     base.surfaceHue = 210;
     base.surfaceSat = 0.08;
@@ -311,6 +316,10 @@ export function readIntent(text, previous) {
     base.gridSat = roles.grid ? 0.5 : 0.22;
   }
 
+  if (roleOnly && roles.grid && base.gridWord && base.gridWord !== roles.grid) {
+    base.accentWord = base.accentWord || base.gridWord;
+    if (base.knobHue == null) base.knobHue = base.gridHue;
+  }
   if (roles.grid) {
     base.gridExplicit = true;
     base.gridWord = roles.grid;
@@ -387,9 +396,37 @@ function freshIntent() {
   };
 }
 
+function hueDistance(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+function nearestWord(hue, sat) {
+  if (sat < 0.12) return 'charcoal';
+  let best = 'brown';
+  let bestDistance = 999;
+  for (const [name, spec] of Object.entries(COLORS)) {
+    if (!(name in DESIGN) || spec.light || spec.neutral) continue;
+    const distance = hueDistance(spec.hue, hue);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = name;
+    }
+  }
+  return best;
+}
+
 export function themeNameFrom(intent, text) {
   const raw = String(text || '').toLowerCase();
   const word = intent.surfaceWord || wordsOf(raw).slice(0, 2).join(' ') || 'Custom';
+  if (intent.fromImage && intent.imageSurface) {
+    const accent = intent.imageAccent && intent.imageAccent !== intent.imageSurface ? ` ${titleCase(intent.imageAccent)}` : '';
+    return `${titleCase(intent.imageSurface)}${accent}`;
+  }
+  if (intent.accentWord && intent.gridWord && intent.surfaceWord
+    && intent.accentWord !== intent.gridWord && intent.accentWord !== intent.surfaceWord) {
+    return titleCase(`${intent.surfaceWord} ${intent.accentWord} ${intent.gridWord} Grid`);
+  }
   if (intent.gridExplicit && intent.gridWord && intent.surfaceWord && intent.gridWord !== intent.surfaceWord) {
     const name = `${intent.warm ? 'Warm ' : ''}${intent.surfaceWord} ${intent.gridWord}`;
     return titleCase(name);
@@ -601,6 +638,9 @@ export function buildPalette(description, options = {}) {
       gridSat: intent.gridExplicit && !options.imageFirst ? intent.gridSat : pulled.accentSat,
       gridExplicit: true,
       gridWord: options.imageFirst ? '' : intent.gridWord,
+      fromImage: Boolean(options.imageFirst),
+      imageSurface: options.imageFirst ? nearestWord(pulled.surfaceHue, pulled.surfaceSat) : '',
+      imageAccent: options.imageFirst ? nearestWord(pulled.accentHue, pulled.accentSat) : '',
     };
   }
   if (intent.light) {
@@ -628,7 +668,8 @@ export function buildPalette(description, options = {}) {
   const displayBg = baseColours['Module Display BG'];
   const display = composite(displayBg, panel);
 
-  const accentHue = intent.gridHue;
+  const gridSeparate = intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
+  const accentHue = gridSeparate ? intent.knobHue : intent.gridHue;
   const accentSat = clamp(Math.max(intent.gridSat, 0.48), 0.42, 0.72);
   const letterHue = intent.letterWord ? intent.letterHue : accentHue;
   const letterSat = intent.letterWord ? 0.2 : (intent.light ? 0.06 : 0.14);

@@ -171,8 +171,9 @@ test('design colour words name the theme', () => {
   const sandRgb = rgba(sand.colors['Module Panel']);
   const stoneRgb = rgba(stone.colors['Module Panel']);
   const lum = (rgb) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-  assert.ok(lum(sandRgb) > lum(stoneRgb) + 8, `sand ${sandRgb} stone ${stoneRgb}`);
-  assert.ok((sandRgb[0] - sandRgb[2]) > (stoneRgb[0] - stoneRgb[2]) + 8, 'sand is more yellow than stone');
+  assert.ok(hueDist(hue(sand.colors['Module Panel']), 34) < 8, `sand hue ${hue(sand.colors['Module Panel'])} ${sand.colors['Module Panel']}`);
+  assert.ok(lum(sandRgb) > lum(stoneRgb) + 6, `sand ${sandRgb} stone ${stoneRgb}`);
+  assert.ok(sandRgb[0] > sandRgb[2] + 12, 'sand stays tan');
   assert.throws(() => buildPalette('navy with periwinkle'), /I don't know periwinkle/);
   for (const text of ['icy blue steel', 'midnight blue with amber', 'deep navy with coral']) {
     assert.equal(buildPalette(text).report.ok, true, text);
@@ -200,6 +201,21 @@ test('grey names stay grey and gallery phrases build', () => {
   const dropped = buildPalette('white', { imageFirst: true, imageColors: ['#2a241c', '#c45a28', '#e8d7c4'] });
   assert.equal(dropped.report.ok, true);
   assert.ok(sat(dropped.colors['Module Panel']) > 0.05);
+  assert.notEqual(dropped.theme_name, 'White');
+  for (const word of ['rose', 'blush', 'mauve', 'plum', 'wine', 'oxblood', 'peach', 'bronze']) {
+    assert.equal(buildPalette(word).report.ok, true, word);
+  }
+  assert.equal(buildPalette('dusty rose').report.ok, true);
+  const teal = buildPalette('teal and mustard');
+  const gridded = buildPalette('navy blue grid', { previous: teal.intent });
+  assert.equal(gridded.theme_name, 'Teal Mustard Navy Grid');
+  assert.ok(hueDist(hue(gridded.colors['Module Panel']), hue(teal.colors['Module Panel'])) < 3);
+  assert.ok(hueDist(hue(gridded.colors['Knob-Mid']), hue(teal.colors['Knob-Mid'])) < 12);
+  assert.ok(hueDist(hue(gridded.colors['Editor Grid']), 222) < 18);
+  const olive = buildPalette('olive with rust');
+  const oliveGrid = buildPalette('navy blue grid', { previous: olive.intent });
+  assert.equal(oliveGrid.theme_name, 'Olive Rust Navy Grid');
+  assert.ok(hueDist(hue(oliveGrid.colors['Module Panel']), hue(olive.colors['Module Panel'])) < 3);
 });
 
 test('light themes stay off with a plain message', () => {
