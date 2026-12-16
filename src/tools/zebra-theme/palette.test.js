@@ -11,7 +11,7 @@ import { de2000, retintHex, rgbToHsl, rgba } from './color.js';
 import { checkTheme, isStockAccentHex, isStockSourceHex, survivingStockAccents, unchangedNonNeutrals } from './contrast.js';
 import { bindChipGraphics, recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
-import { buildPalette } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE } from './palette.js';
 import { openSlotPack, renderSlotPreview } from './slot-preview.js';
 import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
@@ -142,6 +142,50 @@ function hueDist(a, b) {
   const d = Math.abs(a - b) % 360;
   return Math.min(d, 360 - d);
 }
+
+test('design colour words name the theme', () => {
+  const navy = buildPalette('deep navy with coral');
+  assert.equal(navy.theme_name, 'Navy Coral');
+  assert.ok(hueDist(hue(navy.colors['Module Panel']), 230) < 18, `navy panel ${hue(navy.colors['Module Panel'])}`);
+  assert.ok(sat(navy.colors['Module Panel']) > 0.25);
+  assert.notEqual(navy.colors['Module Panel'].slice(0, 6), '2d3034');
+  assert.ok(hueDist(hue(navy.colors['Knob-Mid']), 16) < 20, `coral knob ${hue(navy.colors['Knob-Mid'])}`);
+  assert.equal(buildPalette('navy').theme_name, 'Navy');
+  assert.equal(buildPalette('coral').theme_name, 'Coral');
+  assert.equal(buildPalette('navy blue with coral').theme_name, 'Navy Coral');
+  const teal = buildPalette('teal and mustard');
+  assert.equal(teal.theme_name, 'Teal Mustard');
+  assert.ok(hueDist(hue(teal.colors['Module Panel']), 174) < 18);
+  assert.ok(hueDist(hue(teal.colors['Knob-Mid']), 48) < 20);
+  const burgundy = buildPalette('burgundy with brass');
+  assert.equal(burgundy.theme_name, 'Burgundy Brass');
+  assert.ok(hueDist(hue(burgundy.colors['Knob-Mid']), 42) < 18);
+  const olive = buildPalette('olive with rust');
+  assert.equal(olive.theme_name, 'Olive Rust');
+  assert.ok(hueDist(hue(olive.colors['Module Panel']), 78) < 18);
+  assert.ok(hueDist(hue(olive.colors['Knob-Mid']), 14) < 20);
+  assert.equal(buildPalette('sand').report.ok, true);
+  assert.equal(buildPalette('warm stone').report.ok, true);
+  assert.throws(() => buildPalette('navy with periwinkle'), /I don't know periwinkle/);
+});
+
+test('light themes stay off with a plain message', () => {
+  for (const text of ['cream paper', 'white', 'ivory', 'light cream']) {
+    assert.throws(() => buildPalette(text), (error) => {
+      assert.equal(error.message, LIGHT_THEME_MESSAGE);
+      assert.equal(error.code, 'light');
+      assert.match(error.detail, /dark/);
+      return true;
+    });
+  }
+});
+
+test('a replacement keeps the second colour', () => {
+  const start = buildPalette('cool charcoal with a copper grid in the editor');
+  const next = buildPalette('forest green with gold instead', { previous: start.intent });
+  assert.ok(hueDist(hue(next.colors['Module Panel']), 130) < 25, `panel ${hue(next.colors['Module Panel'])}`);
+  assert.ok(hueDist(hue(next.colors['Knob-Mid']), 46) < 18, `knob ${hue(next.colors['Knob-Mid'])}`);
+});
 
 test('the second named colour is the accent', () => {
   const forest = buildPalette('forest green with gold');

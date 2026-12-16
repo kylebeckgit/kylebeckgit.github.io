@@ -84,10 +84,23 @@ export function boot(doc = document) {
       painted = true;
       return true;
     }
+    return false;
+  };
+
+  const hidePreview = () => {
     painted = false;
     if (canvas) canvas.hidden = true;
     if (fallback) fallback.hidden = true;
-    return false;
+    swatches.replaceChildren();
+  };
+
+  const explain = (error, text) => {
+    if (error?.detail) console.error(error.detail);
+    if (error?.code === 'light' || error?.code === 'unknown') {
+      hidePreview();
+      if (text && quote) quote.textContent = `“${text}”`;
+    }
+    return error?.message || 'That one did not make a readable theme.';
   };
 
   const turn = (who, text) => {
@@ -139,7 +152,7 @@ export function boot(doc = document) {
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
     } catch (error) {
-      say(error.message || 'That one did not make a readable theme.');
+      say(explain(error, text));
     }
   }
 
@@ -159,12 +172,14 @@ export function boot(doc = document) {
       })() : null;
       const palette = await paletteFor(text, current.intent);
       if (sample) setLog([['you', current.description], ['tool', 'Preview ready.']]);
-      log.append(turn('you', text), turn('tool', 'Updated.'));
-      sample = false;
       if (!paint({ ...palette, description: text })) {
+        sample = false;
+        log.append(turn('you', text), turn('tool', slotError || SLOT_ERROR));
         say(slotError || SLOT_ERROR);
         return;
       }
+      sample = false;
+      log.append(turn('you', text), turn('tool', 'Updated.'));
       if (before && after && shown) {
         before.width = shown.width;
         before.height = shown.height;
@@ -202,7 +217,11 @@ export function boot(doc = document) {
       }
       say('Updated.');
     } catch (error) {
-      say(error.message || 'That change did not stay readable.');
+      const message = explain(error, text);
+      if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
+      log.append(turn('you', text), turn('tool', message));
+      sample = false;
+      say(message);
     }
   }
 
