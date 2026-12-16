@@ -1387,9 +1387,8 @@ const more = moreObjects();
   .eyebrow a { min-height: 1.75rem; }
   h1 { font-size: 1.75rem; margin: 0; }
   .lede { font-size: .95rem; margin: .25rem 0 0; }
+  /* Stay in the site column so the panel lines up with the heading and the header. */
   main #modal-app.plugin {
-    width: min(1200px, calc(100vw - 2rem));
-    margin-left: calc(50% - min(600px, 50vw - 1rem));
     margin-top: .75rem;
   }
   #modal-app .plug-body { height: clamp(24rem, calc(100dvh - 22.25rem), 46rem); overflow: hidden; padding: .8rem 0; }
@@ -1555,7 +1554,6 @@ const more = moreObjects();
   #modal-app .plug-head-tools { margin-left: auto; }
 }
 @media (max-width: 720px) {
-  #modal-app.plugin { margin-left: -.6rem; margin-right: -.6rem; }
   #modal-app .plug-head { padding: 0 .6rem; }
   #modal-app .plug-bar { flex-wrap: nowrap; overflow-x: auto; gap: .3rem; padding: .35rem .6rem; }
   #modal-app .plug-preset { flex: 0 0 13.5rem; }
