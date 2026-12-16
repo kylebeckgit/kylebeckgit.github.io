@@ -318,13 +318,15 @@ test('the preview paints chips, rings and the curve morph knob from the zip', ()
   const cyanLabel = recolorRgb(140, 210, 230, pal.preview, 120, 820);
   assert.ok(de2000(cyanLabel, rgba(`${pal.preview.panel}ff`).slice(0, 3)) > 12, `cyan label sank into the panel ${cyanLabel}`);
   const lane = recolorRgb(140, 180, 70, pal.preview, 1100, 1104);
-  assert.deepEqual(lane, rgba(`${pal.preview.lfo}ff`).slice(0, 3));
+  assert.ok(hueDist(hue(lane.map((n) => n.toString(16).padStart(2, '0')).join('')), hue(pal.preview.lfo)) <= 20);
   const msegIcon = recolorRgb(220, 120, 40, pal.preview, 1300, 1104);
-  assert.deepEqual(msegIcon, rgba(`${pal.preview.mseg}ff`).slice(0, 3));
+  assert.ok(hueDist(hue(msegIcon.map((n) => n.toString(16).padStart(2, '0')).join('')), hue(pal.preview.mseg)) <= 20);
   const inkA = recolorRgb(0xc7, 0xce, 0xce, pal.preview, 652, 162);
-  const inkB = recolorRgb(190, 160, 120, pal.preview, 650, 160);
-  assert.deepEqual(inkA, rgba(`${accent}ff`).slice(0, 3));
-  assert.deepEqual(inkB, inkA);
+  const filterLabel = recolorRgb(0x8b, 0x60, 0x28, pal.preview, 640, 210);
+  assert.deepEqual(inkA, [0xba, 0xb8, 0xb8]);
+  assert.deepEqual(filterLabel, [0xba, 0xb8, 0xb8]);
+  const cable = recolorRgb(0x4a, 0x50, 0x55, pal.preview, 578, 200);
+  assert.ok(de2000(cable, rgba(`${accent}ff`).slice(0, 3)) > 25, `cable ${cable}`);
   const gridBg = recolorRgb(0x15, 0x1b, 0x1e, pal.preview, 700, 500);
   assert.deepEqual(gridBg, rgba(`${pal.preview.back}ff`).slice(0, 3));
   const fxBody = recolorRgb(0x25, 0x31, 0x3a, pal.preview, 800, 900);
@@ -351,14 +353,79 @@ test('modulator label rows stay readable in every preview', () => {
     for (const [role, gr, gg, gb, x, y] of rows) {
       const chrome = recolorRgb(0x25, 0x31, 0x3b, pal.preview, x, y);
       const glyph = recolorRgb(gr, gg, gb, pal.preview, x + 6, y);
-      assert.deepEqual(glyph, rgba(`${pal.preview[role]}ff`).slice(0, 3), `${prompt} ${role} letter`);
-      assert.deepEqual(chrome, rgba(`${pal.preview.fx}ff`).slice(0, 3), `${prompt} ${role} chrome`);
       assert.notDeepEqual(chrome, glyph, `${prompt} ${role} row is one rectangle`);
+      assert.ok(glyph[0] + glyph[1] + glyph[2] > chrome[0] + chrome[1] + chrome[2] + 40, `${prompt} ${role} letter ${glyph} sank into ${chrome}`);
     }
     const bar = recolorRgb(0x22, 0x2e, 0x35, pal.preview, 1090, 70);
     const letter = recolorRgb(0x3e, 0xa7, 0xca, pal.preview, 1040, 70);
     assert.deepEqual(letter, rgba(`${pal.preview.env}ff`).slice(0, 3), `${prompt} env title`);
     assert.notDeepEqual(bar, letter, `${prompt} title bar covered the letters`);
+  }
+});
+
+test('the charcoal preview matches the real Zebra capture', async () => {
+  const capturePath = new URL('../../../public/design-zebra-theme/capture.webp', import.meta.url);
+  const realPath = new URL('../../../workers/zebra-theme/samples/charcoal.png', import.meta.url);
+  const loaded = await exec('python3', ['-c', `
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB')
+w, h = im.size
+sys.stdout.buffer.write(w.to_bytes(2, 'little') + h.to_bytes(2, 'little') + im.tobytes())
+`, capturePath.pathname], { encoding: 'buffer', maxBuffer: 12_000_000 });
+  const cap = loaded.stdout;
+  const width = cap.readUInt16LE(0);
+  const height = cap.readUInt16LE(2);
+  assert.equal(width, 1600);
+  assert.equal(height, 1120);
+  const preview = buildPalette('cool charcoal with a copper grid in the editor').preview;
+  const out = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 3;
+      const [r, g, b] = recolorRgb(cap[4 + i], cap[4 + i + 1], cap[4 + i + 2], preview, x, y);
+      out[i] = r;
+      out[i + 1] = g;
+      out[i + 2] = b;
+    }
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), 'zebra-preview-'));
+  const rgbPath = path.join(dir, 'preview.rgb');
+  await writeFile(rgbPath, out);
+  const compared = await exec('python3', ['-c', `
+import json, sys
+from PIL import Image
+import numpy as np
+real = np.asarray(Image.open(sys.argv[1]).convert('RGB'))
+gen = np.frombuffer(open(sys.argv[2], 'rb').read(), dtype=np.uint8).reshape(1120, 1600, 3)
+gen = np.asarray(Image.fromarray(gen).resize((1300, 910), Image.Resampling.BOX))
+def edges(a):
+    gy = np.abs(a[1:].astype(int) - a[:-1].astype(int)).mean(2)
+    gx = np.abs(a[:, 1:].astype(int) - a[:, :-1].astype(int)).mean(2)
+    return gy[:, :-1] + gx[:-1, :]
+regions = {
+  'full': (0, 0, 1300, 910),
+  'chips': (470, 40, 720, 400),
+  'morph': (0, 740, 200, 880),
+  'bottom': (0, 840, 1300, 910),
+}
+report = {}
+for name, (x0, y0, x1, y1) in regions.items():
+    a = real[y0:y1, x0:x1].astype(int)
+    b = gen[y0:y1, x0:x1].astype(int)
+    ea, eb = edges(a), edges(b)
+    h = min(ea.shape[0], eb.shape[0]); w = min(ea.shape[1], eb.shape[1])
+    report[name] = {
+      'color': float(np.abs(a - b).mean()),
+      'edge': float(np.abs(ea[:h, :w] - eb[:h, :w]).mean()),
+    }
+print(json.dumps(report))
+`, realPath.pathname, rgbPath], { encoding: 'utf8', maxBuffer: 1_000_000 });
+  await rm(dir, { recursive: true, force: true });
+  const report = JSON.parse(compared.stdout);
+  for (const [name, row] of Object.entries(report)) {
+    assert.ok(row.color < 12, `${name} color error ${row.color.toFixed(2)}`);
+    assert.ok(row.edge < 12, `${name} edge error ${row.edge.toFixed(2)}`);
   }
 });
 

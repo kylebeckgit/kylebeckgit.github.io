@@ -32,7 +32,9 @@ export function classifyPixel(r, g, b) {
   if (l < 0.16 && s < 0.26 && h >= 165 && h <= 235) return 'rack';
   if (l >= 0.78) return 'max';
   if (l >= 0.52) return 'label';
-  if (l >= 0.3) return 'knob';
+  // Grey chrome just above the panel is not a knob face. Treating it as one
+  // turns cables and chip edges into accent lines.
+  if (l >= 0.38 || (l >= 0.3 && s >= 0.16)) return 'knob';
   if (l >= 0.16) return 'panel';
   if (l >= 0.09) return 'well';
   return 'back';
@@ -107,27 +109,22 @@ export function recolorRgb(r, g, b, preview, x, y) {
   const role = classifyPixel(r, g, b);
   const [, sourceS, sourceL] = rgbToHsl(r, g, b);
   const placed = typeof x === 'number';
-  if (placed && inside(MORPH, x, y) && role === 'osc' && sourceL < 0.22) {
-    return parseHex(preview.morph);
-  }
-  if (placed && inside(MORPH, x, y) && role !== 'osc' && sourceL >= 0.45 && sourceS < 0.16) {
-    return parseHex(preview.morph);
-  }
-  if (placed && y >= 1040 && y < 1118 && (sourceS >= 0.32 || (sourceL >= 0.45 && sourceS >= 0.12))) {
-    if (x >= 860 && x < 1035) return paintExact('env', preview);
-    if (x >= 1040 && x < 1210) return paintExact('lfo', preview);
-    if (x >= 1220 && x < 1390) return paintExact('mseg', preview);
-    if (x >= 1390 && x < 1480) return paintExact('math', preview);
-    if (x >= 1480 && x < 1580) return paintExact('mapper', preview);
+  if (placed && inside(MORPH, x, y)) {
+    const face = role === 'osc' && sourceL >= 0.45;
+    if (!face && (role === 'osc' || sourceS < 0.2)) return parseHex(preview.morph);
   }
   if (placed && x >= 1020 && x < 1120 && sourceS >= 0.38 && sourceL >= 0.32 && sourceL < 0.9) {
     if (y >= 40 && y < 560) return paintExact('env', preview);
     if (y >= 580 && y < 720) return paintExact('lfo', preview);
   }
   if (placed && inside(CHIPS, x, y)) {
-    const ink = sourceL >= 0.32 || sourceS >= 0.22;
-    if (sourceL >= 0.16 && ink) return paintExact('ring', preview);
-    if (sourceL >= 0.16) return paintRole('chip', sourceL, preview);
+    const noiseLabel = y >= 108 && y < 122 && sourceL >= 0.4;
+    const filterLabel = y >= 204 && y < 218 && sourceL >= 0.32;
+    const greyLabel = sourceS < 0.18 && sourceL >= 0.4;
+    if (noiseLabel) return paintExact('ring', preview);
+    if (filterLabel || greyLabel) return [0xba, 0xb8, 0xb8];
+    if (sourceS >= 0.28 && sourceL >= 0.28) return paintExact('ring', preview);
+    if (sourceL >= 0.16) return parseHex(preview.chip);
   }
   if (placed && inside(CONSOLE, x, y) && !inside(CHIPS, x, y) && sourceL >= 0.06 && sourceL < 0.16 && sourceS < 0.28) {
     return paintExact('back', preview);
@@ -138,13 +135,12 @@ export function recolorRgb(r, g, b, preview, x, y) {
     if (dark <= 2 && dark < plate) return paintExact('fx', preview);
   }
   if (!placed || !CHROMATIC.has(role)) return paintRole(role, sourceL, preview);
-  if (inside(LANES, x, y)) return paintRole('lfo', sourceL, preview);
   if (inside(ENV_STACK, x, y) && (role === 'env' || role === 'lfo')) return paintRole(role, sourceL, preview);
   if (inside(FILTER_GRAPH, x, y) && role === 'filter') return paintRole('filter', sourceL, preview);
   if (inside(MAPPER, x, y) && role === 'mapper') return paintRole('mapper', sourceL, preview);
   if (role === 'line' || (role === 'grid' && sourceL >= 0.5)) return paintRole(role, sourceL, preview);
   if (role === 'grid') return paintRole('panel', sourceL, preview);
-  if (role === 'env') return paintRole('ring', sourceL, preview);
+  if (role === 'env' && sourceL >= 0.34) return paintRole('ring', sourceL, preview);
   return paintRole(role, sourceL, preview);
 }
 

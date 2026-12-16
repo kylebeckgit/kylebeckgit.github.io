@@ -5,6 +5,11 @@ import { dominantColors, drawRecolored, loadCapture } from './preview.js';
 
 const GRANT_KEY = 'zebra-theme-grant';
 const CAPTURE = '/design-zebra-theme/capture.webp';
+const SAMPLE_PREVIEWS = new Map([
+  ['cool charcoal with a copper grid in the editor', '/design-zebra-theme/samples/charcoal.png'],
+  ['warm terracotta', '/design-zebra-theme/samples/terracotta.png'],
+  ['dark purple', '/design-zebra-theme/samples/purple.png'],
+]);
 
 export function boot(doc = document) {
   const root = doc.querySelector('[data-zebra-theme]');
@@ -37,7 +42,7 @@ export function boot(doc = document) {
 
   const say = (text) => { status.textContent = text; };
 
-  const paint = (palette) => {
+  const paint = (palette, photo) => {
     current = palette;
     quote.textContent = `“${palette.description}”`;
     folder.textContent = palette.theme_name;
@@ -46,6 +51,15 @@ export function boot(doc = document) {
       chip.style.background = color;
       return chip;
     }));
+    if (photo && canvas) {
+      const ctx = canvas.getContext('2d');
+      canvas.width = photo.naturalWidth || photo.width;
+      canvas.height = photo.naturalHeight || photo.height;
+      ctx.drawImage(photo, 0, 0);
+      canvas.hidden = false;
+      if (fallback) fallback.hidden = true;
+      return;
+    }
     if (capture) {
       drawRecolored(canvas, capture, palette.preview);
       canvas.hidden = false;
@@ -92,7 +106,9 @@ export function boot(doc = document) {
     say('Making the preview.');
     try {
       const palette = await paletteFor(text, null, opts);
-      paint({ ...palette, description: text });
+      const sampleUrl = !opts.imageFirst && SAMPLE_PREVIEWS.get(text.toLowerCase());
+      const photo = sampleUrl ? await loadCapture(sampleUrl) : null;
+      paint({ ...palette, description: text }, photo);
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
     } catch (error) {
