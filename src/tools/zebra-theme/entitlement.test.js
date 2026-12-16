@@ -63,7 +63,11 @@ test('active membership and a paid single order are read from Polar shapes', () 
   assert.deepEqual(orders, ['ord_1']);
   const checkout = accessFromCheckout({ id: 'chk_1', status: 'succeeded', product_id: SINGLE, customer_id: 'cus_9' }, cfg);
   assert.equal(checkout.plan, 'single');
-  assert.equal(checkout.orderId, 'checkout:chk_1');
+  assert.deepEqual(checkout.orderIds, ['checkout:chk_1']);
+  const linked = accessFromCheckout({
+    id: 'chk_1', status: 'succeeded', product_id: SINGLE, customer_id: 'cus_9', order_id: 'ord_9',
+  }, cfg);
+  assert.deepEqual(linked.orderIds, ['ord_9', 'checkout:chk_1']);
   assert.equal(accessFromCheckout({ id: 'chk_2', status: 'open', product_id: SINGLE }, cfg), null);
 });
 
@@ -91,13 +95,13 @@ test('members get 5 downloads a month and nothing rolls over', async () => {
 
 test('a single purchase downloads once', async () => {
   const ledger = memoryLedger();
-  const first = await ledger.take({ plan: 'single', kind: 'custom', month: '2026-12', orderIds: ['ord_1'] });
+  const first = await ledger.take({ plan: 'single', kind: 'custom', month: '2026-12', orderIds: ['ord_1', 'checkout:chk_1'] });
   assert.equal(first.ok, true);
   const second = await ledger.take({ plan: 'single', kind: 'custom', month: '2026-12', orderIds: ['ord_1'] });
   assert.equal(second.ok, false);
   assert.equal(second.reason, 'used');
-  const again = await ledger.take({ plan: 'single', kind: 'custom', month: '2027-01', orderIds: ['ord_1'] });
-  assert.equal(again.reason, 'used');
+  const byCheckout = await ledger.take({ plan: 'single', kind: 'custom', month: '2027-01', orderIds: ['checkout:chk_1'] });
+  assert.equal(byCheckout.reason, 'used');
 });
 
 test('free cannot download and a signed grant expires', async () => {

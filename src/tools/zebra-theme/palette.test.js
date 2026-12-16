@@ -130,6 +130,21 @@ test('a dropped picture sets the palette', () => {
   assert.equal(pal.report.ok, true);
 });
 
+test('the zip check uses the colors written into the script', () => {
+  const text = [
+    "COLOUR name='Module Panel' rgba='27333cff'",
+    "COLOUR name='ModColour_LFO' rgba='9bd538ff'",
+    '',
+  ].join('\n');
+  const applied = applyPalette(text, {
+    colors: { 'Module Panel': '332041' },
+    mod_families: { LFO: 'd5d038' },
+  });
+  const written = readColours(applied.text);
+  assert.equal(written['Module Panel'], '332041ff');
+  assert.equal(written['ModColour_LFO'], 'd5d038ff');
+});
+
 test('apply changes color values only', async () => {
   const palette = buildPalette('warm terracotta');
   const script = await readFile(scriptPath, 'utf8');

@@ -70,6 +70,15 @@ export function accessFromState(state, cfg, now = Date.now()) {
   };
 }
 
+/** Every id that names one single-theme purchase: the Polar order and its checkout. */
+export function singlePurchaseKeys(record) {
+  const keys = [];
+  if (record?.id) keys.push(String(record.id));
+  const checkoutId = record?.checkout_id || record?.checkout?.id || record?.checkoutId;
+  if (checkoutId) keys.push(`checkout:${checkoutId}`);
+  return [...new Set(keys)];
+}
+
 /** Paid one-time orders for the single-theme product. Subscription renewals are a different product. */
 export function paidSingleOrderIds(orders, singleProductId) {
   if (isPlaceholderProductId(singleProductId)) return [];
@@ -84,6 +93,18 @@ export function paidSingleOrderIds(orders, singleProductId) {
   return ids;
 }
 
+/** Order ids plus checkout ids, so a checkout grant and a later portal sign-in name the same purchase. */
+export function keysForPaidSingles(orders, singleProductId) {
+  const ids = new Set(paidSingleOrderIds(orders, singleProductId));
+  const list = Array.isArray(orders) ? orders : orders?.items || [];
+  const keys = [];
+  for (const order of list) {
+    if (!ids.has(String(order?.id || ''))) continue;
+    keys.push(...singlePurchaseKeys(order));
+  }
+  return [...new Set(keys)];
+}
+
 /**
  * A succeeded checkout is not proof by itself for a membership (that can be
  * canceled). It is proof of one single-theme purchase when the product matches
@@ -93,11 +114,16 @@ export function accessFromCheckout(checkout, cfg) {
   if (!checkout || checkout.status !== 'succeeded') return null;
   const pid = productIdOf(checkout);
   if (!isPlaceholderProductId(cfg.singleProductId) && pid === cfg.singleProductId) {
-    const orderId = String(checkout.order_id || checkout.order?.id || `checkout:${checkout.id || ''}`);
+    const orderId = String(checkout.order_id || checkout.order?.id || '');
+    const orderIds = singlePurchaseKeys({
+      id: orderId || (checkout.id ? `checkout:${checkout.id}` : ''),
+      checkout_id: checkout.id,
+    });
     return {
       plan: 'single',
       customerId: String(checkout.customer_id || checkout.customer?.id || ''),
-      orderId,
+      orderId: orderId || orderIds[0] || '',
+      orderIds,
     };
   }
   return null;

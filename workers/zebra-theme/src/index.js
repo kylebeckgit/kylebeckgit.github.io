@@ -15,7 +15,7 @@ import {
   isPlaceholderProductId,
   isPolarCheckoutUrl,
   monthKey,
-  paidSingleOrderIds,
+  keysForPaidSingles,
   sessionToken,
   signGrant,
   verifyGrant,
@@ -135,7 +135,7 @@ async function customerAccess(cfg, token, fetchImpl) {
     email: me?.email || '',
     active_subscriptions: subs,
   }, cfg);
-  const singleOrderIds = paidSingleOrderIds(orders, cfg.singleProductId);
+  const singleOrderIds = keysForPaidSingles(orders, cfg.singleProductId);
   return { ...state, customerId, singleOrderIds };
 }
 
@@ -284,7 +284,7 @@ async function accessFromCheckoutId(cfg, checkoutId, fetchImpl) {
   if (!/^[A-Za-z0-9_-]{8,}$/.test(String(checkoutId))) return null;
   const checkout = await polarFetch(cfg, `/checkouts/${encodeURIComponent(checkoutId)}`, { token: cfg.token, fetchImpl });
   const single = accessFromCheckout(checkout, cfg);
-  if (single) return { ...single, member: false, singleOrderIds: [single.orderId] };
+  if (single) return { ...single, member: false, singleOrderIds: single.orderIds?.length ? single.orderIds : [single.orderId] };
   if (checkout?.status === 'succeeded' && checkout.customer_id && !isPlaceholderProductId(cfg.memberProductId)) {
     const state = await polarFetch(cfg, `/customers/${checkout.customer_id}/state`, { token: cfg.token, fetchImpl });
     const access = accessFromState(state, cfg);

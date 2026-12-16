@@ -21,8 +21,8 @@ export async function buildThemeZip(baseFiles, palette) {
   if (!scriptFile) throw new Error('Base theme is missing Scripts/Zebra3.txt.');
   const original = decode(scriptFile.data);
   const applied = applyPalette(original, palette);
-  const merged = { ...readColours(original), ...palette.colors };
-  const report = checkTheme(merged);
+  const written = readColours(applied.text);
+  const report = checkTheme(written);
   if (!report.ok) {
     const failed = report.rows.filter((row) => !row.ok).map((row) => row.check);
     throw new Error(`Refusing a theme that fails the readability checks (${failed.join(', ') || 'color vision'}).`);
@@ -46,7 +46,7 @@ export async function buildThemeZip(baseFiles, palette) {
     if (rel === 'Scripts/Zebra3.txt') data = textEncoder.encode(applied.text);
     else if (rel.toLowerCase().endsWith('.svg')) {
       const text = decode(file.data);
-      const next = recolorSvg(rel, text, palette.colors);
+      const next = recolorSvg(rel, text, written);
       if (next !== text) data = textEncoder.encode(next);
     }
     files.push({ name: `${themeRoot}${rel}`, data });

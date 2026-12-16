@@ -24,14 +24,12 @@ function takeFrom(map, input) {
     if (map.has(`o:${orderId}`)) consumed.add(orderId);
   }
   if (input.plan === 'single') {
-    for (const orderId of orderIds) {
-      if (consumed.has(orderId)) continue;
-      const decision = decideDownload({ ...input, orderId, record, consumedOrders: consumed });
-      if (!decision.ok) continue;
-      map.set(`o:${orderId}`, { used: 1 });
-      return { ...decision, orderId };
-    }
-    return { ok: false, reason: orderIds.length ? 'used' : 'order' };
+    if (!orderIds.length) return { ok: false, reason: 'order' };
+    if (orderIds.some((orderId) => consumed.has(orderId))) return { ok: false, reason: 'used' };
+    const decision = decideDownload({ ...input, orderId: orderIds[0], record, consumedOrders: consumed });
+    if (!decision.ok) return decision;
+    for (const orderId of orderIds) map.set(`o:${orderId}`, { used: 1 });
+    return { ...decision, orderId: orderIds[0] };
   }
   const decision = decideDownload({ ...input, record, consumedOrders: consumed });
   if (decision.ok && memberKey && decision.record) map.set(memberKey, decision.record);

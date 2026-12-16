@@ -35,6 +35,7 @@ Zebra, Zebra 3 and u-he are trademarks of Heckmann Audio GmbH. Not affiliated wi
 export function macInstaller(themeName) {
   const { folder } = packageNames(themeName);
   return `#!/bin/bash
+set -euo pipefail
 cd "$(dirname "$0")"
 DEST="/Library/Application Support/u-he/Themes"
 mkdir -p "$DEST"
@@ -52,8 +53,13 @@ export function windowsInstaller(themeName) {
     '@echo off',
     'cd /d "%~dp0"',
     'set "DEST=%USERPROFILE%\\Documents\\u-he\\Zebra3.data\\Support\\Themes"',
-    'mkdir "%DEST%" 2>nul',
+    'if not exist "%DEST%" mkdir "%DEST%"',
+    `if exist "%DEST%\\${folder}" rmdir /s /q "%DEST%\\${folder}"`,
     `xcopy /E /I /Y "Themes\\${folder}" "%DEST%\\${folder}\\"`,
+    'if errorlevel 1 (',
+    '  echo Copy failed.',
+    '  exit /b 1',
+    ')',
     `echo Copied ${folder} to %DEST%`,
     'echo Open Zebra 3, click the cog, then the wrench, and choose it under Default Skin.',
     'echo Close the Zebra window and open it again.',

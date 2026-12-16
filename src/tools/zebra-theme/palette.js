@@ -219,7 +219,7 @@ function freshIntent() {
     gridWord: '',
     gridHue: 200,
     gridSat: 0.28,
-    letterHue: 206,
+    letterHue: null,
     letterWord: '',
     knobHue: null,
     light: false,
