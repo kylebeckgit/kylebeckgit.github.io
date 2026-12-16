@@ -1,4 +1,5 @@
 import { STARTERS } from './recipes.js';
+import { DESIGNER_HIGH, DESIGNER_LOW, designerNotes, keyboardOctave, mountOctaveControls, octaveControlsMarkup } from './octave-state.js';
 import { A4_HZ, PRESETS, NOTE_BUTTONS, ZEBRA_PARTIAL_LIMIT_HZ, buildPartials, previewPartials, zebraExport, audiblePartials, fromCsv, noteFrequency, noteNameFromHz, playedFundamental, defaultControls, sanitizeControls, alignReference, carryControls, controlsFromKnobs } from './engine.js';
 import { applyShapeSound, SHAPE_SOUND } from './mode-solve.js';
 import { analyzeSamples, decodeRecording, resampleMono, parseRoot, frequencyToNote } from './analyze.js';
@@ -127,7 +128,29 @@ export function mount(root) {
   // under a body that is not a string.
   const presetLabel = (preset) => (preset.id === 'string' ? 'Harmonic' : preset.label);
   root.querySelector('[data-presets]').innerHTML = PRESETS.map((preset) => `<option value="${preset.id}">${presetLabel(preset)}</option>`).join('');
-  root.querySelector('[data-keys]').innerHTML = NOTE_BUTTONS.map((name) => `<button type="button" class="btn key" data-note="${name}">${name.replace('#', '♯')}</button>`).join('');
+  const keysBox = root.querySelector('[data-keys]');
+  // The pressed key stays in place, so its name changes with the octave.
+  // Assigned once the play pitch exists; an octave shift before that has no selection.
+  let followSelection = () => {};
+  const paintDesignerKeys = (octave) => {
+    // Keep the pressed state across a shift by position, not by name.
+    const before = [...keysBox.querySelectorAll('[data-note]')];
+    const pressedAt = before.findIndex((key) => key.getAttribute('aria-pressed') === 'true');
+    const previousName = pressedAt >= 0 ? before[pressedAt].dataset.note : '';
+    keysBox.innerHTML = designerNotes(octave).map((name) => `<button type="button" class="btn key" data-note="${name}">${name.replace('#', '♯')}</button>`).join('');
+    const next = pressedAt >= 0 ? keysBox.querySelectorAll('[data-note]')[pressedAt] : null;
+    if (next) next.setAttribute('aria-pressed', 'true');
+    const name = next?.dataset.note || '';
+    // The strip marker follows this name, so the sounding pitch has to follow too.
+    if (name && name !== previousName) followSelection(name);
+  };
+  paintDesignerKeys(keyboardOctave.octave);
+  // Octave arrows and range label, hidden with the keys on the plugin panel.
+  const keysOctave = document.createElement('div');
+  keysOctave.innerHTML = octaveControlsMarkup();
+  keysBox.before(keysOctave.firstElementChild);
+  mountOctaveControls(keysBox.previousElementSibling, DESIGNER_LOW, DESIGNER_HIGH);
+  keyboardOctave.subscribe(paintDesignerKeys);
 
   const fields = {
     preset: root.querySelector('[data-presets]'),
@@ -912,6 +935,12 @@ export function mount(root) {
   const objectLoad = root.querySelector('[data-object-load]');
   const chosenObject = () => objectById(objectSelect?.value || '');
   let loadedObject = null;
+  followSelection = (name) => {
+    const hz = noteFrequency(name);
+    state.note = name;
+    state.hearFundamental = playedFundamental(state.controls?.pitchScale, hz);
+    state.playReferenceHz = noteReferenceHz(loadedObject, state.hearFundamental);
+  };
   const setPlayPitch = (object) => {
     loadedObject = object?.refHz > 0 ? object : null;
     state.soundObjectId = object?.id || '';
@@ -1661,7 +1690,8 @@ export function mount(root) {
 function markPlayedNote(root, hz) {
   let best = null;
   let bestCents = 50;
-  for (const name of NOTE_BUTTONS) {
+  const names = [...root.querySelectorAll('[data-note]')].map((key) => key.dataset.note);
+  for (const name of (names.length ? names : NOTE_BUTTONS)) {
     const cents = Math.abs(1200 * Math.log2(noteFrequency(name) / hz));
     if (cents < bestCents) {
       bestCents = cents;

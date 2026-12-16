@@ -432,7 +432,14 @@ const more = moreObjects();
       </div>
     </section>
     </div>
-    <div class="plug-keys" data-plug-keys role="group" aria-label="Keyboard, C3 to C5"></div>
+    <div class="plug-foot" data-plug-foot>
+      <div class="keys-octave" data-keys-octave role="group" aria-label="Keyboard octave">
+        <button type="button" class="keys-octave-btn" data-keys-octave-down aria-label="Move keyboard down one octave"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <output class="keys-range" data-keys-range aria-live="polite">C3 to C5</output>
+        <button type="button" class="keys-octave-btn" data-keys-octave-up aria-label="Move keyboard up one octave"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+      <div class="plug-keys" data-plug-keys role="group" aria-label="Keyboard, C3 to C5"></div>
+    </div>
   </div>
 
 </Base>
@@ -987,6 +994,7 @@ const more = moreObjects();
   import { mountGenerator } from '../../../tools/modal-preview/generator.js';
   import { connectMidi, installKeys, midiName, midiSupported } from '../../../tools/modal-preview/play-input.js';
   import { createNoteRouter } from '../../../tools/modal-preview/note-owners.js';
+  import { keyboardOctave, STRIP_LOW } from '../../../tools/modal-preview/octave-state.js';
   import { mountPluginShell } from '../../../tools/modal-preview/plugin-ui.js';
 
   const app = document.getElementById('modal-app');
@@ -1063,10 +1071,21 @@ const more = moreObjects();
   const midiStatus = (text) => {
     for (const el of app.querySelectorAll('[data-midi-status]')) el.textContent = text;
   };
+  // Z and X, the octave arrows and the range labels share one octave.
+  let octaveAnnounced = keyboardOctave.octave;
+  keyboardOctave.subscribe((octave) => {
+    if (octave === octaveAnnounced) return;
+    octaveAnnounced = octave;
+    midiStatus(`Keys start at ${midiName(STRIP_LOW + octave * 12)}.`);
+  });
   installKeys(window, {
     onDown: noteDown,
     onUp: noteUp,
-    onOctave: (octave) => midiStatus(`Keys start at ${midiName(60 + octave * 12)}.`),
+    octaveState: keyboardOctave,
+    onOctave: (octave) => {
+      // At a limit the octave does not change, but say where the keys are.
+      if (octave === octaveAnnounced) midiStatus(`Keys start at ${midiName(STRIP_LOW + octave * 12)}.`);
+    },
   });
   if (midiSupported()) {
     for (const button of app.querySelectorAll('[data-midi]')) {
@@ -1247,6 +1266,57 @@ const more = moreObjects();
 #modal-app.plugin .quiet { font-size: .82rem; line-height: 1.35; }
 #modal-app.plugin .play-field { font-size: .82rem; gap: .2rem; }
 
+/* Keyboard octave: arrows and the range label sit in a slim bar above the
+   key strip, and the bar sticks to the bottom with the keys. */
+#modal-app .plug-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 7;
+  background: var(--bg);
+  border-top: 1px solid var(--ctl-line);
+}
+#modal-app .plug-foot .plug-keys { position: static; border-top: 0; }
+#modal-app .keys-octave {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem;
+  padding: .35rem .9rem 0;
+}
+#modal-app .keys-octave-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--ctl-line);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+#modal-app .keys-octave-btn:hover:not(:disabled) { border-color: var(--fg); }
+#modal-app .keys-octave-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#modal-app .keys-octave-btn:disabled { opacity: .4; cursor: default; }
+#modal-app .keys-octave-btn svg { display: block; width: 1.1rem; height: 1.1rem; }
+#modal-app .keys-range {
+  min-width: 5.5rem;
+  text-align: center;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+/* The designer's own note buttons and their octave row are hidden on the plugin panel. */
+#modal-app.plugin #tool-designer [data-keys-octave] { display: none; }
+@media (max-width: 720px) {
+  #modal-app .keys-octave { justify-content: flex-start; padding: .3rem .6rem 0; }
+}
+
 /* Body */
 #modal-app .plug-body { position: relative; padding: .8rem .9rem; }
 #modal-app.plugin [data-gen-share] { display: none; }
@@ -1387,9 +1457,8 @@ const more = moreObjects();
   .eyebrow a { min-height: 1.75rem; }
   h1 { font-size: 1.75rem; margin: 0; }
   .lede { font-size: .95rem; margin: .25rem 0 0; }
+  /* Stay in the site column so the panel lines up with the heading and the header. */
   main #modal-app.plugin {
-    width: min(1200px, calc(100vw - 2rem));
-    margin-left: calc(50% - min(600px, 50vw - 1rem));
     margin-top: .75rem;
   }
   #modal-app .plug-body { height: clamp(24rem, calc(100dvh - 22.25rem), 46rem); overflow: hidden; padding: .8rem 0; }
@@ -1555,7 +1624,6 @@ const more = moreObjects();
   #modal-app .plug-head-tools { margin-left: auto; }
 }
 @media (max-width: 720px) {
-  #modal-app.plugin { margin-left: -.6rem; margin-right: -.6rem; }
   #modal-app .plug-head { padding: 0 .6rem; }
   #modal-app .plug-bar { flex-wrap: nowrap; overflow-x: auto; gap: .3rem; padding: .35rem .6rem; }
   #modal-app .plug-preset { flex: 0 0 13.5rem; }
