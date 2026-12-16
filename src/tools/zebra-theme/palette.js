@@ -987,7 +987,8 @@ function pullImage(list) {
 /** Name a picture from its dominant colours. A neutral shadow is not the name. */
 function imageLabels(parsed) {
   const tan = new Set(['sand', 'brass', 'mustard', 'amber', 'gold', 'bronze']);
-  const chromatic = parsed.filter((color) => color.s >= 0.15 && color.l > 0.1 && color.l < 0.92);
+  const inRange = parsed.filter((color) => color.s >= 0.15 && color.l > 0.1 && color.l < 0.92);
+  const chromatic = inRange.length ? inRange : parsed.filter((color) => color.s >= 0.15);
   if (!chromatic.length) return { surface: 'charcoal', accent: '' };
   const lead = chromatic[0];
   let surface = nearestWord(lead.h, lead.s);

@@ -298,6 +298,12 @@ test('a neutral picture keeps the charcoal name', () => {
     const [r, g, b] = rgba(theme.colors['Module Panel']);
     assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 18, theme.colors['Module Panel']);
   }
+  const dark = buildPalette('white', { imageFirst: true, imageColors: ['#062320'] });
+  assert.equal(dark.theme_name, 'Teal');
+  assert.equal(dark.colors['Module Panel'].slice(0, 6), '1c4541');
+  const pale = buildPalette('white', { imageFirst: true, imageColors: ['#ebf9f8'] });
+  assert.equal(pale.theme_name, 'Teal');
+  assert.equal(pale.colors['Module Panel'].slice(0, 6), '1c4542');
 });
 
 test('a dropped picture is named from its colours', () => {
