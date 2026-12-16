@@ -279,6 +279,11 @@ test('paper lettering stays dark, and white knobs stay near-white', () => {
   assert.ok(sat(mid) < 0.08, `white knob sat ${sat(mid)} ${mid}`);
   assert.ok(Math.min(...channels) > 200, `white knob ${mid}`);
   assert.ok(Math.max(...channels) - Math.min(...channels) < 20, `white knob spread ${mid}`);
+  const highlight = knobs.colors['Knob-Highlight'];
+  assert.ok(sat(highlight) < 0.08, `knob highlight ${highlight}`);
+  for (const name of ['Grp-Osc-100', 'Grp-Filters-100', 'Knob-Osc-CM']) {
+    assert.ok(hueDist(hue(knobs.colors[name]), 40) > 25, `${name} ${knobs.colors[name]}`);
+  }
 });
 
 test('light themes stay off with a plain message', () => {

@@ -17,7 +17,7 @@ assets/images/og/tonverk.png
 assets/images/og/tools.png
 astro/about.DrrKJj6w.css
 astro/design-zebra-theme.Ct4S-LyU.css
-astro/design-zebra-theme.astro_astro_type_script_index_0_lang.C00pjY0Y.js
+astro/design-zebra-theme.astro_astro_type_script_index_0_lang.DW2w1uPx.js
 astro/esm.BRsBttbU.js
 astro/index._OOJsIJO.css
 astro/index.astro_astro_type_script_index_0_lang.Cgl-UybJ.js

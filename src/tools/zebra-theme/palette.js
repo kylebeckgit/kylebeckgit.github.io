@@ -757,7 +757,8 @@ export function buildPalette(description, options = {}) {
   const displayBg = baseColours['Module Display BG'];
   const display = composite(displayBg, panel);
 
-  const gridSeparate = intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
+  const whiteKnobs = intent.knobWord === 'white';
+  const gridSeparate = !whiteKnobs && intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
   const accentHue = gridSeparate ? intent.knobHue : intent.gridHue;
   const accentSat = clamp(Math.max(intent.gridSat, 0.48), 0.42, 0.72);
   const letterHue = intent.letterWord ? intent.letterHue : accentHue;
@@ -780,9 +781,9 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Tooltip', max, 255);
   paint(colors, 'Zebra-Logo', max, alphaOf('Zebra-Logo'));
 
-  const knobHue = intent.knobHue ?? accentHue;
+  const knobHue = whiteKnobs ? accentHue : (intent.knobHue ?? accentHue);
   const knob = fitAccent(knobHue, accentSat, panel, 3.15);
-  const knobBody = intent.knobWord === 'white' ? hslToRgb(210, 0.03, 0.9) : knob;
+  const knobBody = whiteKnobs ? hslToRgb(210, 0.03, 0.9) : knob;
   paint(colors, 'Knob-Mid', knobBody, 255);
   paint(colors, 'Knob-Volume', hslToRgb(accentHue, accentSat * 0.45, intent.light ? 0.62 : 0.3), 255);
 
@@ -822,7 +823,7 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'ModColour_MS25', msegTrace.rgb, msegTrace.alpha);
 
   const highlightAlpha = intent.material === 'gloss' ? 0xe0 : intent.material === 'matte' ? 0x90 : 0xc8;
-  paint(colors, 'Knob-Highlight', knob, highlightAlpha);
+  paint(colors, 'Knob-Highlight', knobBody, highlightAlpha);
   const edgeAlpha = intent.material === 'gloss' ? 0xc0 : intent.material === 'matte' ? 0x80 : 0xa8;
   paint(colors, 'Module Edge Light', knob, edgeAlpha);
 

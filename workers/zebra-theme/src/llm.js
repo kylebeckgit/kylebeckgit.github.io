@@ -47,7 +47,23 @@ export function shortThemeName(intent) {
 
 const LIGHT_WORDS = /^(light|white|cream|ivory|paper|pale|bright)$/;
 const PANEL_WORDS = /^(theme|background|panels?|surface)$/;
-const ROLE_WORDS = /^(knobs?|lettering|labels?|letters?|text|grid|editor|dark)$/;
+const ROLE_WORDS = /^(knobs?|lettering|labels?|letters?|text|grid|editor|accents?|highlights?)$/;
+
+function namesRole(word) {
+  return ROLE_WORDS.test(word || '');
+}
+
+function panelIsDark(words, panel) {
+  for (let i = panel - 1; i >= Math.max(0, panel - 3); i -= 1) {
+    if (words[i] === 'dark') return true;
+    if (LIGHT_WORDS.test(words[i])) break;
+  }
+  for (let i = panel + 1; i <= Math.min(words.length - 1, panel + 3); i += 1) {
+    if (words[i] === 'dark' && !namesRole(words[i + 1])) return true;
+    if (namesRole(words[i])) break;
+  }
+  return false;
+}
 
 export function asksForLightBackground(text) {
   const words = String(text || '').toLowerCase().match(/[a-z]+/g) || [];
@@ -58,13 +74,14 @@ export function asksForLightBackground(text) {
     if (LIGHT_WORDS.test(word)) lights.push(index);
   });
   for (const panel of panels) {
-    if (words[panel - 1] === 'dark') continue;
+    if (panelIsDark(words, panel)) continue;
     for (const light of lights) {
+      if (namesRole(words[light + 1])) continue;
       const start = Math.min(panel, light);
       const end = Math.max(panel, light);
       if (end - start > 4) continue;
       const between = words.slice(start + 1, end);
-      if (between.some((word) => ROLE_WORDS.test(word))) continue;
+      if (between.some((word) => namesRole(word) || word === 'dark')) continue;
       return true;
     }
   }

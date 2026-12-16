@@ -178,6 +178,10 @@ test('white knobs and paper lettering stay on a dark theme', async () => {
   assert.equal(asksForLightBackground('bright white background'), true);
   assert.equal(asksForLightBackground('panels should be white'), true);
   assert.equal(asksForLightBackground('white metal panels'), true);
+  assert.equal(asksForLightBackground('panels with white knobs'), false);
+  assert.equal(asksForLightBackground('dark grey panels with white knobs'), false);
+  assert.equal(asksForLightBackground('panels with white highlights'), false);
+  assert.equal(asksForLightBackground('white highlights on the panels'), false);
 
   let lightCalls = 0;
   const asked = await postPalette('panels should be white like a juno', {
