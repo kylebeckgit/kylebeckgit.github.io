@@ -15,7 +15,7 @@ import {
   verifyGrant,
   verifyMemberToken,
 } from '../../../src/tools/zebra-theme/entitlement.js';
-import { buildPalette } from '../../../src/tools/zebra-theme/palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
 import { asksForLightBackground, interpretLook, shortThemeName } from './llm.js';
 import { polarFetch } from './polar.js';
@@ -113,6 +113,11 @@ async function design(body, env, fetchImpl, ledger, ip) {
     return { ...buildPalette(text, options), model: false, description: text };
   } catch (error) {
     if (error.code !== 'unknown' || options.imageFirst) throw error;
+    if (asksForLightBackground(text)) {
+      const light = new Error(LIGHT_THEME_MESSAGE);
+      light.code = 'light';
+      throw light;
+    }
     const fallback = error;
     if (!env.LLM_API_KEY || !ledger?.takeLlm) throw fallback;
     let slot = { ok: false };

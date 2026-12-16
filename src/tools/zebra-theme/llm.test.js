@@ -3,7 +3,7 @@ import test from 'node:test';
 import { buildPalette, LIGHT_THEME_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { handle } from '../../../workers/zebra-theme/src/index.js';
 import { DownloadLedger, durableLedger, memoryLedger } from '../../../workers/zebra-theme/src/ledger.js';
-import { acceptThemeName, phraseFromPlan, shortThemeName, validatePlan } from '../../../workers/zebra-theme/src/llm.js';
+import { acceptThemeName, asksForLightBackground, phraseFromPlan, shortThemeName, validatePlan } from '../../../workers/zebra-theme/src/llm.js';
 
 const GEMINI = {
   LLM_API_KEY: 'test-key',
@@ -169,6 +169,45 @@ test('fallback names are one or two plain words', async () => {
   assert.equal(stacked.status, 200);
   assert.equal(stackedBody.theme_name, 'Night Steel');
   assert.equal(stackedBody.theme_name.split(/\s+/).length <= 2, true);
+});
+
+test('white knobs and paper lettering stay on a dark theme', async () => {
+  assert.equal(asksForLightBackground('white knobs on dark panels'), false);
+  assert.equal(asksForLightBackground('paper lettering'), false);
+  assert.equal(asksForLightBackground('white panels'), true);
+  assert.equal(asksForLightBackground('bright white background'), true);
+
+  const knobs = await postPalette('like a juno with white knobs on dark panels', {
+    env: GEMINI,
+    fetchImpl: async () => modelJson({ surface: 'charcoal', knobs: 'white' }),
+  });
+  const knobBody = await knobs.json();
+  assert.equal(knobs.status, 200);
+  assert.equal(knobBody.intent.light, false);
+  assert.equal(knobBody.intent.surfaceWord, 'charcoal');
+  assert.equal(knobBody.intent.knobWord, 'white');
+
+  const paper = await postPalette('like a juno', {
+    env: GEMINI,
+    fetchImpl: async () => modelJson({ surface: 'charcoal', lettering: 'paper' }),
+  });
+  const paperBody = await paper.json();
+  assert.equal(paper.status, 200);
+  assert.equal(paperBody.intent.light, false);
+  assert.equal(paperBody.intent.letterWord, 'ivory');
+
+  const previous = buildPalette('charcoal with white knobs').intent;
+  const kept = await postPalette('lettering like my old juno', {
+    env: GEMINI,
+    previous,
+    fetchImpl: async () => modelJson({ surface: '', knobs: '', lettering: 'cyan' }),
+  });
+  const keptBody = await kept.json();
+  assert.equal(kept.status, 200);
+  assert.equal(keptBody.intent.surfaceWord, 'charcoal');
+  assert.equal(keptBody.intent.knobWord, 'white');
+  assert.equal(keptBody.intent.letterWord, 'cyan');
+  assert.equal(keptBody.intent.light, false);
 });
 
 test('a synth name stays on a dark background', async () => {

@@ -47,8 +47,9 @@ export function shortThemeName(intent) {
 
 export function asksForLightBackground(text) {
   const raw = String(text || '').toLowerCase();
-  return /\b(light|white|cream|ivory|paper|pale|bright)\b(?:\s+\w+){0,3}\s+(theme|background|panels?|surface)\b/.test(raw)
-    || /\b(theme|background|panels?|surface)\b(?:\s+\w+){0,3}\s+(light|white|cream|ivory|paper|pale|bright)\b/.test(raw);
+  const lightPanel = /\b(light|white|cream|ivory|paper|pale|bright)\s+(theme|background|panels?|surface)\b/;
+  const panelIsLight = /\b(theme|background|panels?|surface)\s+(?:is\s+|are\s+)?(light|white|cream|ivory|paper|pale|bright)\b/;
+  return lightPanel.test(raw) || panelIsLight.test(raw);
 }
 
 function systemPrompt(words) {
@@ -102,7 +103,8 @@ export function validatePlan(value) {
 
 function colorWord(value) {
   const name = String(value || '').trim().toLowerCase();
-  return classifyColor(name) === 'color' ? name : '';
+  const kind = classifyColor(name);
+  return kind === 'color' || kind === 'light' ? name : '';
 }
 
 /** Empty fields keep the colors already on screen. */
@@ -200,14 +202,15 @@ export async function interpretLook(text, env, fetchImpl = fetch, previous = nul
   const checked = validatePlan(parsed);
   if (!checked.ok) return null;
   const plan = carryTheme(checked.plan, previous);
-  const lightWord = [plan.surface, plan.accent, plan.grid, plan.knobs, plan.lettering]
-    .some((word) => classifyColor(word) === 'light');
-  if (lightWord && asksForLightBackground(text)) {
+  if (asksForLightBackground(text)) {
     const error = new Error(LIGHT_THEME_MESSAGE);
     error.code = 'light';
     throw error;
   }
   if (classifyColor(plan.surface) === 'light') plan.surface = 'grey';
+  for (const key of ['accent', 'grid', 'knobs', 'lettering']) {
+    if (plan[key] === 'paper') plan[key] = 'ivory';
+  }
   if (!plan.surface) return null;
   const sentence = phraseFromPlan(plan);
   if (!themeNameAllowed(sentence)) return null;
