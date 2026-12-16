@@ -1,3 +1,6 @@
+import { hexFromRgb, hslToRgb, retintHex, rgbToHsl, rgba } from './color.js';
+import { isStockAccentHex } from './contrast.js';
+
 /** Apply a palette to a Zebra 3 script. Port of zt_apply.py: color values only. */
 
 const FAMILIES = {
@@ -9,6 +12,7 @@ const FAMILIES = {
 };
 
 const LINE_RE = /^(COLOUR name='([^']*)' rgba=')([^']*)(')/gm;
+const ELEMENT_RE = /^(COL_ELEMENT name='([^']*)' parent='([^']*)' rgba=')([^']*)(')/gm;
 const HEX_RE = /^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 
 export function readColours(text) {
@@ -18,7 +22,9 @@ export function readColours(text) {
 }
 
 function stripColours(text) {
-  return text.replace(LINE_RE, (_m, a, _name, _value, q) => a + q);
+  return text
+    .replace(LINE_RE, (_m, a, _name, _value, q) => a + q)
+    .replace(ELEMENT_RE, (_m, a, _name, _parent, _value, q) => a + q);
 }
 
 /**
@@ -51,10 +57,32 @@ export function applyPalette(text, palette) {
     if (next !== current[name]) final[name] = next;
   }
 
-  const out = text.replace(LINE_RE, (match, a, name, _value, q) => (name in final ? a + final[name] + q : match));
+  let out = text.replace(LINE_RE, (match, a, name, _value, q) => (name in final ? a + final[name] + q : match));
+  const written = { ...current, ...final };
+  out = out.replace(ELEMENT_RE, (match, a, name, parent, value, q) => {
+    if (!(parent in final)) return match;
+    const next = retintHex(current[parent], written[parent], value);
+    if (next === value.toLowerCase()) return match;
+    final[`element:${name}`] = next;
+    return a + next + q;
+  });
+  const accent = (palette.colors && (palette.colors['Knob-Mid'] || palette.colors['Editor Grid'])) || 'c08040ff';
+  const [accentHue] = rgbToHsl(...rgba(accent).slice(0, 3));
+  const originalBad = new Set();
+  for (const found of text.matchAll(/rgba='([0-9a-fA-F]{6,8})'/g)) {
+    if (isStockAccentHex(found[1], accentHue)) originalBad.add(found[1].toLowerCase().slice(0, 6));
+  }
+  out = out.replace(/rgba='([0-9a-fA-F]{6,8})'/g, (match, hex) => {
+    if (!originalBad.has(hex.toLowerCase().slice(0, 6))) return match;
+    const el = rgba(hex);
+    const [, , l] = rgbToHsl(el[0], el[1], el[2]);
+    const [h, s] = rgbToHsl(...rgba(accent).slice(0, 3));
+    const next = hexFromRgb(hslToRgb(h, Math.min(0.62, Math.max(0.3, s * 0.8)), l), el[3]);
+    return `rgba='${next}'`;
+  });
   if (stripColours(out) !== stripColours(text) || out.split('\n').length !== text.split('\n').length) {
     throw new Error('Safety check failed: something other than a color value would change.');
   }
-  const changes = Object.entries(final).map(([name, to]) => ({ name, from: current[name], to }));
+  const changes = Object.entries(final).map(([name, to]) => ({ name, from: current[name] || '', to }));
   return { text: out, changes };
 }

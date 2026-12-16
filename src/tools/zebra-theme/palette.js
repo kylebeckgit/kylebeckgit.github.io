@@ -5,9 +5,9 @@
  */
 
 import baseColours from './base-colours.json' with { type: 'json' };
-import { checkTheme } from './contrast.js';
+import { checkTheme, isStockAccentHex } from './contrast.js';
 import {
-  de2000, hexFromRgb, hexHue, hslToRgb, moveHue, rgba, rgbToHsl, simulate, wcag,
+  de2000, hexFromRgb, hexHue, hslToRgb, moveHue, over, retintHex, rgba, rgbToHsl, simulate, wcag,
 } from './color.js';
 
 const HUES = {
@@ -375,7 +375,9 @@ function themeMods(accentHue, bottomRgb) {
     for (let off = 0; off < 360; off += 4) {
       for (const sat of [pref.s, 0.32, 0.55, 0.72]) {
         for (const light of [pref.l, 0.42, 0.58, 0.76]) {
-          const rgb = hslToRgb((accentHue + off) % 360, sat, light);
+          const hue = (accentHue + off) % 360;
+          const rgb = hslToRgb(hue, sat, light);
+          if (isStockAccentHex(hexFromRgb(rgb), accentHue)) continue;
           if (wcag(rgb, bottomRgb) < 3.05) continue;
           const set = { ...placed, [name]: rgb };
           const de = Object.keys(set).length < 2 ? 40 : minDe(set);
@@ -393,9 +395,18 @@ function themeMods(accentHue, bottomRgb) {
   return placed;
 }
 
-function wireColors(hue) {
+function wireColors(accentHue) {
   const names = ['WireC1', 'WireC2', 'WireC3', 'WireC4', 'WireC5', 'WireC6'];
-  return names.map((name, index) => [name, hslToRgb(hue + index * 47, 0.42, 0.62)]);
+  const offsets = [16, 42, 70, 104, 138, 250];
+  return names.map((name, index) => {
+    let hue = (accentHue + offsets[index]) % 360;
+    let rgb = hslToRgb(hue, 0.42, 0.58);
+    for (let step = 0; step < 10 && isStockAccentHex(hexFromRgb(rgb), accentHue); step++) {
+      hue = (hue + 18) % 360;
+      rgb = hslToRgb(hue, 0.42, 0.58);
+    }
+    return [name, rgb];
+  });
 }
 
 export function buildPalette(description, options = {}) {
@@ -496,18 +507,16 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'ModColour_MS25', msegTrace.rgb, msegTrace.alpha);
 
   const highlightAlpha = intent.material === 'gloss' ? 0x55 : intent.material === 'matte' ? 0x18 : alphaOf('Knob-Highlight');
-  paint(colors, 'Knob-Highlight', [255, 255, 255], highlightAlpha);
+  paint(colors, 'Knob-Highlight', knob, highlightAlpha);
   const edgeAlpha = intent.material === 'gloss' ? 0x40 : intent.material === 'matte' ? 0x14 : alphaOf('Module Edge Light');
-  paint(colors, 'Module Edge Light', [255, 255, 255], edgeAlpha);
+  paint(colors, 'Module Edge Light', knob, edgeAlpha);
 
   paint(colors, 'ModColour_Default', label, 255);
   for (const name of ['ModColour_Def75', 'ModColour_Def50', 'ModColour_Def25', 'ModColour_Def15']) {
     paint(colors, name, label, alphaOf(name));
   }
-  for (const [name, rgb] of wireColors(intent.surfaceHue)) paint(colors, name, rgb, 255);
-  paint(colors, 'Pref-Midi1', hslToRgb(130, 0.28, 0.38), 255);
-  paint(colors, 'Pref-Midi2', hslToRgb(136, 0.38, 0.58), 255);
-  paint(colors, 'Pref-Midi3', hslToRgb(110, 0.55, 0.48), alphaOf('Pref-Midi3'));
+  for (const [name, rgb] of wireColors(accentHue)) paint(colors, name, rgb, 255);
+  coverStockAccents(colors, knob, osc, filter, rgba(colors.ModColour_Envelope).slice(0, 3));
 
   const merged = { ...baseColours, ...colors };
   let report = checkTheme(merged);
@@ -542,6 +551,31 @@ export function buildPalette(description, options = {}) {
   };
 }
 
+function paintAtStockLight(colors, name, sourceRgb) {
+  if (!(name in baseColours) || colors[name]) return;
+  const [, , l] = hexHue(baseColours[name]);
+  const [h, s] = rgbToHsl(sourceRgb[0], sourceRgb[1], sourceRgb[2]);
+  paint(colors, name, hslToRgb(h, clamp(Math.max(s, 0.22), 0.2, 0.72), l), alphaOf(name));
+}
+
+/** Slots the first pass does not touch, so Tau Ceti teal, lime, and orange would otherwise remain. */
+function coverStockAccents(colors, accentRgb, oscRgb, filterRgb, envRgb) {
+  const groups = [
+    [accentRgb, [
+      'CC unset', 'CC set', 'CC select', 'Effects HL', 'Spline Legende', 'Spline Normal',
+      'Filter Rack HL', 'Modulators Assign', 'Filter Type Sel', 'MSLineSelect Color', 'MSEG Select',
+      'EQ-fill', 'EQ-select', 'EQ-deselect', 'Morph Ghost', 'Morph Alt', 'ModMatrix-active',
+      'ModMatrixBeamOut', 'Editor-GridThick', 'Grid-Display', 'Grid-Label', 'Spline Warp Area',
+    ]],
+    [oscRgb, ['Knob-Osc-CM', 'Modulators HL', 'Modulators Txt', 'Grid InOut', 'SplineSetSel ', 'Pref-Midi1', 'Pref-Midi2', 'Pref-Midi3', 'Utility-Meter-0']],
+    [filterRgb, ['Spline Select', 'Spline Warp', 'Curve Select', 'Matrix-Text', 'LFO Accent', 'MSCurveCtrl', 'GuideC3', 'Utility-Meter-1', 'Utility-Meter-Fill']],
+    [envRgb, ['GuideC1', 'GuideC2', 'Quant-Key-Act', 'EQ-Lbl', 'Noise Acc 2', 'LFO Text', 'Noise Disp Txt', 'ModColour_MS-DispBG', 'ModColour_MS10', 'Utility-Meter-2']],
+  ];
+  for (const [rgb, names] of groups) {
+    for (const name of names) paintAtStockLight(colors, name, rgb);
+  }
+}
+
 function nudgeFailures(colors, merged, report) {
   for (const row of report.rows) {
     if (row.ok) continue;
@@ -556,13 +590,19 @@ function nudgeFailures(colors, merged, report) {
   }
 }
 
+function shownMaterial(colors, parent, elementHex) {
+  const next = colors[parent];
+  const element = retintHex(baseColours[parent], next, elementHex);
+  return over(element, rgba(next).slice(0, 3)).map((n) => Math.round(n).toString(16).padStart(2, '0')).join('');
+}
+
 function previewOf(colors) {
   const six = (name) => colors[name].slice(0, 6);
   return {
-    back: six('UI-back'),
-    panel: six('Module Panel'),
+    back: shownMaterial(colors, 'Grid Console Bg', '101719ff'),
+    panel: shownMaterial(colors, 'Module Panel', '41474990'),
     well: six('Editor Well'),
-    rack: six('Rack Fill'),
+    rack: shownMaterial(colors, 'Rack Pattern', '191c1fff'),
     label: six('Module-Label White'),
     max: six('Module-Max White'),
     grid: six('Editor Grid'),

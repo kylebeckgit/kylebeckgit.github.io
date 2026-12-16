@@ -74,6 +74,60 @@ export function cvdPairs(colors) {
   return out;
 }
 
+const STOCK_ORANGE = new Set(['e08830', 'e59a4f', 'de680e', 'f37638', 'e48034', 'ffd400', 'c07028', 'd95d00']);
+
+function hueOf(hex) {
+  const n = parseInt(hex.slice(0, 6), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max === min) return [0, 0];
+  const d = max - min;
+  const s = d / max;
+  let h;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s];
+}
+
+function hueDist(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+/** Tau Ceti teal, lime, green, and the stock oranges. Grey-blue surfaces are not accents. */
+export function isStockAccentHex(hex, accentHue = 30) {
+  const six = String(hex).toLowerCase().slice(0, 6);
+  if (!/^[0-9a-f]{6}$/.test(six)) return false;
+  if (STOCK_ORANGE.has(six)) return true;
+  const [h, s] = hueOf(six);
+  if (s < 0.4) return false;
+  const lime = h >= 78 && h <= 157 && hueDist(accentHue, 112) > 36;
+  const teal = h >= 149 && h <= 205 && hueDist(accentHue, 184) > 36;
+  return lime || teal;
+}
+
+/**
+ * Colors still in the generated script that are Tau Ceti accents.
+ * A new orange is fine. An unchanged teal, or a new teal when the accent is not teal, is not.
+ */
+export function survivingStockAccents(beforeText, afterText, accentHue = 30) {
+  const before = new Set();
+  for (const hex of beforeText.matchAll(/rgba='([0-9a-fA-F]{6,8})'/g)) {
+    const six = hex[1].toLowerCase().slice(0, 6);
+    if (isStockAccentHex(six, 300)) before.add(six);
+  }
+  const left = new Set();
+  for (const hex of afterText.matchAll(/rgba='([0-9a-fA-F]{6,8})'/g)) {
+    const six = hex[1].toLowerCase().slice(0, 6);
+    if (before.has(six) || isStockAccentHex(six, accentHue)) left.add(six);
+  }
+  return [...left];
+}
+
 export function checkTheme(colors) {
   const rows = contrastChecks(colors);
   const pairs = cvdPairs(colors);

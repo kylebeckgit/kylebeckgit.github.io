@@ -29,6 +29,7 @@ export function classifyPixel(r, g, b) {
     if (h >= 8 && h < 55) return s >= 0.75 && l < 0.42 ? 'mseg' : 'filter';
     if (h < 8 || h > 345) return 'math';
   }
+  if (l < 0.16 && s < 0.26 && h >= 165 && h <= 235) return 'rack';
   if (l >= 0.78) return 'max';
   if (l >= 0.52) return 'label';
   if (l >= 0.3) return 'knob';
@@ -41,9 +42,8 @@ function paintRole(role, sourceL, preview) {
   const hex = preview[role] || preview.panel;
   const [h, s, l] = rgbToHsl(...parseHex(hex));
   const neutral = role === 'back' || role === 'well' || role === 'panel' || role === 'rack' || role === 'top';
-  const lettering = role === 'label' || role === 'max';
-  const outL = clamp(l * (neutral ? 0.5 : 0.62) + sourceL * (neutral ? 0.5 : 0.38), 0, 1);
-  const outS = neutral || lettering ? s : Math.max(s, 0.4);
+  const outL = clamp(l * (neutral ? 0.55 : 0.72) + sourceL * (neutral ? 0.45 : 0.28), 0, 1);
+  const outS = s;
   return hslToRgb(h, outS, outL).map((channel) => clamp(Math.round(channel), 0, 255));
 }
 

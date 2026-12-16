@@ -80,6 +80,22 @@ export function moveHue(from, to, t) {
   return (from + d * t + 360) % 360;
 }
 
+/** Move a gradient stop with its parent. Neutral stops pick up the new hue. */
+export function retintHex(oldParentHex, newParentHex, elementHex) {
+  const oldP = rgba(oldParentHex);
+  const newP = rgba(newParentHex);
+  const el = rgba(elementHex);
+  const [oh, os, ol] = rgbToHsl(oldP[0], oldP[1], oldP[2]);
+  const [nh, ns, nl] = rgbToHsl(newP[0], newP[1], newP[2]);
+  const [eh, es, elL] = rgbToHsl(el[0], el[1], el[2]);
+  const hueShift = ((eh - oh + 540) % 360) - 180;
+  const newH = (nh + (es < 0.16 ? 0 : hueShift) + 360) % 360;
+  const scaled = os > 0.06 ? es * (ns / os) : es;
+  const newS = Math.max(0, Math.min(0.8, es < 0.18 ? Math.max(scaled, ns * 0.55) : scaled));
+  const newL = Math.max(0, Math.min(1, nl + (elL - ol)));
+  return hexFromRgb(hslToRgb(newH, newS, newL), el[3]);
+}
+
 export function over(fgHex, bgRgb) {
   const [r, g, b, a] = rgba(fgHex);
   const alpha = a / 255;

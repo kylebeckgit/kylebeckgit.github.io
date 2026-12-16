@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import test from 'node:test';
 import { applyPalette, readColours } from './apply.js';
 import { de2000, rgba } from './color.js';
-import { checkTheme } from './contrast.js';
+import { checkTheme, survivingStockAccents } from './contrast.js';
 import { recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
@@ -179,7 +179,9 @@ test('apply changes color values only', async () => {
   const applied = applyPalette(script, palette);
   assert.ok(applied.changes.length > 20);
   assert.equal(applied.text.split('\n').length, script.split('\n').length);
-  const strip = (text) => text.replace(/^(COLOUR name='[^']*' rgba=')[^']*(')/gm, '$1$2');
+  const strip = (text) => text
+    .replace(/^(COLOUR name='[^']*' rgba=')[^']*(')/gm, '$1$2')
+    .replace(/^(COL_ELEMENT name='[^']*' parent='[^']*' rgba=')[^']*(')/gm, '$1$2');
   assert.equal(strip(applied.text), strip(script));
   const dir = await mkdtemp(path.join(tmpdir(), 'zebra-theme-'));
   const out = path.join(dir, 'Zebra3.txt');
@@ -189,6 +191,11 @@ test('apply changes color values only', async () => {
     out,
   ]);
   assert.match(stdout, /Contrast: 18\/18 pass/);
+  const accent = hue(palette.colors['Editor Grid']);
+  const left = survivingStockAccents(script, applied.text, accent);
+  assert.deepEqual(left, [], `stock accents left: ${left.join(' ')}`);
+  assert.notEqual(readColours(applied.text)['Knob-Osc-CM'].slice(0, 6), '81c494');
+  assert.doesNotMatch(applied.text, /rgba='191c1fff'/);
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -215,6 +222,21 @@ test('a generated zip unpacks as a Zebra theme folder', async () => {
   assert.ok(names.some((name) => name.endsWith('/Install for Mac.command')));
   assert.ok(names.some((name) => name.endsWith('/Install for Windows.bat')));
   assert.ok(names.some((name) => name.endsWith('/README.txt')));
+});
+
+test('generated themes keep no Tau Ceti accent', async () => {
+  const script = await readFile(scriptPath, 'utf8');
+  for (const description of ['cool charcoal with a copper grid in the editor', 'warm terracotta', 'dark purple']) {
+    const palette = buildPalette(description);
+    const applied = applyPalette(script, palette);
+    const left = survivingStockAccents(script, applied.text, hue(palette.colors['Editor Grid']));
+    assert.deepEqual(left, [], `${description}: ${left.join(' ')}`);
+    const mapper = palette.colors.ModColour_Mapper.slice(0, 6);
+    const [mh, ms] = [hue(mapper), sat(mapper)];
+    if (hue(palette.colors['Editor Grid']) < 60 || hue(palette.colors['Editor Grid']) > 300) {
+      assert.ok(!(ms > 0.28 && mh > 155 && mh < 205), `${description} mapper ${mapper} is teal`);
+    }
+  }
 });
 
 test('the editor grid is clean lines, not speckle', () => {
