@@ -46,20 +46,54 @@ function paintRole(role, sourceL, preview) {
   return hslToRgb(h, outS, outL).map((channel) => clamp(Math.round(channel), 0, 255));
 }
 
+function mix(a, b, t) {
+  const k = clamp(t, 0, 1);
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * k),
+    Math.round(a[1] + (b[1] - a[1]) * k),
+    Math.round(a[2] + (b[2] - a[2]) * k),
+  ];
+}
+
+/** The curve editor in the Tau Ceti capture. Soft gray grid lines live here. */
+const PLOT = { x0: 158, y0: 856, x1: 668, y1: 1036 };
+
+function inPlot(x, y) {
+  return x >= PLOT.x0 && x < PLOT.x1 && y >= PLOT.y0 && y < PLOT.y1;
+}
+
+/**
+ * Flat well, clean grid lines, and the curve. The capture's grid is a faint
+ * texture; painting those pixels as saturated accents turns it into speckle.
+ */
+function paintPlot(r, g, b, preview) {
+  const [, s, l] = rgbToHsl(r, g, b);
+  const well = parseHex(preview.well);
+  const grid = parseHex(preview.grid);
+  const line = parseHex(preview.line);
+  const curve = (s >= 0.4 && l >= 0.28) || (l >= 0.55 && s >= 0.2);
+  if (curve) return mix(well, line, clamp(Math.max((s - 0.15) / 0.5, (l - 0.22) / 0.55), 0, 1));
+  if (l <= 0.15) return well;
+  return mix(well, grid, clamp((l - 0.15) / 0.26, 0, 1));
+}
+
 /** One pixel, using the palette.preview map from the zip colors. */
-export function recolorRgb(r, g, b, preview) {
+export function recolorRgb(r, g, b, preview, x, y) {
+  if (inPlot(x, y)) return paintPlot(r, g, b, preview);
   const role = classifyPixel(r, g, b);
   const [, , sourceL] = rgbToHsl(r, g, b);
-  const [nr, ng, nb] = paintRole(role, sourceL, preview);
-  return [nr, ng, nb];
+  return paintRole(role, sourceL, preview);
 }
 
 /** Recolor ImageData in place from a palette.preview map. */
 export function recolorImageData(image, preview) {
   const data = image.data;
-  const roles = preview;
+  const width = image.width;
   for (let i = 0; i < data.length; i += 4) {
-    const [nr, ng, nb] = recolorRgb(data[i], data[i + 1], data[i + 2], roles);
+    const pixel = i / 4;
+    const x = width ? pixel % width : undefined;
+    const y = width ? Math.floor(pixel / width) : undefined;
+    const [nr, ng, nb] = recolorRgb(data[i], data[i + 1], data[i + 2], preview, x, y);
     data[i] = nr;
     data[i + 1] = ng;
     data[i + 2] = nb;

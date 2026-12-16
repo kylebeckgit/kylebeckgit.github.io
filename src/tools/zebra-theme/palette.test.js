@@ -90,14 +90,18 @@ test('the whole window follows the description, not the stock accents', () => {
   }
   assert.notEqual(pal.colors.ModColour_Envelope.slice(0, 6), '2ab0e9');
   assert.notEqual(pal.colors.ModColour_LFO.slice(0, 6), '9bd538');
+  for (const name of ['ModColour_Envelope', 'ModColour_LFO']) {
+    const h = hue(pal.colors[name]);
+    assert.ok(h < 75 || h > 330, `${name} should sit with the copper palette, hue ${h}`);
+  }
   const green = recolorRgb(0x74, 0xca, 0x92, pal.preview);
   const cyan = recolorRgb(0x4c, 0x83, 0x95, pal.preview);
   const env = recolorRgb(0x20, 0xad, 0xef, pal.preview);
-  for (const rgb of [green, cyan]) {
+  const ring = recolorRgb(75, 181, 239, pal.preview);
+  for (const rgb of [green, cyan, env, ring]) {
     const [r, g, b] = rgb;
-    assert.ok(r > g && r > b, `expected copper, got ${r},${g},${b}`);
+    assert.ok(r > b && r + 8 > g, `expected a warm accent, got ${r},${g},${b}`);
   }
-  assert.ok(Math.abs(env[2] - 0xef) > 30 || Math.abs(env[0] - 0x20) > 30);
 });
 
 test('short changes nudge the current theme', () => {
@@ -110,9 +114,13 @@ test('short changes nudge the current theme', () => {
   const warmStep = delta(start.colors['Module Panel'], warmer.colors['Module Panel']);
   const redStep = delta(warmer.colors['Module Panel'], redder.colors['Module Panel']);
   const gridStep = delta(start.colors['Editor Grid'], warmer.colors['Editor Grid']);
-  assert.ok(warmStep > 1.5 && warmStep < 16, `warm step ${warmStep}`);
-  assert.ok(redStep > 1.5 && redStep < 16, `red step ${redStep}`);
-  assert.ok(gridStep > 1 && gridStep < 20, `grid step ${gridStep}`);
+  assert.ok(warmStep > 8 && warmStep < 28, `warm step ${warmStep}`);
+  assert.ok(redStep > 3.5 && redStep < 28, `red step ${redStep}`);
+  assert.ok(gridStep > 6 && gridStep < 32, `grid step ${gridStep}`);
+  const warmHue = hue(warmer.colors['Module Panel']);
+  assert.ok(warmHue < 50 || warmHue > 330, `warmer panel hue ${warmHue}`);
+  assert.ok(sat(warmer.colors['Module Panel']) > 0.16, 'warmer panel sat');
+  assert.ok(hue(warmer.colors['Editor Grid']) > hue(start.colors['Editor Grid']) - 2);
   assert.equal(purple.theme_name, 'Dark Purple');
   assert.ok(delta(start.colors['Module Panel'], purple.colors['Module Panel']) > 14);
   assert.equal(warmer.report.ok, true);
@@ -188,6 +196,29 @@ test('a generated zip unpacks as a Zebra theme folder', async () => {
   assert.ok(names.some((name) => name.endsWith('/Install for Windows.bat')));
   assert.ok(names.some((name) => name.endsWith('/README.txt')));
 });
+
+test('the editor grid is clean lines, not speckle', () => {
+  const pal = buildPalette('cool charcoal with a copper grid in the editor');
+  const cell = recolorRgb(20, 25, 30, pal.preview, 400, 930);
+  const line = recolorRgb(106, 125, 130, pal.preview, 400, 910);
+  const lineNear = recolorRgb(100, 118, 124, pal.preview, 410, 910);
+  const [, cellSat] = rgbToHsl(...cell);
+  assert.ok(cellSat < 0.2, `cell sat ${cellSat}`);
+  assert.ok(de2000(line, lineNear) < 6, 'neighboring grid pixels should agree');
+  const [lr, lg, lb] = line;
+  assert.ok(lr > lb, `grid line should be warm, got ${lr},${lg},${lb}`);
+});
+
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  return [0, s, l];
+}
 
 test('preview classes stock accents so they can be repainted', () => {
   assert.equal(classifyPixel(0x74, 0xca, 0x92), 'osc');

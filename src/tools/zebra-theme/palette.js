@@ -122,12 +122,10 @@ export function readIntent(text, previous) {
       if (!roles.grid) base.gridHue = base.surfaceHue;
     }
     if (/\bwarmer\b/.test(raw)) {
-      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, 22, -4, -18);
-      base.surfaceHue = next.hue;
-      base.surfaceSat = next.sat;
-      const grid = nudgeChannels(base.gridHue, base.gridSat || 0.2, 16, -4, -12);
-      base.gridHue = grid.hue;
-      base.gridSat = grid.sat;
+      base.surfaceHue = moveHue(base.surfaceHue, 26, 0.8);
+      base.surfaceSat = clamp(base.surfaceSat + 0.18, 0.16, 0.4);
+      base.gridHue = moveHue(base.gridHue, 34, 0.75);
+      base.gridSat = clamp((base.gridSat || 0.4) + 0.1, 0.4, 0.7);
     }
     if (/\b(cooler|colder)\b/.test(raw)) {
       const next = nudgeChannels(base.surfaceHue, base.surfaceSat, -16, 0, 18);
@@ -141,7 +139,7 @@ export function readIntent(text, previous) {
     if (/\blighter\b/.test(raw) || /\bbrighter\b/.test(raw)) base.lightBias += 6;
     for (const word of [...raw.matchAll(/\bmore ([a-z]+)/g)].map((m) => m[1])) {
       if (!(word in HUES)) continue;
-      const pull = word === 'red' ? [28, -14, -8] : word === 'blue' ? [-10, 0, 22] : [18, -6, -8];
+      const pull = word === 'red' ? [62, -28, -22] : word === 'blue' ? [-16, 0, 32] : [28, -10, -12];
       const next = nudgeChannels(base.surfaceHue, base.surfaceSat, pull[0], pull[1], pull[2]);
       base.surfaceHue = next.hue;
       base.surfaceSat = next.sat;
@@ -337,58 +335,60 @@ function fitTrace(hue, sat, wellRgb, startAlpha) {
   return { rgb: hslToRgb(hue, sat, 0.72), alpha: 255 };
 }
 
+function hueDist(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+const modCache = new Map();
+
 function themeMods(accentHue, bottomRgb) {
-  const order = ['LFO', 'Env', 'MSEG', 'Mapper', 'ModMath'];
-  const seeds = { LFO: '9bd538ff', Env: '2ab0e9ff', MSEG: 'd95d00ff', Mapper: 'ab649bff', ModMath: 'd69c89ff' };
-  const mods = {};
-  for (const name of order) {
-    const [h, s, l] = rgbToHsl(...rgba(seeds[name]).slice(0, 3));
-    mods[name] = { h, s, l };
-  }
-  const targets = [accentHue, (accentHue + 110) % 360, (accentHue + 40) % 360, (accentHue + 210) % 360, (accentHue + 300) % 360];
-  const asRgb = () => Object.fromEntries(order.map((name) => [name, hslToRgb(mods[name].h, mods[name].s, mods[name].l)]));
+  const key = `${Math.round(accentHue)}:${bottomRgb.map((n) => Math.round(n)).join(',')}`;
+  if (modCache.has(key)) return modCache.get(key);
+  const order = ['Env', 'LFO', 'MSEG', 'ModMath', 'Mapper'];
+  const prefs = {
+    Env: { off: 4, s: 0.48, l: 0.7 },
+    LFO: { off: 8, s: 0.26, l: 0.84 },
+    MSEG: { off: 0, s: 0.75, l: 0.42 },
+    ModMath: { off: 340, s: 0.4, l: 0.66 },
+    Mapper: { off: 260, s: 0.5, l: 0.55 },
+  };
   const minDe = (set) => {
+    const names = Object.keys(set);
     let low = 99;
-    for (let i = 0; i < order.length; i++) {
-      for (let j = i + 1; j < order.length; j++) {
+    for (let i = 0; i < names.length; i++) {
+      for (let j = i + 1; j < names.length; j++) {
         for (const mode of ['normal', 'protan', 'deutan', 'tritan']) {
-          const a = mode === 'normal' ? set[order[i]] : simulate(set[order[i]], mode);
-          const b = mode === 'normal' ? set[order[j]] : simulate(set[order[j]], mode);
+          const a = mode === 'normal' ? set[names[i]] : simulate(set[names[i]], mode);
+          const b = mode === 'normal' ? set[names[j]] : simulate(set[names[j]], mode);
           low = Math.min(low, de2000(a, b));
         }
       }
     }
     return low;
   };
-  for (let round = 0; round < 36; round++) {
-    let moved = false;
-    order.forEach((name, index) => {
-      const delta = ((targets[index] - mods[name].h + 540) % 360) - 180;
-      if (Math.abs(delta) < 2) return;
-      const nextHue = (mods[name].h + Math.sign(delta) * 4 + 360) % 360;
-      const saved = mods[name].h;
-      mods[name].h = nextHue;
-      const set = asRgb();
-      const readable = order.every((key) => wcag(set[key], bottomRgb) >= 3.05);
-      if (minDe(set) >= 15.2 && readable) moved = true;
-      else mods[name].h = saved;
-    });
-    if (!moved) break;
-  }
+  const placed = {};
   for (const name of order) {
-    for (let i = 0; i < 8; i++) {
-      const rgb = hslToRgb(mods[name].h, mods[name].s, mods[name].l);
-      if (wcag(rgb, bottomRgb) >= 3.15) break;
-      const saved = mods[name].l;
-      mods[name].l = Math.min(0.8, saved + 0.03);
-      if (minDe(asRgb()) < 15.15) {
-        mods[name].l = saved;
-        break;
+    const pref = prefs[name];
+    let best = null;
+    for (let off = 0; off < 360; off += 4) {
+      for (const sat of [pref.s, 0.32, 0.55, 0.72]) {
+        for (const light of [pref.l, 0.42, 0.58, 0.76]) {
+          const rgb = hslToRgb((accentHue + off) % 360, sat, light);
+          if (wcag(rgb, bottomRgb) < 3.05) continue;
+          const set = { ...placed, [name]: rgb };
+          const de = Object.keys(set).length < 2 ? 40 : minDe(set);
+          if (de < 15.2) continue;
+          const dist = hueDist(off, (pref.off + 360) % 360);
+          if (!best || dist < best.dist - 0.5 || (Math.abs(dist - best.dist) <= 6 && de > best.de)) {
+            best = { dist, de, rgb };
+          }
+        }
       }
     }
+    placed[name] = best ? best.rgb : hslToRgb((accentHue + pref.off + 360) % 360, pref.s, pref.l);
   }
-  const placed = {};
-  for (const name of order) placed[name] = hslToRgb(mods[name].h, mods[name].s, mods[name].l);
+  modCache.set(key, placed);
   return placed;
 }
 
