@@ -146,6 +146,7 @@ async function design(body, env, fetchImpl, ledger, ip, cfg = {}) {
         return { palette, name: look.name };
       } catch (next) {
         if (next.code === 'light' && asksForLightBackground(text)) throw next;
+        if (String(next.message || '').startsWith('Theme would')) throw next;
         return { reason: next.message || 'palette' };
       }
     };
