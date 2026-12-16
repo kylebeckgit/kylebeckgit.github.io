@@ -988,12 +988,13 @@ function pullImage(list) {
 function imageLabels(parsed) {
   const tan = new Set(['sand', 'brass', 'mustard', 'amber', 'gold', 'bronze']);
   const chromatic = parsed.filter((color) => color.s >= 0.15 && color.l > 0.1 && color.l < 0.92);
-  const lead = chromatic[0] || parsed[0];
-  let surface = nearestWord(lead.h, Math.max(lead.s, 0.2));
+  if (!chromatic.length) return { surface: 'charcoal', accent: '' };
+  const lead = chromatic[0];
+  let surface = nearestWord(lead.h, lead.s);
   let accent = '';
   for (const color of chromatic) {
     if (color === lead || hueDistance(color.h, lead.h) <= 18) continue;
-    const word = nearestWord(color.h, Math.max(color.s, 0.2));
+    const word = nearestWord(color.h, color.s);
     if (word !== surface) {
       accent = word;
       break;

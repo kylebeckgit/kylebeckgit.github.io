@@ -291,6 +291,15 @@ test('a nudge after a grid change keeps the panel and the grid', () => {
   assert.ok(hueDist(hue(cooler.colors['Knob-Mid']), hue(gridded.colors['Knob-Mid'])) <= 15);
 });
 
+test('a neutral picture keeps the charcoal name', () => {
+  for (const colors of [['#6e6e6e', '#8a8a8a', '#4a4a4a'], ['#2c2c2e', '#3a3a3c', '#1c1c1e']]) {
+    const theme = buildPalette('white', { imageFirst: true, imageColors: colors });
+    assert.equal(theme.theme_name, 'Charcoal');
+    const [r, g, b] = rgba(theme.colors['Module Panel']);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 18, theme.colors['Module Panel']);
+  }
+});
+
 test('a dropped picture is named from its colours', () => {
   const teal = buildPalette('white', { imageFirst: true, imageColors: ['#1c1e1f', '#147874', '#2ec4b6'] });
   assert.match(teal.theme_name, /^Teal/);
