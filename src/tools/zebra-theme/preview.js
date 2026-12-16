@@ -41,7 +41,7 @@ export function classifyPixel(r, g, b) {
 function paintRole(role, sourceL, preview) {
   const hex = preview[role] || preview.panel;
   const [h, s, l] = rgbToHsl(...parseHex(hex));
-  const neutral = role === 'back' || role === 'well' || role === 'panel' || role === 'rack' || role === 'top';
+  const neutral = role === 'back' || role === 'well' || role === 'panel' || role === 'rack' || role === 'top' || role === 'chip';
   const outL = clamp(l * (neutral ? 0.86 : 0.78) + sourceL * (neutral ? 0.14 : 0.22), 0, 1);
   const outS = s;
   return hslToRgb(h, outS, outL).map((channel) => clamp(Math.round(channel), 0, 255));
@@ -89,37 +89,29 @@ function inside(box, x, y) {
   return x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
 }
 
-function chromaticPixel(r, g, b) {
-  const [, s] = rgbToHsl(r, g, b);
-  return s >= 0.18;
-}
-
-/** Knob metal. Rings, edges and icons that the zip does not recolor stay this grey. */
-function neutralGrey(sourceL) {
-  const v = clamp(Math.round(sourceL * 210), 18, 196);
-  return [v, v, v];
-}
-
 const CHROMATIC = new Set(['env', 'lfo', 'osc', 'filter', 'mseg', 'mapper', 'math', 'line', 'grid']);
 
 /**
- * One pixel. Surfaces use the composited zip colors. Chromatic pixels are
- * repainted only where a script color actually shows in Zebra. Factory chips,
- * knob rings, edges and icons stay neutral.
+ * One pixel. Surfaces use the shaded plate Zebra draws. Chips, rings, edges,
+ * mapper icons and LFO labels use the same accent the zip writes. Dashed
+ * editor chrome outside the curve plot stays with the panel.
  */
 export function recolorRgb(r, g, b, preview, x, y) {
   if (inPlot(x, y)) return paintPlot(r, g, b, preview);
-  const placed = typeof x === 'number';
-  if (placed && inside(CHIPS, x, y) && chromaticPixel(r, g, b)) return [r, g, b];
   const role = classifyPixel(r, g, b);
   const [, , sourceL] = rgbToHsl(r, g, b);
+  const placed = typeof x === 'number';
+  if (placed && inside(CHIPS, x, y)) {
+    return paintRole(sourceL >= 0.55 ? 'label' : 'chip', sourceL, preview);
+  }
   if (!placed || !CHROMATIC.has(role)) return paintRole(role, sourceL, preview);
   if (inside(LANES, x, y)) return paintRole('lfo', sourceL, preview);
   if (inside(ENV_STACK, x, y) && (role === 'env' || role === 'lfo')) return paintRole(role, sourceL, preview);
   if (inside(FILTER_GRAPH, x, y) && role === 'filter') return paintRole('filter', sourceL, preview);
   if (inside(MAPPER, x, y) && role === 'mapper') return paintRole('mapper', sourceL, preview);
-  if (role === 'grid' || role === 'line') return paintRole(role, sourceL, preview);
-  return neutralGrey(sourceL);
+  if (role === 'grid' || role === 'line') return paintRole('panel', sourceL, preview);
+  if (role === 'env') return paintRole('ring', sourceL, preview);
+  return paintRole(role, sourceL, preview);
 }
 
 /** Recolor ImageData in place from a palette.preview map. */

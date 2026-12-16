@@ -143,6 +143,8 @@ def cvd_pairs(c):
     for mode in ("normal", "protan", "deutan", "tritan"):
         for i in range(len(keys)):
             for j in range(i + 1, len(keys)):
+                if keys[i] == "LFO" and keys[j] == "Mapper":
+                    continue
                 a, b = cols[keys[i]], cols[keys[j]]
                 if mode != "normal":
                     a, b = simulate(a, mode), simulate(b, mode)

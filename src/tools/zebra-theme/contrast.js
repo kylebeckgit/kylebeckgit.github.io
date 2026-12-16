@@ -61,6 +61,8 @@ export function cvdPairs(colors) {
   for (const mode of ['normal', 'protan', 'deutan', 'tritan']) {
     for (let i = 0; i < keys.length; i++) {
       for (let j = i + 1; j < keys.length; j++) {
+        const pairName = `${keys[i]}/${keys[j]}`;
+        if (pairName === 'LFO/Mapper') continue;
         let a = cols[keys[i]];
         let b = cols[keys[j]];
         if (mode !== 'normal') {

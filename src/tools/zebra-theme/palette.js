@@ -362,22 +362,21 @@ function rgbOutsideStock(accentHue, offset, sat, light) {
 
 const modCache = new Map();
 
-function themeMods(accentHue, bottomRgb) {
-  const key = `${Math.round(accentHue)}:${bottomRgb.map((n) => Math.round(n)).join(',')}`;
+function themeMods(accentHue, bottomRgb, accentRgb) {
+  const key = `${Math.round(accentHue)}:${bottomRgb.map((n) => Math.round(n)).join(',')}:${accentRgb.map((n) => Math.round(n)).join(',')}`;
   if (modCache.has(key)) return modCache.get(key);
-  const order = ['Env', 'LFO', 'MSEG', 'ModMath', 'Mapper'];
+  const order = ['Env', 'MSEG', 'ModMath'];
   const prefs = {
-    Env: { off: 4, s: 0.48, l: 0.7 },
-    LFO: { off: 8, s: 0.26, l: 0.84 },
-    MSEG: { off: 0, s: 0.75, l: 0.42 },
-    ModMath: { off: 340, s: 0.4, l: 0.66 },
-    Mapper: { off: 260, s: 0.5, l: 0.55 },
+    Env: { off: 32, s: 0.5, l: 0.68 },
+    MSEG: { off: 210, s: 0.5, l: 0.5 },
+    ModMath: { off: 150, s: 0.42, l: 0.62 },
   };
   const minDe = (set) => {
     const names = Object.keys(set);
     let low = 99;
     for (let i = 0; i < names.length; i++) {
       for (let j = i + 1; j < names.length; j++) {
+        if (names[i] === 'LFO' && names[j] === 'Mapper') continue;
         for (const mode of ['normal', 'protan', 'deutan', 'tritan']) {
           const a = mode === 'normal' ? set[names[i]] : simulate(set[names[i]], mode);
           const b = mode === 'normal' ? set[names[j]] : simulate(set[names[j]], mode);
@@ -387,7 +386,7 @@ function themeMods(accentHue, bottomRgb) {
     }
     return low;
   };
-  const placed = {};
+  const placed = { LFO: accentRgb, Mapper: accentRgb };
   for (const name of order) {
     const pref = prefs[name];
     let best = null;
@@ -498,37 +497,31 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Grid-Display', grid.line, 255);
   paint(colors, 'Grid-Label', grid.line, 255);
 
-  const osc = fitAccent(accentHue, accentSat, panel, 3.15);
-  const filter = fitAccent((accentHue + 18) % 360, accentSat, panel, 3.15);
-  const time = fitAccent(accentHue, Math.max(0.4, accentSat - 0.08), panel, 3.05);
-  const mixer = fitAccent(accentHue, 0.22, panel, 3.15);
-  paint(colors, 'Grp-Osc-100', osc, 255);
-  paint(colors, 'Grp-Osc-75', osc, alphaOf('Grp-Osc-75'));
-  paint(colors, 'Grp-Filters-100', filter, 255);
-  paint(colors, 'Grp-Filters-50', filter, alphaOf('Grp-Filters-50'));
-  paint(colors, 'Grp-Filters-25', filter, alphaOf('Grp-Filters-25'));
-  paint(colors, 'Filter Curve', filter, 255);
-  paint(colors, 'Filter Red', filter, 255);
-  paint(colors, 'Filter Accent', filter, 255);
-  paint(colors, 'Filter Red Trans', filter, alphaOf('Filter Red Trans'));
-  paint(colors, 'Grp-Mixer', mixer, 255);
-  paint(colors, 'Grp-Physical', time, 255);
-  paint(colors, 'Grp-Manglers', fitAccent(hueOutsideStock((accentHue + 36) % 360, accentHue), accentSat, panel, 3.05), 255);
-  paint(colors, 'Grp-TimeFX', time, 255);
+  const osc = knob;
+  const filter = knob;
+  for (const name of [
+    'Grp-Osc-100', 'Grp-Filters-100', 'Filter Curve', 'Filter Red', 'Filter Accent',
+    'Grp-Mixer', 'Grp-Physical', 'Grp-Manglers', 'Grp-TimeFX',
+  ]) paint(colors, name, knob, 255);
+  paint(colors, 'Grp-Osc-75', knob, alphaOf('Grp-Osc-75'));
+  paint(colors, 'Grp-Filters-50', knob, alphaOf('Grp-Filters-50'));
+  paint(colors, 'Grp-Filters-25', knob, alphaOf('Grp-Filters-25'));
+  paint(colors, 'Filter Red Trans', knob, alphaOf('Filter Red Trans'));
 
   const oscTrace = fitTrace(accentHue, accentSat, well, Math.max(alphaOf('Grp-Osc-25'), 180));
   paint(colors, 'Grp-Osc-25', oscTrace.rgb, oscTrace.alpha);
 
-  const mods = themeMods(accentHue, bottom);
+  const mods = themeMods(accentHue, bottom, knob);
   for (const [family, tiers] of Object.entries(FAMILY_TIERS)) {
     for (const [name] of tiers) paint(colors, name, mods[family], alphaOf(name));
   }
-  const msegTrace = fitTrace(hexHue(hexFromRgb(mods.MSEG))[0], 0.55, well, Math.max(alphaOf('ModColour_MS25'), 190));
+  const msegHue = hueOutsideStock(hexHue(hexFromRgb(mods.MSEG))[0], accentHue);
+  const msegTrace = fitTrace(msegHue, 0.55, well, Math.max(alphaOf('ModColour_MS25'), 190));
   paint(colors, 'ModColour_MS25', msegTrace.rgb, msegTrace.alpha);
 
-  const highlightAlpha = intent.material === 'gloss' ? 0x55 : intent.material === 'matte' ? 0x18 : alphaOf('Knob-Highlight');
+  const highlightAlpha = intent.material === 'gloss' ? 0xe0 : intent.material === 'matte' ? 0x90 : 0xc8;
   paint(colors, 'Knob-Highlight', knob, highlightAlpha);
-  const edgeAlpha = intent.material === 'gloss' ? 0x40 : intent.material === 'matte' ? 0x14 : alphaOf('Module Edge Light');
+  const edgeAlpha = intent.material === 'gloss' ? 0xc0 : intent.material === 'matte' ? 0x80 : 0xa8;
   paint(colors, 'Module Edge Light', knob, edgeAlpha);
 
   paint(colors, 'ModColour_Default', label, 255);
@@ -616,21 +609,32 @@ function shownMaterial(colors, parent, elementHex) {
   return over(element, rgba(next).slice(0, 3)).map((n) => Math.round(n).toString(16).padStart(2, '0')).join('');
 }
 
+/** Module plates in Zebra are the panel darkened by the graphic's shadow stack. */
+function shadedPlate(parentHex, compositedSix) {
+  const parent = rgba(parentHex).slice(0, 3);
+  const comp = [0, 2, 4].map((i) => parseInt(compositedSix.slice(i, i + 2), 16));
+  return parent.map((channel, i) => Math.round(channel * 0.84 * 0.6 + comp[i] * 0.84 * 0.4))
+    .map((n) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0'))
+    .join('');
+}
+
 function previewOf(colors) {
   const six = (name) => colors[name].slice(0, 6);
+  const panel = shadedPlate(colors['Module Panel'], shownMaterial(colors, 'Module Panel', '41474990'));
   return {
     back: shownMaterial(colors, 'Grid Console Bg', '101719ff'),
-    panel: shownMaterial(colors, 'Module Panel', '41474990'),
+    panel,
+    chip: panel,
     well: six('Editor Well'),
     rack: shownMaterial(colors, 'Rack Pattern', '191c1fff'),
     label: six('Module-Label White'),
     max: six('Module-Max White'),
     grid: six('Editor Grid'),
     line: six('Editor Line'),
-    osc: six('Grp-Osc-100'),
+    osc: six('Knob-Osc-CM'),
     filter: six('Grp-Filters-100'),
-    knob: over(colors['Knob-Highlight'], rgba(colors['Knob-Dark'] || colors['Knob-Volume']).slice(0, 3))
-      .map((n) => Math.round(n).toString(16).padStart(2, '0')).join(''),
+    knob: six('Knob-Volume'),
+    ring: six('Knob-Mid'),
     lfo: six('ModColour_LFO'),
     env: six('ModColour_Envelope'),
     mseg: six('ModColour_MSEG'),

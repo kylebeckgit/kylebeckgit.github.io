@@ -2,7 +2,7 @@
 
 import { applyPalette, readColours } from './apply.js';
 import { checkTheme } from './contrast.js';
-import { recolorSvg } from './graphics.js';
+import { CHIP_FILES, bindChipGraphics, chipPlate, recolorSvg } from './graphics.js';
 import { macInstaller, packageNames, readmeText, windowsInstaller } from './pack.js';
 import { zipFiles } from './zip.js';
 
@@ -21,7 +21,8 @@ export async function buildThemeZip(baseFiles, palette) {
   if (!scriptFile) throw new Error('Base theme is missing Scripts/Zebra3.txt.');
   const original = decode(scriptFile.data);
   const applied = applyPalette(original, palette);
-  const written = readColours(applied.text);
+  const script = bindChipGraphics(applied.text);
+  const written = readColours(script);
   const report = checkTheme(written);
   if (!report.ok) {
     const failed = report.rows.filter((row) => !row.ok).map((row) => row.check);
@@ -43,13 +44,17 @@ export async function buildThemeZip(baseFiles, palette) {
     const rel = file.path.replaceAll('\\', '/');
     if (rel.endsWith('/') || rel.includes('..')) continue;
     let data = file.data;
-    if (rel === 'Scripts/Zebra3.txt') data = textEncoder.encode(applied.text);
+    if (rel === 'Scripts/Zebra3.txt') data = textEncoder.encode(script);
     else if (rel.toLowerCase().endsWith('.svg')) {
       const text = decode(file.data);
       const next = recolorSvg(rel, text, written);
       if (next !== text) data = textEncoder.encode(next);
     }
     files.push({ name: `${themeRoot}${rel}`, data });
+  }
+  const plate = textEncoder.encode(chipPlate(written['Module Panel'] || '333333ff'));
+  for (const name of CHIP_FILES) {
+    files.push({ name: `${themeRoot}Images/Modulators/${name}`, data: plate });
   }
   const zip = await zipFiles(files);
   const safe = folder.replace(/[^\w.-]+/g, '-').replace(/-+/g, '-');

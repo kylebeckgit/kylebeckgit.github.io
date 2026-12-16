@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { inflateRawSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -278,16 +279,76 @@ test('the editor grid is clean lines, not speckle', () => {
   assert.ok(lr > lb, `grid line should be warm, got ${lr},${lg},${lb}`);
 });
 
-test('the preview leaves factory chips and knob rings unthemed', () => {
+test('the preview paints chips, rings and the curve morph knob from the zip', () => {
   const pal = buildPalette('warm terracotta');
-  const chip = recolorRgb(90, 120, 70, pal.preview, 650, 180);
-  assert.deepEqual(chip, [90, 120, 70]);
+  const accent = pal.colors['Knob-Mid'].slice(0, 6);
+  assert.equal(pal.colors.ModColour_LFO.slice(0, 6), accent);
+  assert.equal(pal.colors.ModColour_Mapper.slice(0, 6), accent);
+  assert.ok(parseInt(pal.colors['Knob-Highlight'].slice(6), 16) >= 0x90);
+  const chip = recolorRgb(0x3a, 0x3f, 0x33, pal.preview, 650, 180);
+  assert.ok(de2000(chip, rgba(`${pal.preview.chip}ff`).slice(0, 3)) < 12, `chip ${chip} vs ${pal.preview.chip}`);
   const ring = recolorRgb(75, 181, 239, pal.preview, 250, 220);
   const [, ringSat] = rgbToHsl(...ring);
-  assert.ok(ringSat < 0.12, `ring sat ${ringSat}`);
+  assert.ok(ringSat > 0.35, `ring sat ${ringSat}`);
+  const face = recolorRgb(0x74, 0xca, 0x92, pal.preview, 300, 1070);
+  assert.ok(de2000(face, rgba(pal.colors['Knob-Osc-CM']).slice(0, 3)) < 14, `curve morph ${face}`);
+  const dash = recolorRgb(0x4c, 0x83, 0x95, pal.preview, 120, 820);
+  assert.ok(de2000(dash, rgba(`${pal.preview.panel}ff`).slice(0, 3)) < 10, `dashed outline ${dash}`);
   const lane = recolorRgb(220, 180, 40, pal.preview, 1300, 1070);
-  const [laneR, laneG] = lane;
-  assert.ok(laneR !== 220 || laneG !== 180, 'lane label should use the LFO color');
+  assert.ok(de2000(lane, rgba(`${accent}ff`).slice(0, 3)) < 16, `LFO lane ${lane}`);
+});
+
+function zipTexts(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = [];
+  let offset = 0;
+  while (offset + 30 <= bytes.length && view.getUint32(offset, true) === 0x04034b50) {
+    const method = view.getUint16(offset + 8, true);
+    const comp = view.getUint32(offset + 18, true);
+    const nameLen = view.getUint16(offset + 26, true);
+    const extra = view.getUint16(offset + 28, true);
+    const start = offset + 30 + nameLen + extra;
+    const name = new TextDecoder().decode(bytes.subarray(offset + 30, offset + 30 + nameLen));
+    const stored = bytes.subarray(start, start + comp);
+    const raw = method === 8 ? inflateRawSync(stored) : stored;
+    out.push({ name, text: new TextDecoder().decode(raw) });
+    offset = start + comp;
+  }
+  return out;
+}
+
+test('generated images do not keep stock chip or accent colors', async () => {
+  const palette = buildPalette('warm terracotta');
+  const script = await readFile(scriptPath, 'utf8');
+  const files = [{ path: 'Scripts/Zebra3.txt', data: new TextEncoder().encode(script) }];
+  const imageRoot = new URL('../../../workers/zebra-theme/base/Images/', import.meta.url);
+  async function walk(dir, prefix) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) await walk(new URL(`${entry.name}/`, dir), `${prefix}${entry.name}/`);
+      else if (entry.name.endsWith('.svg')) {
+        files.push({
+          path: `Images/${prefix}${entry.name}`,
+          data: new Uint8Array(await readFile(new URL(entry.name, dir))),
+        });
+      }
+    }
+  }
+  await walk(imageRoot, '');
+  const built = await buildThemeZip(files, palette);
+  const entries = zipTexts(built.zip);
+  const chip = entries.find((entry) => entry.name.endsWith('/Images/Modulators/grd-modu-g1-on.svg'));
+  assert.ok(chip, 'chip plate is in the zip');
+  assert.match(chip.text, new RegExp(palette.colors['Module Panel'].slice(0, 6), 'i'));
+  assert.match(built.zip ? script : '', /grd-modu-g1-on.svg' path='13'/);
+  const bound = entries.find((entry) => entry.name.endsWith('/Scripts/Zebra3.txt'));
+  assert.match(bound.text, /grd-modu-g1-on.svg' path='10'/);
+  assert.match(bound.text, /graphic='grd-modu-g1-on.svg' name='colour' id='1' value='Module Panel'/);
+  const banned = ['3a3f33', '333f3e', '3c3a4c', '383c30', '9bd538', '81c494', '33ffd8', '91cc39', '33c1ff', '2eb0e8', 'de680e', 'e59a4f', '5eb8d0', '2ab0e9'];
+  for (const entry of entries) {
+    if (!entry.name.endsWith('.svg')) continue;
+    const body = entry.text.toLowerCase();
+    for (const hex of banned) assert.equal(body.includes(hex), false, `${entry.name} still has #${hex}`);
+  }
 });
 
 test('preview classes stock accents so they can be repainted', () => {
