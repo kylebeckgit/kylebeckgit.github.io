@@ -107,32 +107,35 @@ export function recolorRgb(r, g, b, preview, x, y) {
   const role = classifyPixel(r, g, b);
   const [, sourceS, sourceL] = rgbToHsl(r, g, b);
   const placed = typeof x === 'number';
-  if (placed && inside(MORPH, x, y) && role !== 'osc' && sourceL >= 0.45 && sourceS < 0.16) {
-    const v = clamp(Math.round(sourceL * 170), 90, 170);
-    return [v, v, v];
+  if (placed && inside(MORPH, x, y) && role === 'osc' && sourceL < 0.22) {
+    return parseHex(preview.morph);
   }
-  if (placed && y >= 1040 && y < 1118 && (sourceS >= 0.12 || sourceL >= 0.3)) {
+  if (placed && inside(MORPH, x, y) && role !== 'osc' && sourceL >= 0.45 && sourceS < 0.16) {
+    return parseHex(preview.morph);
+  }
+  if (placed && y >= 1040 && y < 1118 && (sourceS >= 0.32 || (sourceL >= 0.45 && sourceS >= 0.12))) {
     if (x >= 860 && x < 1035) return paintExact('env', preview);
     if (x >= 1040 && x < 1210) return paintExact('lfo', preview);
     if (x >= 1220 && x < 1390) return paintExact('mseg', preview);
     if (x >= 1390 && x < 1480) return paintExact('math', preview);
     if (x >= 1480 && x < 1580) return paintExact('mapper', preview);
   }
-  if (placed && x >= 1070 && x < 1130 && sourceS >= 0.15) {
+  if (placed && x >= 1020 && x < 1120 && sourceS >= 0.38 && sourceL >= 0.32 && sourceL < 0.9) {
     if (y >= 40 && y < 560) return paintExact('env', preview);
     if (y >= 580 && y < 720) return paintExact('lfo', preview);
   }
   if (placed && inside(CHIPS, x, y)) {
     const ink = sourceL >= 0.32 || sourceS >= 0.22;
-    if (sourceL >= 0.16 && ink) return paintRole('ring', sourceL, preview);
+    if (sourceL >= 0.16 && ink) return paintExact('ring', preview);
     if (sourceL >= 0.16) return paintRole('chip', sourceL, preview);
   }
-  if (placed && inside(CONSOLE, x, y) && sourceL >= 0.06 && sourceL < 0.16 && sourceS < 0.28) {
+  if (placed && inside(CONSOLE, x, y) && !inside(CHIPS, x, y) && sourceL >= 0.06 && sourceL < 0.16 && sourceS < 0.28) {
     return paintExact('back', preview);
   }
-  if (placed && y >= 820 && sourceS < 0.28 && sourceL >= 0.14 && sourceL <= 0.24) {
-    const stockDark = Math.max(Math.abs(r - 0x25), Math.abs(g - 0x31), Math.abs(b - 0x3a)) <= 6;
-    if (stockDark) return paintExact('fx', preview);
+  if (placed && y >= 820 && sourceS < 0.32 && sourceL >= 0.14 && sourceL <= 0.22) {
+    const dark = Math.max(Math.abs(r - 0x25), Math.abs(g - 0x31), Math.abs(b - 0x3a));
+    const plate = Math.max(Math.abs(r - 0x27), Math.abs(g - 0x33), Math.abs(b - 0x3c));
+    if (dark <= 2 && dark < plate) return paintExact('fx', preview);
   }
   if (!placed || !CHROMATIC.has(role)) return paintRole(role, sourceL, preview);
   if (inside(LANES, x, y)) return paintRole('lfo', sourceL, preview);

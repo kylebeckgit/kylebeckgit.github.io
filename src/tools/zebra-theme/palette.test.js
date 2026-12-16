@@ -321,20 +321,45 @@ test('the preview paints chips, rings and the curve morph knob from the zip', ()
   assert.deepEqual(lane, rgba(`${pal.preview.lfo}ff`).slice(0, 3));
   const msegIcon = recolorRgb(220, 120, 40, pal.preview, 1300, 1104);
   assert.deepEqual(msegIcon, rgba(`${pal.preview.mseg}ff`).slice(0, 3));
-  const inkA = recolorRgb(190, 160, 120, pal.preview, 650, 160);
-  const inkB = recolorRgb(150, 120, 90, pal.preview, 652, 160);
-  assert.ok(de2000(inkA, rgba(`${accent}ff`).slice(0, 3)) < 20, `chip label ${inkA}`);
-  assert.ok(de2000(inkA, inkB) < 14, `chip label broke into ${inkA} and ${inkB}`);
+  const inkA = recolorRgb(0xc7, 0xce, 0xce, pal.preview, 652, 162);
+  const inkB = recolorRgb(190, 160, 120, pal.preview, 650, 160);
+  assert.deepEqual(inkA, rgba(`${accent}ff`).slice(0, 3));
+  assert.deepEqual(inkB, inkA);
   const gridBg = recolorRgb(0x15, 0x1b, 0x1e, pal.preview, 700, 500);
   assert.deepEqual(gridBg, rgba(`${pal.preview.back}ff`).slice(0, 3));
   const fxBody = recolorRgb(0x25, 0x31, 0x3a, pal.preview, 800, 900);
-  const buttonBar = recolorRgb(0x26, 0x32, 0x3c, pal.preview, 200, 1088);
+  const buttonBar = recolorRgb(0x25, 0x31, 0x3b, pal.preview, 200, 1088);
+  const lowerPlate = recolorRgb(0x27, 0x33, 0x3c, pal.preview, 400, 900);
   assert.deepEqual(fxBody, rgba(`${pal.preview.fx}ff`).slice(0, 3));
   assert.deepEqual(buttonBar, fxBody);
-  const morphRing = recolorRgb(0xa2, 0xab, 0xb1, pal.preview, 36, 988);
+  assert.notDeepEqual(lowerPlate, fxBody);
+  const morphRing = recolorRgb(0, 15, 3, pal.preview, 80, 1010);
   const [, morphSat] = rgbToHsl(...morphRing);
-  assert.ok(morphSat < 0.08, `curve morph ring sat ${morphSat}`);
-  assert.ok(Math.max(...morphRing) - Math.min(...morphRing) < 4, `curve morph ring ${morphRing}`);
+  assert.ok(morphSat < 0.12, `curve morph ring sat ${morphSat}`);
+  assert.ok(de2000(morphRing, rgba(`${accent}ff`).slice(0, 3)) > 20, `curve morph ring ${morphRing}`);
+  assert.deepEqual(morphRing, rgba(`${pal.preview.morph}ff`).slice(0, 3));
+});
+
+test('modulator label rows stay readable in every preview', () => {
+  const rows = [
+    ['env', 0x58, 0xb0, 0xd2, 900, 1105],
+    ['lfo', 0xbe, 0xdd, 0x8e, 1100, 1109],
+    ['mseg', 0xc6, 0xb5, 0xa0, 1280, 1109],
+  ];
+  for (const prompt of ['cool charcoal with a copper grid in the editor', 'warm terracotta', 'dark purple']) {
+    const pal = buildPalette(prompt);
+    for (const [role, gr, gg, gb, x, y] of rows) {
+      const chrome = recolorRgb(0x25, 0x31, 0x3b, pal.preview, x, y);
+      const glyph = recolorRgb(gr, gg, gb, pal.preview, x + 6, y);
+      assert.deepEqual(glyph, rgba(`${pal.preview[role]}ff`).slice(0, 3), `${prompt} ${role} letter`);
+      assert.deepEqual(chrome, rgba(`${pal.preview.fx}ff`).slice(0, 3), `${prompt} ${role} chrome`);
+      assert.notDeepEqual(chrome, glyph, `${prompt} ${role} row is one rectangle`);
+    }
+    const bar = recolorRgb(0x22, 0x2e, 0x35, pal.preview, 1090, 70);
+    const letter = recolorRgb(0x3e, 0xa7, 0xca, pal.preview, 1040, 70);
+    assert.deepEqual(letter, rgba(`${pal.preview.env}ff`).slice(0, 3), `${prompt} env title`);
+    assert.notDeepEqual(bar, letter, `${prompt} title bar covered the letters`);
+  }
 });
 
 test('modulator sources sit off the stock hues', () => {

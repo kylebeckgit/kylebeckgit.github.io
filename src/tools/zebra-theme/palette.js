@@ -647,7 +647,16 @@ function previewOf(colors) {
     time: six('Grp-TimeFX'),
     knobFace: six('Knob-Volume'),
     top: six('Topbar'),
+    morph: morphGrey(colors['Module Panel']),
   };
+}
+
+/** Curve Morph ring dots. Zebra draws a dark grey with a hint of the surface. */
+function morphGrey(panelHex) {
+  const [h, s] = rgbToHsl(...rgba(panelHex).slice(0, 3));
+  return hslToRgb(h, Math.min(0.08, s), 0.275)
+    .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function fitAccent(hue, sat, bg, need) {
