@@ -101,7 +101,7 @@ export function recolorRgb(r, g, b, preview, x, y) {
   const role = classifyPixel(r, g, b);
   const [, , sourceL] = rgbToHsl(r, g, b);
   const placed = typeof x === 'number';
-  if (placed && inside(CHIPS, x, y)) {
+  if (placed && inside(CHIPS, x, y) && sourceL >= 0.18) {
     return paintRole(sourceL >= 0.55 ? 'label' : 'chip', sourceL, preview);
   }
   if (!placed || !CHROMATIC.has(role)) return paintRole(role, sourceL, preview);
@@ -109,7 +109,8 @@ export function recolorRgb(r, g, b, preview, x, y) {
   if (inside(ENV_STACK, x, y) && (role === 'env' || role === 'lfo')) return paintRole(role, sourceL, preview);
   if (inside(FILTER_GRAPH, x, y) && role === 'filter') return paintRole('filter', sourceL, preview);
   if (inside(MAPPER, x, y) && role === 'mapper') return paintRole('mapper', sourceL, preview);
-  if (role === 'grid' || role === 'line') return paintRole('panel', sourceL, preview);
+  if (role === 'line' || (role === 'grid' && sourceL >= 0.5)) return paintRole(role, sourceL, preview);
+  if (role === 'grid') return paintRole('panel', sourceL, preview);
   if (role === 'env') return paintRole('ring', sourceL, preview);
   return paintRole(role, sourceL, preview);
 }

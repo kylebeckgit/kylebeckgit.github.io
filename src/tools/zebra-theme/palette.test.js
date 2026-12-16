@@ -9,7 +9,7 @@ import test from 'node:test';
 import { applyPalette, readColours } from './apply.js';
 import { de2000, retintHex, rgbToHsl, rgba } from './color.js';
 import { checkTheme, isStockAccentHex, survivingStockAccents, unchangedNonNeutrals } from './contrast.js';
-import { recolorSvg } from './graphics.js';
+import { bindChipGraphics, recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
 import { classifyPixel, recolorRgb } from './preview.js';
@@ -294,6 +294,11 @@ test('the preview paints chips, rings and the curve morph knob from the zip', ()
   assert.ok(de2000(face, rgba(pal.colors['Knob-Osc-CM']).slice(0, 3)) < 14, `curve morph ${face}`);
   const dash = recolorRgb(0x4c, 0x83, 0x95, pal.preview, 120, 820);
   assert.ok(de2000(dash, rgba(`${pal.preview.panel}ff`).slice(0, 3)) < 10, `dashed outline ${dash}`);
+  const gap = recolorRgb(16, 18, 20, pal.preview, 650, 180);
+  const plateSum = chip[0] + chip[1] + chip[2];
+  assert.ok(gap[0] + gap[1] + gap[2] + 24 < plateSum, `chip gap ${gap} matches the plate ${chip}`);
+  const cyanLabel = recolorRgb(140, 210, 230, pal.preview, 120, 820);
+  assert.ok(de2000(cyanLabel, rgba(`${pal.preview.panel}ff`).slice(0, 3)) > 12, `cyan label sank into the panel ${cyanLabel}`);
   const lane = recolorRgb(220, 180, 40, pal.preview, 1300, 1070);
   assert.ok(de2000(lane, rgba(`${accent}ff`).slice(0, 3)) < 16, `LFO lane ${lane}`);
 });
@@ -343,6 +348,10 @@ test('generated images do not keep stock chip or accent colors', async () => {
   const bound = entries.find((entry) => entry.name.endsWith('/Scripts/Zebra3.txt'));
   assert.match(bound.text, /grd-modu-g1-on.svg' path='10'/);
   assert.match(bound.text, /graphic='grd-modu-g1-on.svg' name='colour' id='1' value='Module Panel'/);
+  assert.match(bound.text, /grd-modu-onsel\.svg' path='13'/);
+  assert.match(bound.text, /graphic='grd-modu-onsel\.svg' name='colour' id='1' value='Module-Max White'/);
+  assert.match(bound.text, /graphic='grd-modu-empty\.svg' name='colour' id='1' value='Black-25'/);
+  assert.equal(entries.some((entry) => entry.name.endsWith('/grd-modu-onsel.svg')), false);
   const banned = ['3a3f33', '333f3e', '3c3a4c', '383c30', '9bd538', '81c494', '33ffd8', '91cc39', '33c1ff', '2eb0e8', 'de680e', 'e59a4f', '5eb8d0', '2ab0e9'];
   for (const entry of entries) {
     if (!entry.name.endsWith('.svg')) continue;

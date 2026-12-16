@@ -29,28 +29,23 @@ const FILL_SLOTS = [
   ['383c30', 'Module Panel'],
 ];
 
-/** Factory chip plates. They have no colour slot, so the theme ships its own. */
+/**
+ * Group plates with no colour slot. On, off, empty, and selected chips already
+ * bind their own state colors, so those files stay factory graphics.
+ */
 export const CHIP_FILES = [
   'grd-modu-g1-on.svg',
   'grd-modu-g2-on.svg',
   'grd-modu-g3-on.svg',
   'grd-modu-g4-on.svg',
   'grd-modu-g5-on.svg',
-  'grd-modu-on.svg',
-  'grd-modu-off.svg',
-  'grd-modu-empty.svg',
-  'grd-modu-onsel.svg',
   'grdfx-modu-g3-on.svg',
   'grdfx-modu-g4-on.svg',
   'grdfx-modu-g5-on.svg',
   'grdfx-modu-g6-on.svg',
-  'grdfx-modu-on.svg',
-  'grdfx-modu-off.svg',
-  'grdfx-modu-empty.svg',
-  'grdfx-modu-onsel.svg',
 ];
 
-const CHIP_LINE = /^GRAPHIC name='((?:grd|grdfx)-modu(?:-g\d)?-(?:on|off|empty|onsel)\.svg)' path='\d+' type='scalable vector graphic'/;
+const CHIP_LINE = /^GRAPHIC name='((?:grd|grdfx)-modu-g\d-on\.svg)' path='\d+' type='scalable vector graphic'/;
 
 /**
  * Point chip graphics at the Modulators folder, where the themed plate is stored,
