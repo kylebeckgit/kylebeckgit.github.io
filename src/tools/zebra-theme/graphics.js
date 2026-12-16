@@ -92,10 +92,21 @@ export function bindChipGraphics(text) {
   return out.join('\n');
 }
 
-/** A chip plate in the panel color. Zebra still draws the module name on top. */
-export function chipPlate(panelHex) {
-  const fill = String(panelHex).replace('#', '').slice(0, 6).toLowerCase();
-  return `<?xml version="1.0" encoding="UTF-8"?><svg id="a" xmlns="http://www.w3.org/2000/svg" width="68" height="26" viewBox="0 0 68 26"><rect id="b" x="0.5" y="0.5" width="67" height="25" rx="3" style="fill:#${fill}"/></svg>`;
+/** A chip plate. Eight-digit colors keep their alpha, so an empty slot stays translucent. */
+export function chipPlate(color) {
+  const raw = String(color).replace('#', '').toLowerCase();
+  const fill = raw.slice(0, 6);
+  const alpha = raw.length >= 8 ? raw.slice(6, 8) : 'ff';
+  const opacity = (parseInt(alpha, 16) / 255).toFixed(4);
+  return `<?xml version="1.0" encoding="UTF-8"?><svg id="a" xmlns="http://www.w3.org/2000/svg" width="68" height="26" viewBox="0 0 68 26"><rect id="b" x="0.5" y="0.5" width="67" height="25" rx="3" style="fill:#${fill};fill-opacity:${opacity}"/></svg>`;
+}
+
+/** The FX grid and the main-grid background are what the empty slots show through. */
+export function bindLiveSurfaces(text) {
+  return text
+    .replaceAll("graphic='TFXout-bg.svg' name='colour' id='3' value='Bottom Dark Panel'", "graphic='TFXout-bg.svg' name='colour' id='3' value='Module Panel'")
+    .replaceAll("graphic='TFXout-bg.svg' name='colour' id='27' value='Bottom Dark Panel'", "graphic='TFXout-bg.svg' name='colour' id='27' value='Module Panel'")
+    .replaceAll("graphic='grd-console-bg.svg' name='colour' id='3' value='Grid Console Bg'", "graphic='grd-console-bg.svg' name='colour' id='3' value='Module Panel'");
 }
 
 export function recolorSvg(_path, text, colors) {

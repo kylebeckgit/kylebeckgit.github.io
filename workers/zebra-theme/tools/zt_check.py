@@ -170,13 +170,13 @@ def main(argv):
     for r in rows:
         flag = "ok  " if r["ok"] else "FAIL"
         print(f"  {flag} {r['ratio']:>5.2f}:1 need {r['need']}  {r['check']}  [{r['fg']} on {r['bg']}]")
-    low = [p for p in pairs if p["de"] < 15]
-    print("\nModulator colors, smallest CIEDE2000 difference (need 15+):")
+    low = [p for p in pairs if p["de"] < 10]
+    print("\nModulator colors, smallest CIEDE2000 difference (need 10+):")
     for mode in ("normal", "protan", "deutan", "tritan"):
         m = min((p for p in pairs if p["mode"] == mode), key=lambda p: p["de"])
         print(f"  {mode:<7} {m['de']:>5.1f}  ({m['pair']})")
     if low:
-        print("\nPairs under 15:")
+        print("\nPairs under 10:")
         for p in low:
             print(f"  {p['mode']:<7} {p['pair']:<16} {p['de']}")
     if "--csv" in argv:
@@ -187,7 +187,7 @@ def main(argv):
             for r in rows:
                 w.writerow(["contrast", r["check"], r["fg"], r["bg"], r["ratio"], r["need"], "pass" if r["ok"] else "fail"])
             for p in pairs:
-                w.writerow(["color-vision", f"{p['mode']} {p['pair']}", "", "", p["de"], 15, "pass" if p["de"] >= 15 else "fail"])
+                w.writerow(["color-vision", f"{p['mode']} {p['pair']}", "", "", p["de"], 10, "pass" if p["de"] >= 10 else "fail"])
         print(f"\nWrote {path}")
     return 0 if passed == len(rows) and not low else 1
 

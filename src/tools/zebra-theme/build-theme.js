@@ -2,7 +2,7 @@
 
 import { applyPalette, readColours } from './apply.js';
 import { checkTheme } from './contrast.js';
-import { CHIP_FILES, bindChipGraphics, chipColourName, chipPlate, recolorSvg } from './graphics.js';
+import { CHIP_FILES, bindChipGraphics, bindLiveSurfaces, chipColourName, chipPlate, recolorSvg } from './graphics.js';
 import { macInstaller, packageNames, readmeText, windowsInstaller } from './pack.js';
 import { zipFiles } from './zip.js';
 
@@ -21,7 +21,7 @@ export async function buildThemeZip(baseFiles, palette) {
   if (!scriptFile) throw new Error('Base theme is missing Scripts/Zebra3.txt.');
   const original = decode(scriptFile.data);
   const applied = applyPalette(original, palette);
-  const script = bindChipGraphics(applied.text);
+  const script = bindLiveSurfaces(bindChipGraphics(applied.text));
   const written = readColours(script);
   const report = checkTheme(written);
   if (!report.ok) {

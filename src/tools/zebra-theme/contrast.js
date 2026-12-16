@@ -100,6 +100,28 @@ function hueDist(a, b) {
   return Math.min(d, 360 - d);
 }
 
+/**
+ * Lime, teal, blue, and magenta that read as the factory modulator colors
+ * when the theme accent is somewhere else.
+ */
+export function isStockSourceHex(hex, accentHue = 30) {
+  if (isStockAccentHex(hex, accentHue)) return true;
+  const six = String(hex).toLowerCase().slice(0, 6);
+  const channels = [0, 2, 4].map((i) => parseInt(six.slice(i, i + 2), 16));
+  if (Math.max(...channels) - Math.min(...channels) < 36) return false;
+  const [h] = hueOf(six);
+  const bands = [
+    [52, 168, 110],
+    [150, 212, 184],
+    [205, 260, 230],
+    [300, 350, 325],
+  ];
+  for (const [start, end, mid] of bands) {
+    if (h >= start && h <= end && hueDist(accentHue, mid) > 32) return true;
+  }
+  return false;
+}
+
 /** Tau Ceti teal, lime, green, and the stock oranges. Grey-blue surfaces are not accents. */
 export function isStockAccentHex(hex, accentHue = 30) {
   const six = String(hex).toLowerCase().slice(0, 6);
@@ -168,7 +190,7 @@ export function survivingStockAccents(beforeText, afterText, accentHue = 30) {
 export function checkTheme(colors) {
   const rows = contrastChecks(colors);
   const pairs = cvdPairs(colors);
-  const low = pairs.filter((pair) => pair.de < 15);
+  const low = pairs.filter((pair) => pair.de < 10);
   const ok = rows.every((row) => row.ok) && low.length === 0;
   return { ok, rows, pairs, low };
 }

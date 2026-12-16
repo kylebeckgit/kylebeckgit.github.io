@@ -80,6 +80,7 @@ function paintPlot(r, g, b, preview) {
 
 /** Factory graphics with no colour binding. Zebra keeps these pixels. */
 const CHIPS = { x0: 590, y0: 100, x1: 800, y1: 400 };
+const MORPH = { x0: 28, y0: 968, x1: 155, y1: 1072 };
 const LANES = { x0: 1180, y0: 1040, x1: 1520, y1: 1115 };
 const ENV_STACK = { x0: 1080, y0: 40, x1: 1560, y1: 700 };
 const FILTER_GRAPH = { x0: 30, y0: 470, x1: 220, y1: 640 };
@@ -99,10 +100,13 @@ const CHROMATIC = new Set(['env', 'lfo', 'osc', 'filter', 'mseg', 'mapper', 'mat
 export function recolorRgb(r, g, b, preview, x, y) {
   if (inPlot(x, y)) return paintPlot(r, g, b, preview);
   const role = classifyPixel(r, g, b);
-  const [, , sourceL] = rgbToHsl(r, g, b);
+  const [, sourceS, sourceL] = rgbToHsl(r, g, b);
   const placed = typeof x === 'number';
-  if (placed && inside(CHIPS, x, y) && sourceL >= 0.18) {
-    return paintRole(sourceL >= 0.55 ? 'label' : 'chip', sourceL, preview);
+  if (placed && inside(MORPH, x, y) && role !== 'osc') return paintRole('well', sourceL, preview);
+  if (placed && inside(CHIPS, x, y)) {
+    const ink = sourceL >= 0.32 || sourceS >= 0.22;
+    if (sourceL >= 0.16 && ink) return paintRole('ring', sourceL, preview);
+    if (sourceL >= 0.16) return paintRole('chip', sourceL, preview);
   }
   if (!placed || !CHROMATIC.has(role)) return paintRole(role, sourceL, preview);
   if (inside(LANES, x, y)) return paintRole('lfo', sourceL, preview);
