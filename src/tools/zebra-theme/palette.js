@@ -402,7 +402,9 @@ export function readIntent(text, previous) {
   else if (/\bmatte|chalk|flat\b/.test(raw)) base.material = 'matte';
   else if (!base.material) base.material = 'plain';
   if (/\blight\b/.test(raw) && /\b(theme|panels|zebra)\b/.test(raw)) base.light = true;
-  if (/\b(light theme|paper|white panels)\b/.test(raw)) base.light = true;
+  if (/\blight theme\b/.test(raw)) base.light = true;
+  if (/\b(paper|white|cream)\s+(panels?|background|theme)\b/.test(raw)) base.light = true;
+  if (/\b(panels?|background|theme)\s+(?:is\s+|are\s+)?(paper|white|cream)\b/.test(raw)) base.light = true;
   if (/\bdark\b/.test(raw)) base.light = false;
   if (/\b(deep|midnight)\b/.test(raw)) base.lightBias = (base.lightBias || 0) - 2;
   if (/\b(pale|dusty|muted)\b/.test(raw)) base.surfaceSat = clamp(base.surfaceSat - 0.08, 0.06, 0.55);
@@ -780,7 +782,8 @@ export function buildPalette(description, options = {}) {
 
   const knobHue = intent.knobHue ?? accentHue;
   const knob = fitAccent(knobHue, accentSat, panel, 3.15);
-  paint(colors, 'Knob-Mid', knob, 255);
+  const knobBody = intent.knobWord === 'white' ? hslToRgb(210, 0.03, 0.9) : knob;
+  paint(colors, 'Knob-Mid', knobBody, 255);
   paint(colors, 'Knob-Volume', hslToRgb(accentHue, accentSat * 0.45, intent.light ? 0.62 : 0.3), 255);
 
   const lineHue = accentHue;

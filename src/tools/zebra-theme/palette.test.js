@@ -264,6 +264,23 @@ test('grey names stay grey and gallery phrases build', () => {
   assert.ok(hueDist(hue(sandGrid.colors['Module Panel']), hue(sandTheme.colors['Module Panel'])) < 3);
 });
 
+test('paper lettering stays dark, and white knobs stay near-white', () => {
+  const paper = buildPalette('charcoal with paper lettering');
+  assert.equal(paper.intent.light, false);
+  assert.equal(paper.intent.surfaceWord, 'charcoal');
+  assert.equal(paper.intent.letterWord, 'paper');
+  for (const text of ['paper panels', 'white panels', 'cream panels', 'paper theme', 'cream theme']) {
+    assert.throws(() => buildPalette(text), (error) => error.code === 'light', text);
+  }
+  const knobs = buildPalette('dark grey with white knobs');
+  const mid = knobs.colors['Knob-Mid'];
+  const n = parseInt(mid.slice(0, 6), 16);
+  const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  assert.ok(sat(mid) < 0.08, `white knob sat ${sat(mid)} ${mid}`);
+  assert.ok(Math.min(...channels) > 200, `white knob ${mid}`);
+  assert.ok(Math.max(...channels) - Math.min(...channels) < 20, `white knob spread ${mid}`);
+});
+
 test('light themes stay off with a plain message', () => {
   for (const text of ['cream paper', 'white', 'ivory', 'light cream']) {
     assert.throws(() => buildPalette(text), (error) => {
