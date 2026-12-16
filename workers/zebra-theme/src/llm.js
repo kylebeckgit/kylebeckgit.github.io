@@ -54,14 +54,16 @@ function namesRole(word) {
 }
 
 function panelIsDark(words, panel) {
-  for (let i = panel - 1; i >= Math.max(0, panel - 3); i -= 1) {
-    if (words[i] === 'dark') return true;
-    if (LIGHT_WORDS.test(words[i])) break;
-  }
-  for (let i = panel + 1; i <= Math.min(words.length - 1, panel + 3); i += 1) {
-    if (words[i] === 'dark' && !namesRole(words[i + 1])) return true;
-    if (namesRole(words[i])) break;
-  }
+  const prev = words[panel - 1];
+  const prev2 = words[panel - 2];
+  if (prev === 'dark') return true;
+  if ((prev === 'grey' || prev === 'gray') && prev2 === 'dark') return true;
+  const next = words[panel + 1];
+  const next2 = words[panel + 2];
+  const next3 = words[panel + 3];
+  if (next === 'dark' && !namesRole(next2)) return true;
+  if ((next === 'are' || next === 'is') && next2 === 'dark' && !namesRole(next3)) return true;
+  if (next === 'should' && next2 === 'be' && next3 === 'dark') return true;
   return false;
 }
 
