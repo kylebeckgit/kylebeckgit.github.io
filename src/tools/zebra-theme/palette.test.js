@@ -279,6 +279,24 @@ test('the editor grid is clean lines, not speckle', () => {
   assert.ok(lr > lb, `grid line should be warm, got ${lr},${lg},${lb}`);
 });
 
+test('every theme lifts the grid from its background and matches FX chrome to the panel', () => {
+  const charcoal = buildPalette('cool charcoal with a copper grid in the editor');
+  const written = charcoal.colors['Grid Console Bg'].slice(0, 6);
+  assert.ok(Math.abs(parseInt(written.slice(0, 2), 16) - 0x1c) <= 1, written);
+  assert.ok(Math.abs(parseInt(written.slice(2, 4), 16) - 0x1d) <= 1, written);
+  assert.ok(Math.abs(parseInt(written.slice(4, 6), 16) - 0x1e) <= 1, written);
+  assert.equal(charcoal.colors['Bottom Dark Panel'], '2e3133ff');
+  for (const prompt of ['cool charcoal with a copper grid in the editor', 'warm terracotta', 'dark purple']) {
+    const pal = buildPalette(prompt);
+    assert.equal(pal.colors['Bottom Dark Panel'], pal.colors['Module Panel']);
+    assert.equal(pal.colors['Bottom Dark Panel'], pal.colors['Bottom Panel']);
+    const back = pal.colors['UI-back'];
+    const grid = [0, 2, 4].map((i) => Math.min(255, parseInt(back.slice(i, i + 2), 16) + 9).toString(16).padStart(2, '0')).join('');
+    assert.equal(pal.colors['Grid Console Bg'].slice(0, 6), grid);
+    assert.equal(pal.preview.fx, pal.colors['Bottom Dark Panel'].slice(0, 6));
+  }
+});
+
 test('the preview paints chips, rings and the curve morph knob from the zip', () => {
   const pal = buildPalette('warm terracotta');
   const accent = pal.colors['Knob-Mid'].slice(0, 6);
@@ -307,6 +325,12 @@ test('the preview paints chips, rings and the curve morph knob from the zip', ()
   const inkB = recolorRgb(150, 120, 90, pal.preview, 652, 160);
   assert.ok(de2000(inkA, rgba(`${accent}ff`).slice(0, 3)) < 20, `chip label ${inkA}`);
   assert.ok(de2000(inkA, inkB) < 14, `chip label broke into ${inkA} and ${inkB}`);
+  const gridBg = recolorRgb(0x15, 0x1b, 0x1e, pal.preview, 700, 500);
+  assert.deepEqual(gridBg, rgba(`${pal.preview.back}ff`).slice(0, 3));
+  const fxBody = recolorRgb(0x25, 0x31, 0x3a, pal.preview, 800, 900);
+  const buttonBar = recolorRgb(0x26, 0x32, 0x3c, pal.preview, 200, 1088);
+  assert.deepEqual(fxBody, rgba(`${pal.preview.fx}ff`).slice(0, 3));
+  assert.deepEqual(buttonBar, fxBody);
   const morphRing = recolorRgb(0xa2, 0xab, 0xb1, pal.preview, 36, 988);
   const [, morphSat] = rgbToHsl(...morphRing);
   assert.ok(morphSat < 0.08, `curve morph ring sat ${morphSat}`);
@@ -389,6 +413,11 @@ test('generated images do not keep stock chip or accent colors', async () => {
   assert.equal(entries.some((entry) => entry.name.endsWith('/grd-modu-onsel.svg')), false);
   assert.match(bound.text, /graphic='grd-console-bg.svg' name='colour' id='3' value='Grid Console Bg'/);
   assert.match(bound.text, /graphic='TFXout-bg.svg' name='colour' id='3' value='Bottom Dark Panel'/);
+  const grid = palette.colors['Grid Console Bg'];
+  assert.equal(palette.colors['Bottom Dark Panel'], palette.colors['Module Panel']);
+  assert.match(bound.text, new RegExp(`COLOUR name='Grid Console Bg' rgba='${grid}'`));
+  assert.match(bound.text, new RegExp(`COL_ELEMENT name='Colour 212' parent='Grid Console Bg' rgba='${grid}'`));
+  assert.match(bound.text, new RegExp(`COL_ELEMENT name='Colour 213' parent='Grid Console Bg' rgba='${grid}'`));
   assert.match(empty.text, /fill-opacity:0\.25/);
   const banned = ['3a3f33', '333f3e', '3c3a4c', '383c30', '9bd538', '81c494', '33ffd8', '91cc39', '33c1ff', '2eb0e8', 'de680e', 'e59a4f', '5eb8d0', '2ab0e9'];
   for (const entry of entries) {

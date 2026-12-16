@@ -89,6 +89,7 @@ const LANES = { x0: 1180, y0: 1040, x1: 1520, y1: 1115 };
 const ENV_STACK = { x0: 1080, y0: 40, x1: 1560, y1: 700 };
 const FILTER_GRAPH = { x0: 30, y0: 470, x1: 220, y1: 640 };
 const MAPPER = { x0: 1180, y0: 760, x1: 1560, y1: 980 };
+const CONSOLE = { x0: 590, y0: 60, x1: 1020, y1: 820 };
 
 function inside(box, x, y) {
   return x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
@@ -125,6 +126,13 @@ export function recolorRgb(r, g, b, preview, x, y) {
     const ink = sourceL >= 0.32 || sourceS >= 0.22;
     if (sourceL >= 0.16 && ink) return paintRole('ring', sourceL, preview);
     if (sourceL >= 0.16) return paintRole('chip', sourceL, preview);
+  }
+  if (placed && inside(CONSOLE, x, y) && sourceL >= 0.06 && sourceL < 0.16 && sourceS < 0.28) {
+    return paintExact('back', preview);
+  }
+  if (placed && y >= 820 && sourceS < 0.28 && sourceL >= 0.14 && sourceL <= 0.24) {
+    const stockDark = Math.max(Math.abs(r - 0x25), Math.abs(g - 0x31), Math.abs(b - 0x3a)) <= 6;
+    if (stockDark) return paintExact('fx', preview);
   }
   if (!placed || !CHROMATIC.has(role)) return paintRole(role, sourceL, preview);
   if (inside(LANES, x, y)) return paintRole('lfo', sourceL, preview);

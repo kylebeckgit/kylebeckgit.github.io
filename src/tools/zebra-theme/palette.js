@@ -444,6 +444,12 @@ export function buildPalette(description, options = {}) {
   for (const [name, level] of Object.entries(stops)) {
     paint(colors, name, hslToRgb(intent.surfaceHue, sat * (name.startsWith('Hull') ? 0.7 : 1), level / 100));
   }
+  // FX headers, FX bodies, the button bar, and slot dividers all read Bottom Dark Panel.
+  paint(colors, 'Bottom Dark Panel', rgba(colors['Module Panel']).slice(0, 3), 255);
+  // Zebra draws Grid Console Bg about 2 channels darker than the stored value.
+  // The on-screen grid sits 7 above the theme background, so store background + 9.
+  const background = rgba(colors['UI-back']).slice(0, 3).map((channel) => Math.round(channel));
+  paint(colors, 'Grid Console Bg', background.map((channel) => Math.min(255, channel + 9)), 255);
 
   const panel = rgba(colors['Module Panel']).slice(0, 3);
   const bottom = rgba(colors['Bottom Panel']).slice(0, 3);
@@ -616,7 +622,11 @@ function previewOf(colors) {
   const six = (name) => colors[name].slice(0, 6);
   const panel = shadedPlate(colors['Module Panel'], shownMaterial(colors, 'Module Panel', '41474990'));
   return {
-    back: shownMaterial(colors, 'Grid Console Bg', '101719ff'),
+    back: [0, 2, 4].map((i) => {
+      const channel = parseInt(colors['Grid Console Bg'].slice(i, i + 2), 16) - 2;
+      return Math.max(0, channel).toString(16).padStart(2, '0');
+    }).join(''),
+    fx: six('Bottom Dark Panel'),
     panel,
     chip: panel,
     well: six('Editor Well'),

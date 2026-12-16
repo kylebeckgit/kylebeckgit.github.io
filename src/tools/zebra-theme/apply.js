@@ -62,7 +62,9 @@ export function applyPalette(text, palette) {
   const written = { ...current, ...final };
   out = out.replace(ELEMENT_RE, (match, a, name, parent, value, q) => {
     if (!(parent in final)) return match;
-    const next = retintHex(current[parent], written[parent], value);
+    const next = parent === 'Grid Console Bg'
+      ? written[parent]
+      : retintHex(current[parent], written[parent], value);
     if (next === value.toLowerCase()) return match;
     final[`element:${name}`] = next;
     return a + next + q;
