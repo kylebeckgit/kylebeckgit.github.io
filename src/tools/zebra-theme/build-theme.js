@@ -2,7 +2,7 @@
 
 import { applyPalette, readColours } from './apply.js';
 import { checkTheme } from './contrast.js';
-import { CHIP_FILES, bindChipGraphics, chipPlate, recolorSvg } from './graphics.js';
+import { CHIP_FILES, bindChipGraphics, chipColourName, chipPlate, recolorSvg } from './graphics.js';
 import { macInstaller, packageNames, readmeText, windowsInstaller } from './pack.js';
 import { zipFiles } from './zip.js';
 
@@ -52,9 +52,9 @@ export async function buildThemeZip(baseFiles, palette) {
     }
     files.push({ name: `${themeRoot}${rel}`, data });
   }
-  const plate = textEncoder.encode(chipPlate(written['Module Panel'] || '333333ff'));
   for (const name of CHIP_FILES) {
-    files.push({ name: `${themeRoot}Images/Modulators/${name}`, data: plate });
+    const colour = written[chipColourName(name)] || '333333ff';
+    files.push({ name: `${themeRoot}Images/Modulators/${name}`, data: textEncoder.encode(chipPlate(colour)) });
   }
   const zip = await zipFiles(files);
   const safe = folder.replace(/[^\w.-]+/g, '-').replace(/-+/g, '-');

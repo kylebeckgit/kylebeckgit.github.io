@@ -30,8 +30,8 @@ const FILL_SLOTS = [
 ];
 
 /**
- * Group plates with no colour slot. On, off, empty, and selected chips already
- * bind their own state colors, so those files stay factory graphics.
+ * Plates with no colour slot. Selected chips, and any on/off/empty chip that
+ * already names a colour, keep that binding so the states stay distinct.
  */
 export const CHIP_FILES = [
   'grd-modu-g1-on.svg',
@@ -43,13 +43,24 @@ export const CHIP_FILES = [
   'grdfx-modu-g4-on.svg',
   'grdfx-modu-g5-on.svg',
   'grdfx-modu-g6-on.svg',
+  'grdfx-modu-on.svg',
+  'grd-modu-off.svg',
+  'grdfx-modu-off.svg',
+  'grdfx-modu-empty.svg',
 ];
 
-const CHIP_LINE = /^GRAPHIC name='((?:grd|grdfx)-modu-g\d-on\.svg)' path='\d+' type='scalable vector graphic'/;
+const CHIP_LINE = /^GRAPHIC name='((?:grd|grdfx)-modu(?:-g\d)?-(?:on|off|empty)\.svg)' path='\d+' type='scalable vector graphic'/;
+
+/** On plates use the panel. Off is darker. Empty matches the bound empty chip. */
+export function chipColourName(file) {
+  if (file.endsWith('-off.svg')) return 'Module Panel BG';
+  if (file.endsWith('-empty.svg')) return 'Black-25';
+  return 'Module Panel';
+}
 
 /**
- * Point chip graphics at the Modulators folder, where the themed plate is stored,
- * and bind the plate to the module panel and the accent.
+ * Point unbound chip graphics at the Modulators folder and bind each state
+ * to its own colour. A graphic that already has colour id 1 is left alone.
  */
 export function bindChipGraphics(text) {
   const lines = text.split('\n');
@@ -61,16 +72,22 @@ export function bindChipGraphics(text) {
       continue;
     }
     const name = match[1];
-    out.push(`GRAPHIC name='${name}' path='10' type='scalable vector graphic'`);
     const props = [];
     while (i + 1 < lines.length && lines[i + 1].startsWith(`GR_PROPERTY graphic='${name}'`)) {
       i += 1;
       props.push(lines[i]);
     }
-    const rest = props.filter((line) => !/name='colour' id='[13]' /.test(line));
-    out.push(`GR_PROPERTY graphic='${name}' name='colour' id='1' value='Module Panel'`);
-    out.push(`GR_PROPERTY graphic='${name}' name='colour' id='3' value='Knob-Mid'`);
-    out.push(...rest);
+    if (props.some((line) => /name='colour' id='1' /.test(line))) {
+      out.push(lines[i - props.length]);
+      out.push(...props);
+      continue;
+    }
+    out.push(`GRAPHIC name='${name}' path='10' type='scalable vector graphic'`);
+    out.push(`GR_PROPERTY graphic='${name}' name='colour' id='1' value='${chipColourName(name)}'`);
+    if (chipColourName(name) === 'Module Panel') {
+      out.push(`GR_PROPERTY graphic='${name}' name='colour' id='3' value='Knob-Mid'`);
+    }
+    out.push(...props);
   }
   return out.join('\n');
 }

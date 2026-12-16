@@ -351,6 +351,18 @@ test('generated images do not keep stock chip or accent colors', async () => {
   assert.match(bound.text, /grd-modu-onsel\.svg' path='13'/);
   assert.match(bound.text, /graphic='grd-modu-onsel\.svg' name='colour' id='1' value='Module-Max White'/);
   assert.match(bound.text, /graphic='grd-modu-empty\.svg' name='colour' id='1' value='Black-25'/);
+  assert.match(bound.text, /grd-modu-off\.svg' path='10'/);
+  assert.match(bound.text, /graphic='grd-modu-off\.svg' name='colour' id='1' value='Module Panel BG'/);
+  assert.match(bound.text, /graphic='grdfx-modu-empty\.svg' name='colour' id='1' value='Black-25'/);
+  const off = entries.find((entry) => entry.name.endsWith('/Images/Modulators/grd-modu-off.svg'));
+  const empty = entries.find((entry) => entry.name.endsWith('/Images/Modulators/grdfx-modu-empty.svg'));
+  const fillOf = (entry) => entry.text.match(/fill:#([0-9a-f]{6})/i)[1];
+  const onFill = fillOf(chip);
+  const offFill = fillOf(off);
+  const emptyFill = fillOf(empty);
+  assert.notEqual(onFill, offFill);
+  assert.notEqual(onFill, emptyFill);
+  assert.notEqual(offFill, emptyFill);
   assert.equal(entries.some((entry) => entry.name.endsWith('/grd-modu-onsel.svg')), false);
   const banned = ['3a3f33', '333f3e', '3c3a4c', '383c30', '9bd538', '81c494', '33ffd8', '91cc39', '33c1ff', '2eb0e8', 'de680e', 'e59a4f', '5eb8d0', '2ab0e9'];
   for (const entry of entries) {
