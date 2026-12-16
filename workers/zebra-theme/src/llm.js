@@ -21,6 +21,7 @@ function systemPrompt(words) {
     `Every color must be one of these words: ${words}.`,
     'Colors, materials, lettering, knobs, and panels only. No layout.',
     'If they name a synth, plugin, or product, describe the look with those color words. Do not put the product name in any field.',
+    'If a current theme is listed, keep its colors and change only what they asked. Leave a color empty to keep it.',
     'Dark themes only. Do not use a light color.',
   ].join(' ');
 }
@@ -42,7 +43,7 @@ export function validatePlan(value) {
   for (const key of Object.keys(value)) {
     if (!PLAN_KEYS.has(key)) return { ok: false };
   }
-  const material = value.material == null || value.material === '' ? 'plain' : String(value.material);
+  const material = value.material == null ? '' : String(value.material).trim().toLowerCase();
   if (!MATERIALS.has(material)) return { ok: false };
   const plan = { surface: '', accent: '', grid: '', knobs: '', lettering: '', material };
   for (const key of ['surface', 'accent', 'grid', 'knobs', 'lettering']) {
@@ -57,8 +58,47 @@ export function validatePlan(value) {
     if (kind !== 'color') return { ok: false };
     plan[key] = word;
   }
-  if (!plan.surface) return { ok: false };
   return { ok: true, plan };
+}
+
+function colorWord(value) {
+  const name = String(value || '').trim().toLowerCase();
+  return classifyColor(name) === 'color' ? name : '';
+}
+
+/** Empty fields keep the colors already on screen. */
+export function carryTheme(plan, previous) {
+  const next = { ...plan };
+  if (!next.surface) next.surface = colorWord(previous?.surfaceWord);
+  if (!next.accent) next.accent = colorWord(previous?.accentWord);
+  if (!next.grid && previous?.gridExplicit) next.grid = colorWord(previous?.gridWord);
+  if (!next.knobs) next.knobs = colorWord(previous?.knobWord);
+  if (!next.lettering) next.lettering = colorWord(previous?.letterWord);
+  if (!next.material && (previous?.material === 'matte' || previous?.material === 'gloss')) next.material = previous.material;
+  if (next.accent === next.surface) next.accent = '';
+  return next;
+}
+
+function themeLine(previous) {
+  if (!colorWord(previous?.surfaceWord)) return '';
+  const parts = [`surface ${colorWord(previous.surfaceWord)}`];
+  const accent = colorWord(previous.accentWord);
+  const grid = previous.gridExplicit ? colorWord(previous.gridWord) : '';
+  const knobs = colorWord(previous.knobWord);
+  const lettering = colorWord(previous.letterWord);
+  if (accent) parts.push(`accent ${accent}`);
+  if (grid) parts.push(`grid ${grid}`);
+  if (knobs) parts.push(`knobs ${knobs}`);
+  if (lettering) parts.push(`lettering ${lettering}`);
+  if (previous.material === 'matte' || previous.material === 'gloss') parts.push(`material ${previous.material}`);
+  return parts.join(', ');
+}
+
+function userContent(text, previous) {
+  const request = String(text || '').slice(0, 240);
+  const current = themeLine(previous);
+  if (!current) return request;
+  return `Current theme: ${current}\nRequest: ${request}\nKeep colors the request does not change. Leave a color empty to keep it.`;
 }
 
 export function phraseFromPlan(plan) {
@@ -67,10 +107,14 @@ export function phraseFromPlan(plan) {
   if (plan.material === 'gloss') lead.push('gloss');
   lead.push(plan.surface);
   const bits = [];
+  const accent = plan.accent && plan.accent !== plan.surface && plan.accent !== plan.knobs
+    && plan.accent !== plan.grid && plan.accent !== plan.lettering
+    ? plan.accent
+    : '';
+  if (accent) bits.push(accent);
   if (plan.knobs) bits.push(`${plan.knobs} knobs`);
   if (plan.grid) bits.push(`a ${plan.grid} grid`);
   if (plan.lettering) bits.push(`${plan.lettering} lettering`);
-  if (!bits.length && plan.accent && plan.accent !== plan.surface) bits.push(plan.accent);
   let text = lead.join(' ');
   if (bits.length) text += ` with ${bits.join(' and ')}`;
   return text;
@@ -80,7 +124,7 @@ export function phraseFromPlan(plan) {
  * Ask the model for a color plan. Returns a sentence the built-in parser understands,
  * null when the call cannot be used, or throws when the plan is a light theme.
  */
-export async function interpretLook(text, env, fetchImpl = fetch) {
+export async function interpretLook(text, env, fetchImpl = fetch, previous = null) {
   const key = env.LLM_API_KEY;
   if (!key) return null;
   const url = env.LLM_API_URL || DEFAULT_LLM_URL;
@@ -102,7 +146,7 @@ export async function interpretLook(text, env, fetchImpl = fetch) {
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt(colorVocabulary().join(', ')) },
-          { role: 'user', content: String(text || '').slice(0, 240) },
+          { role: 'user', content: userContent(text, previous) },
         ],
       }),
     });
@@ -121,7 +165,9 @@ export async function interpretLook(text, env, fetchImpl = fetch) {
     throw error;
   }
   if (!checked.ok) return null;
-  const sentence = phraseFromPlan(checked.plan);
+  const plan = carryTheme(checked.plan, previous);
+  if (!plan.surface) return null;
+  const sentence = phraseFromPlan(plan);
   if (!themeNameAllowed(sentence)) return null;
   return sentence;
 }

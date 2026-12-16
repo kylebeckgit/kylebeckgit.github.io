@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIGHT_THEME_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { handle } from '../../../workers/zebra-theme/src/index.js';
 import { DownloadLedger, durableLedger, memoryLedger } from '../../../workers/zebra-theme/src/ledger.js';
 import { phraseFromPlan, validatePlan } from '../../../workers/zebra-theme/src/llm.js';
@@ -18,7 +18,7 @@ function modelJson(plan, status = 200) {
   }), { status, headers: { 'content-type': 'application/json' } });
 }
 
-async function postPalette(description, { env = {}, fetchImpl, ledger, ip = '203.0.113.8' } = {}) {
+async function postPalette(description, { env = {}, fetchImpl, ledger, ip = '203.0.113.8', previous = null } = {}) {
   return handle(new Request('https://zebra-theme.example/palette', {
     method: 'POST',
     headers: {
@@ -26,7 +26,7 @@ async function postPalette(description, { env = {}, fetchImpl, ledger, ip = '203
       'content-type': 'application/json',
       'cf-connecting-ip': ip,
     },
-    body: JSON.stringify({ description }),
+    body: JSON.stringify({ description, previous }),
   }), { env, ledger: ledger || memoryLedger(), fetchImpl });
 }
 
@@ -129,6 +129,32 @@ test('extra keys and product names are rejected, and a light plan stays refused'
   assert.equal(validatePlan({ surface: 'grey', brand: 'Vital' }).ok, false);
   assert.equal(validatePlan({ surface: 'white' }).light, true);
   assert.equal(phraseFromPlan({ surface: 'grey', knobs: 'cyan', grid: '', lettering: '', material: 'plain' }), 'grey with cyan knobs');
+  const withAccent = phraseFromPlan({ surface: 'charcoal', accent: 'cyan', grid: 'navy', knobs: '', lettering: '', material: 'plain' });
+  assert.equal(withAccent, 'charcoal with cyan and a navy grid');
+  const kept = buildPalette(withAccent);
+  assert.equal(kept.intent.gridWord, 'navy');
+  assert.equal(kept.intent.accentWord, 'cyan');
+});
+
+test('a follow-up keeps the colors the model leaves empty', async () => {
+  const previous = buildPalette('teal with a brass grid').intent;
+  let prompt = '';
+  const res = await postPalette('knobs like my old Juno', {
+    env: GEMINI,
+    previous,
+    fetchImpl: async (_url, init) => {
+      prompt = JSON.parse(init.body).messages[1].content;
+      return modelJson({ surface: '', knobs: 'cyan', accent: '', grid: '', lettering: '', material: '' });
+    },
+  });
+  const body = await res.json();
+  assert.match(prompt, /surface teal/);
+  assert.match(prompt, /grid brass/);
+  assert.equal(res.status, 200);
+  assert.equal(body.intent.surfaceWord, 'teal');
+  assert.equal(body.intent.gridWord, 'brass');
+  assert.equal(body.intent.knobWord, 'cyan');
+  assert.equal(BRAND.test(body.theme_name), false);
 });
 
 test('each visitor gets 20 model calls per day', async () => {

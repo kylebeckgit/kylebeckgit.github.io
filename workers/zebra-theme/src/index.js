@@ -123,7 +123,7 @@ async function design(body, env, fetchImpl, ledger, ip) {
     }
     if (!slot?.ok) throw fallback;
     try {
-      const sentence = await interpretLook(text, env, fetchImpl);
+      const sentence = await interpretLook(text, env, fetchImpl, previous);
       if (!sentence) throw fallback;
       const palette = buildPalette(sentence, { previous: null });
       if (!themeNameAllowed(palette.theme_name)) throw fallback;
