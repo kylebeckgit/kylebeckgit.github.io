@@ -17,6 +17,16 @@ export const REDRAW_MESSAGE = "That change didn't work. Your last theme is still
 export const PREVIEW_FAILED_MESSAGE = "That preview didn't work.";
 export const READABILITY_MESSAGE = "That theme would be hard to read. Try a different colour.";
 export const PICTURE_FAILED_MESSAGE = "That picture did not load.";
+export const SIGN_IN_AGAIN_MESSAGE = "Sign in again to download.";
+
+/** Later preview requests win. An older response must not paint over a newer one. */
+export function previewRequests() {
+  let ticket = 0;
+  return {
+    start() { ticket += 1; return ticket; },
+    isLatest(id) { return id === ticket; },
+  };
+}
 
 /** Plain status text. Technical errors stay in the console. */
 export function publicMessage(error, { hasTheme = false } = {}) {
@@ -106,6 +116,7 @@ export function boot(doc = document) {
   let imageColors = [];
   let grant = '';
   try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
+  const previews = previewRequests();
 
   const say = (text) => { status.textContent = text; };
 
@@ -180,12 +191,14 @@ export function boot(doc = document) {
   async function show(description, opts = {}) {
     const text = description.trim();
     if (!text) { say('Type what you want it to look like.'); return; }
+    const ticket = previews.start();
     say('Making the preview.');
     try {
       await slotsReady;
       const palette = await paletteFor(text, null, opts);
       const sampleUrl = !opts.imageFirst && SAMPLE_PREVIEWS.get(text.toLowerCase());
       const photo = sampleUrl ? await loadCapture(sampleUrl) : null;
+      if (!previews.isLatest(ticket)) return;
       if (!paint({ ...palette, description: text }, photo)) {
         say(slotError || SLOT_ERROR);
         return;
@@ -193,6 +206,7 @@ export function boot(doc = document) {
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
     } catch (error) {
+      if (!previews.isLatest(ticket)) return;
       say(publicMessage(error, { hasTheme: Boolean(current) }));
     }
   }
@@ -200,9 +214,11 @@ export function boot(doc = document) {
   async function change(note) {
     const text = note.trim();
     if (!text || !current) { say('Make a preview first.'); return; }
+    const ticket = previews.start();
     say('Updating the preview.');
     try {
       await slotsReady;
+      if (!previews.isLatest(ticket)) return;
       const previous = current;
       const shown = painted && canvas && canvas.width > 300 ? (() => {
         const copy = doc.createElement('canvas');
@@ -211,8 +227,9 @@ export function boot(doc = document) {
         copy.getContext('2d').drawImage(canvas, 0, 0);
         return copy;
       })() : null;
-      const palette = await paletteFor(text, current.intent);
-      if (sample) setLog([['you', current.description], ['tool', 'Preview ready.']]);
+      const palette = await paletteFor(text, previous.intent);
+      if (!previews.isLatest(ticket)) return;
+      if (sample) setLog([['you', previous.description], ['tool', 'Preview ready.']]);
       if (!paint({ ...palette, description: text })) {
         sample = false;
         log.append(turn('you', text), turn('tool', slotError || SLOT_ERROR));
@@ -258,6 +275,7 @@ export function boot(doc = document) {
       }
       say('Updated.');
     } catch (error) {
+      if (!previews.isLatest(ticket)) return;
       const message = publicMessage(error, { hasTheme: true });
       if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
       log.append(turn('you', text), turn('tool', message));
@@ -266,7 +284,33 @@ export function boot(doc = document) {
     }
   }
 
-  async function download(kind) {
+  async function renewGrant() {
+    if (!api || !grant) return 'no';
+    let res;
+    try {
+      res = await fetch(`${api}/session`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ grant }),
+      });
+    } catch {
+      return 'no';
+    }
+    const body = await res.json().catch(() => ({}));
+    if (body.grant) {
+      grant = body.grant;
+      try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
+      return 'ok';
+    }
+    if (body.reason === 'membership_ended') {
+      grant = '';
+      try { localStorage.removeItem(GRANT_KEY); } catch { /* private mode */ }
+      return 'ended';
+    }
+    return 'no';
+  }
+
+  async function download(kind, renewed = false) {
     if (!current && kind !== 'monthly') { say('Make a preview first.'); return; }
     if (!api) {
       downloadNote.textContent = 'The download service is not running. From workers/zebra-theme, run node dev-server.mjs.';
@@ -296,6 +340,14 @@ export function boot(doc = document) {
     }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
+      if (body.error === 'grant' && !renewed) {
+        const next = await renewGrant();
+        if (next === 'ok') return download(kind, true);
+        downloadNote.textContent = next === 'ended'
+          ? 'That membership has ended.'
+          : SIGN_IN_AGAIN_MESSAGE;
+        return;
+      }
       const messages = {
         free: 'Previews are free. A download needs a membership, or $3 for this theme.',
         limit: 'That is 5 themes this month. Unused downloads do not carry over.',

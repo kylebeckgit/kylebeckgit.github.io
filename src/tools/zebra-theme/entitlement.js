@@ -210,7 +210,7 @@ export async function signGrant(payload, secret) {
   return `${body}.${mac}`;
 }
 
-export async function verifyGrant(token, secret, now = Date.now()) {
+export async function verifyGrant(token, secret, now = Date.now(), options = {}) {
   if (!secret || typeof token !== 'string' || !token.includes('.')) return null;
   const [body, mac] = token.split('.');
   if (!body || !mac) return null;
@@ -223,7 +223,7 @@ export async function verifyGrant(token, secret, now = Date.now()) {
     return null;
   }
   if (!payload || typeof payload !== 'object') return null;
-  if (payload.exp && Date.parse(payload.exp) < now) return null;
+  if (!options.ignoreExpiry && payload.exp && Date.parse(payload.exp) < now) return null;
   return payload;
 }
 

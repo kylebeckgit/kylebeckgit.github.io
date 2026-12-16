@@ -203,6 +203,10 @@ export async function handle(request, deps) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
     try {
+      if (body.grant && !body.token && !body.checkoutId) {
+        const renewed = await renewGrant(body.grant, cfg, deps, fetchImpl);
+        return json(renewed.body, renewed.status, origin);
+      }
       const access = body.checkoutId
         ? await accessFromCheckoutId(cfg, body.checkoutId, fetchImpl)
         : await customerAccess(cfg, sessionToken(body.token), fetchImpl);
@@ -278,6 +282,49 @@ export async function handle(request, deps) {
   }
 
   return json({ error: 'not_found' }, 404, origin);
+}
+
+async function renewGrant(token, cfg, deps, fetchImpl) {
+  const payload = await verifyGrant(token, cfg.grantSecret, Date.now(), { ignoreExpiry: true });
+  if (!payload?.sub || (payload.plan !== 'member' && payload.plan !== 'single')) {
+    return { status: 401, body: { error: 'grant' } };
+  }
+  const exp = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  if (payload.plan === 'single') {
+    const grant = await signGrant({
+      plan: 'single',
+      sub: payload.sub,
+      orderIds: payload.orderIds || [],
+      exp,
+    }, cfg.grantSecret);
+    return { status: 200, body: { isMember: false, plan: 'single', grant, downloadsRemaining: 1 } };
+  }
+  if (!cfg.token) return { status: 503, body: { error: 'payments_not_configured' } };
+  const state = await polarFetch(cfg, `/customers/${encodeURIComponent(payload.sub)}/state`, {
+    token: cfg.token,
+    fetchImpl: deps.fetchImpl || fetchImpl,
+  });
+  const access = accessFromState(state, cfg);
+  if (!access.member) return { status: 200, body: { isMember: false, reason: 'membership_ended' } };
+  const grant = await signGrant({
+    plan: 'member',
+    sub: access.customerId || payload.sub,
+    exp,
+    periodEnd: access.currentPeriodEnd || null,
+  }, cfg.grantSecret);
+  const record = await deps.ledger.get(`m:${access.customerId || payload.sub}:${monthKey(new Date())}`);
+  return {
+    status: 200,
+    body: {
+      isMember: true,
+      plan: 'member',
+      grant,
+      downloadsRemaining: downloadsLeft(record, monthKey(new Date())),
+      monthlyTheme: true,
+      currentPeriodEnd: access.currentPeriodEnd || null,
+      cancelAtPeriodEnd: Boolean(access.cancelAtPeriodEnd),
+    },
+  };
 }
 
 async function accessFromCheckoutId(cfg, checkoutId, fetchImpl) {

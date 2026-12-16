@@ -177,3 +177,55 @@ test('the API keeps free visitors on the preview and unlocks a local download', 
   assert.equal(body.downloadsPerMonth, 5);
   assert.equal(body.memberCheckoutUrl, '');
 });
+
+test('an expired grant renews while the purchase is still good', async () => {
+  const secret = 'dev-secret';
+  const cfgLive = {
+    server: 'sandbox',
+    memberProductId: MEMBER,
+    singleProductId: SINGLE,
+    token: 'polar-token',
+    grantSecret: secret,
+    allowDev: false,
+  };
+  const member = await signGrant({ plan: 'member', sub: 'cus_9', exp: '2020-01-01T00:00:00Z' }, secret);
+  const active = await handle(new Request('http://127.0.0.1:8788/session', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:4321', 'content-type': 'application/json' },
+    body: JSON.stringify({ grant: member }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => [],
+    fetchImpl: async () => new Response(JSON.stringify({
+      id: 'cus_9',
+      active_subscriptions: [{ id: 'sub_9', product_id: MEMBER, status: 'active' }],
+    }), { status: 200 }),
+  });
+  assert.equal(active.status, 200);
+  const renewed = await active.json();
+  assert.equal(renewed.plan, 'member');
+  assert.equal((await verifyGrant(renewed.grant, secret)).sub, 'cus_9');
+
+  const ended = await handle(new Request('http://127.0.0.1:8788/session', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:4321', 'content-type': 'application/json' },
+    body: JSON.stringify({ grant: member }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => [],
+    fetchImpl: async () => new Response(JSON.stringify({ id: 'cus_9', active_subscriptions: [] }), { status: 200 }),
+  });
+  assert.equal((await ended.json()).reason, 'membership_ended');
+
+  const single = await signGrant({ plan: 'single', sub: 'cus_3', orderIds: ['ord_3'], exp: '2020-01-01T00:00:00Z' }, secret);
+  const again = await handle(new Request('http://127.0.0.1:8788/session', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:4321', 'content-type': 'application/json' },
+    body: JSON.stringify({ grant: single }),
+  }), { cfg: cfgLive, ledger: memoryLedger(), loadBase: async () => [] });
+  const body = await again.json();
+  assert.equal(body.plan, 'single');
+  assert.deepEqual((await verifyGrant(body.grant, secret)).orderIds, ['ord_3']);
+});

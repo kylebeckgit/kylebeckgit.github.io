@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE, drawTheme, publicMessage,
+  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE, drawTheme, previewRequests, publicMessage,
 } from './page.js';
 
 function context({ failImage = false } = {}) {
@@ -28,6 +28,14 @@ function canvas({ failContext = false, failImage = false, width = 8, height = 8 
 }
 
 const view = { width: 2, height: 2, image: {}, rgb: new Uint8Array(12), slots: [] };
+
+test('an older preview cannot replace a newer one', () => {
+  const requests = previewRequests();
+  const first = requests.start();
+  const second = requests.start();
+  assert.equal(requests.isLatest(first), false);
+  assert.equal(requests.isLatest(second), true);
+});
 
 test('a lost canvas context leaves the current picture alone', () => {
   const visible = canvas({ failContext: true, width: 1300, height: 910 });
