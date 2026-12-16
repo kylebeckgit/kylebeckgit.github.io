@@ -1,0 +1,63 @@
+/** Readme and installers packed with a generated theme. US spelling. */
+
+import { folderName } from './palette.js';
+
+export function packageNames(themeName) {
+  const folder = folderName(themeName);
+  const outer = `Kyle Beck - Zebra 3 Theme - ${folder}`;
+  return { folder, outer };
+}
+
+export function readmeText(themeName, description) {
+  const { folder } = packageNames(themeName);
+  return `${folder}
+A color theme for u-he Zebra 3.
+
+${description ? `Description: ${description}\n\n` : ''}Installing
+1. Close any open Zebra 3 windows.
+2. Run "Install for Mac.command" or "Install for Windows.bat".
+   Or copy the folder inside Themes into Zebra's Themes folder:
+   macOS: /Library/Application Support/u-he/Themes/
+   Windows: Documents\\u-he\\Zebra3.data\\Support\\Themes\\
+   Linux: ~/.u-he/Zebra3/Support/Themes/
+3. Open Zebra 3, click the cog at the top right, then the wrench, and choose ${folder} under Default Skin.
+4. Close the Zebra window and open it again. Until you do, some graphics, mostly the filter curves, keep the old colors.
+
+This changes colors, materials, lettering, and knob and panel color. It does not change the layout.
+The graphics started as Tau Ceti Hull, recolored.
+
+To remove the theme, delete its folder. Zebra goes back to its own default.
+
+Zebra, Zebra 3 and u-he are trademarks of Heckmann Audio GmbH. Not affiliated with or endorsed by u-he.
+`;
+}
+
+export function macInstaller(themeName) {
+  const { folder } = packageNames(themeName);
+  return `#!/bin/bash
+cd "$(dirname "$0")"
+DEST="/Library/Application Support/u-he/Themes"
+mkdir -p "$DEST"
+rm -rf "$DEST/${folder}"
+cp -R "Themes/${folder}" "$DEST/"
+echo "Copied ${folder} to $DEST"
+echo "Open Zebra 3, click the cog, then the wrench, and choose it under Default Skin."
+echo "Close the Zebra window and open it again."
+`;
+}
+
+export function windowsInstaller(themeName) {
+  const { folder } = packageNames(themeName);
+  const lines = [
+    '@echo off',
+    'cd /d "%~dp0"',
+    'set "DEST=%USERPROFILE%\\Documents\\u-he\\Zebra3.data\\Support\\Themes"',
+    'mkdir "%DEST%" 2>nul',
+    `xcopy /E /I /Y "Themes\\${folder}" "%DEST%\\${folder}\\"`,
+    `echo Copied ${folder} to %DEST%`,
+    'echo Open Zebra 3, click the cog, then the wrench, and choose it under Default Skin.',
+    'echo Close the Zebra window and open it again.',
+    '',
+  ];
+  return lines.join('\r\n');
+}

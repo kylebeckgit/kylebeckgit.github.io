@@ -16,6 +16,8 @@ assets/images/og/packs.png
 assets/images/og/tonverk.png
 assets/images/og/tools.png
 astro/about.DrrKJj6w.css
+astro/design-zebra-theme.astro_astro_type_script_index_0_lang.U_6YzTjN.js
+astro/design-zebra-theme.x_XwrqBm.css
 astro/esm.BRsBttbU.js
 astro/index.Cxyz9t7A.css
 astro/index.astro_astro_type_script_index_0_lang.CMYLzRyv.js
@@ -29,6 +31,9 @@ astro/stream.shEdjz5U.js
 astro/zebra3-themes-vol1.DHwUW_x0.css
 astro/zebra3-themes-vol1.astro_astro_type_script_index_1_lang.BfxzG-EL.js
 contact/index.html
+design-zebra-theme/capture.jpg
+design-zebra-theme/capture.webp
+design-zebra-theme/index.html
 favicon.ico
 fonts/archivo/LICENSE
 fonts/archivo/archivo-latin-wdth-normal.woff2

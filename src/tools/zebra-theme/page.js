@@ -1,0 +1,320 @@
+/** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
+
+import { buildPalette } from './palette.js';
+import { dominantColors, drawRecolored, loadCapture } from './preview.js';
+
+const GRANT_KEY = 'zebra-theme-grant';
+const CAPTURE = '/design-zebra-theme/capture.webp';
+
+export function boot(doc = document) {
+  const root = doc.querySelector('[data-zebra-theme]');
+  if (!root || root.dataset.ready === 'true') return;
+  root.dataset.ready = 'true';
+
+  const host = location.hostname;
+  const local = host === 'localhost' || host === '127.0.0.1';
+  const api = root.dataset.api || (local ? 'http://127.0.0.1:8788' : '');
+  const prompt = root.querySelector('[data-prompt]');
+  const status = root.querySelector('[data-status]');
+  const quote = root.querySelector('[data-quote]');
+  const swatches = root.querySelector('[data-swatches]');
+  const canvas = root.querySelector('[data-preview]');
+  const fallback = root.querySelector('[data-fallback]');
+  const log = root.querySelector('[data-log]');
+  const folder = root.querySelector('[data-folder]');
+  const downloadNote = root.querySelector('[data-download-note]');
+  const payNote = root.querySelector('[data-pay-note]');
+  const before = root.querySelector('[data-before]');
+  const after = root.querySelector('[data-after]');
+  const steps = root.querySelector('[data-steps]');
+  let capture = null;
+  let current = null;
+  let sample = true;
+  let config = { paymentsLive: false, devDownload: false, memberCheckoutUrl: '', singleCheckoutUrl: '' };
+  let imageColors = [];
+  let grant = '';
+  try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
+
+  const say = (text) => { status.textContent = text; };
+
+  const paint = (palette) => {
+    current = palette;
+    quote.textContent = `“${palette.description}”`;
+    folder.textContent = palette.theme_name;
+    swatches.replaceChildren(...palette.swatches.map((color) => {
+      const chip = doc.createElement('i');
+      chip.style.background = color;
+      return chip;
+    }));
+    if (capture) {
+      drawRecolored(canvas, capture, palette.preview);
+      canvas.hidden = false;
+      if (fallback) fallback.hidden = true;
+    }
+  };
+
+  const turn = (who, text) => {
+    const row = doc.createElement('div');
+    row.className = who === 'you' ? 'turn' : 'turn tool';
+    const label = doc.createElement('span');
+    label.className = 'who';
+    label.textContent = who === 'you' ? 'YOU' : '';
+    const bubble = doc.createElement('span');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    row.append(label, bubble);
+    return row;
+  };
+
+  const setLog = (items) => {
+    sample = false;
+    log.replaceChildren(...items.map(([who, text]) => turn(who, text)));
+  };
+
+  async function paletteFor(description, previous) {
+    if (api) {
+      try {
+        const res = await fetch(`${api}/palette`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ description, previous, imageColors }),
+        });
+        if (res.ok) return res.json();
+      } catch { /* the browser engine still previews */ }
+    }
+    return buildPalette(description, { previous, imageColors });
+  }
+
+  async function show(description) {
+    const text = description.trim();
+    if (!text) { say('Type what you want it to look like.'); return; }
+    say('Making the preview.');
+    try {
+      const palette = await paletteFor(text, null);
+      paint({ ...palette, description: text });
+      setLog([['you', text], ['tool', 'Preview ready.']]);
+      say(api ? 'Preview ready.' : 'Preview ready in this browser.');
+    } catch (error) {
+      say(error.message || 'That one did not make a readable theme.');
+    }
+  }
+
+  async function change(note) {
+    const text = note.trim();
+    if (!text || !current) { say('Make a preview first.'); return; }
+    say('Updating the preview.');
+    try {
+      const previous = current;
+      const palette = await paletteFor(text, current.intent);
+      if (sample) setLog([['you', current.description], ['tool', 'Preview ready.']]);
+      log.append(turn('you', text), turn('tool', 'Updated.'));
+      sample = false;
+      paint({ ...palette, description: text });
+      if (before && after && capture) {
+        drawRecolored(before, capture, previous.preview);
+        drawRecolored(after, capture, palette.preview);
+        before.hidden = false;
+        after.hidden = false;
+        root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
+        const caps = root.querySelectorAll('[data-cap]');
+        if (caps[0]) caps[0].textContent = `after “${previous.description}”`;
+        if (caps[1]) caps[1].textContent = `after “${text}”`;
+      }
+      if (steps && capture) {
+        const figures = [...steps.querySelectorAll('figure')];
+        const last = figures[figures.length - 1];
+        if (last) {
+          let shot = last.querySelector('canvas');
+          if (!shot) {
+            shot = doc.createElement('canvas');
+            last.querySelector('img')?.replaceWith(shot);
+          }
+          drawRecolored(shot, capture, palette.preview);
+          const caption = last.querySelector('figcaption');
+          if (caption) {
+            caption.replaceChildren();
+            const strong = doc.createElement('b');
+            strong.textContent = text;
+            caption.append(strong);
+          }
+        }
+      }
+      say('Updated.');
+    } catch (error) {
+      say(error.message || 'That change did not stay readable.');
+    }
+  }
+
+  async function download(kind) {
+    if (!current && kind !== 'monthly') { say('Make a preview first.'); return; }
+    if (!api) {
+      downloadNote.textContent = 'The download service is not running. From workers/zebra-theme, run node dev-server.mjs.';
+      return;
+    }
+    downloadNote.textContent = 'Preparing the zip.';
+    const headers = { 'content-type': 'application/json' };
+    if (grant) headers.authorization = `Bearer ${grant}`;
+    let res;
+    try {
+      res = await fetch(`${api}/download`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          kind,
+          palette: kind === 'monthly' ? undefined : {
+            theme_name: current.theme_name,
+            description: current.description,
+            colors: current.colors,
+            mod_families: current.mod_families,
+          },
+        }),
+      });
+    } catch {
+      downloadNote.textContent = 'The download service is not running. From workers/zebra-theme, run node dev-server.mjs.';
+      return;
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const messages = {
+        free: 'Previews are free. A download needs a membership, or $3 for this theme.',
+        limit: 'That is 5 themes this month. Unused downloads do not carry over.',
+        used: 'That purchase has already been downloaded.',
+        monthly_taken: 'The member theme for this month is already downloaded.',
+        member: 'The monthly theme is for members.',
+        membership_ended: 'That membership has ended.',
+        payments_not_configured: 'Payments are not turned on yet.',
+      };
+      downloadNote.textContent = messages[body.error] || 'The download did not start.';
+      return;
+    }
+    const blob = await res.blob();
+    const name = (res.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1]
+      || `${(current && current.theme_name) || 'Zebra-theme'}.zip`;
+    const link = doc.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    downloadNote.textContent = config.devDownload
+      ? 'Downloaded. Payments are not live. This computer can download while the local service is running.'
+      : 'Downloaded. Unzip it, run the installer, then pick the theme in Zebra.';
+  }
+
+  function listen(button, onText) {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    button.addEventListener('click', () => {
+      if (!Rec) { say("This browser can't take dictation. Type it instead."); return; }
+      const rec = new Rec();
+      rec.lang = 'en-US';
+      button.classList.add('on');
+      rec.onresult = (event) => onText(event.results[0][0].transcript);
+      rec.onerror = () => say("Didn't catch that. Type it instead.");
+      rec.onend = () => button.classList.remove('on');
+      try { rec.start(); say('Listening.'); } catch { say("Didn't catch that. Type it instead."); }
+    });
+  }
+
+  root.querySelector('[data-show]').addEventListener('click', () => show(prompt.value));
+  prompt.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); show(prompt.value); }
+  });
+  listen(root.querySelector('[data-mic]'), (text) => { prompt.value = text; show(text); });
+
+  const changeForm = root.querySelector('[data-change-form]');
+  changeForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const field = changeForm.elements.note;
+    change(field.value);
+    field.value = '';
+  });
+  listen(root.querySelector('[data-change-mic]'), (text) => change(text));
+
+  const drop = root.querySelector('[data-drop]');
+  const file = root.querySelector('[data-file]');
+  const takeFile = async (picked) => {
+    if (!picked || !picked.type.startsWith('image/')) { say('Drop a picture.'); return; }
+    const url = URL.createObjectURL(picked);
+    try {
+      const image = await loadCapture(url);
+      imageColors = dominantColors(image);
+      say('Using colors from that picture.');
+    } catch {
+      say('That picture did not load.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+  drop.addEventListener('click', () => file.click());
+  file.addEventListener('change', () => takeFile(file.files[0]));
+  drop.addEventListener('dragover', (event) => { event.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (event) => {
+    event.preventDefault();
+    drop.classList.remove('over');
+    takeFile(event.dataTransfer.files[0]);
+  });
+
+  root.querySelectorAll('[data-download]').forEach((button) => {
+    button.addEventListener('click', () => download('custom'));
+  });
+  root.querySelector('[data-monthly]')?.addEventListener('click', () => download('monthly'));
+  root.querySelector('[data-try]')?.addEventListener('click', () => {
+    location.hash = 'hero';
+    prompt.focus();
+  });
+
+  async function openCheckout(kind) {
+    const direct = kind === 'single' ? config.singleCheckoutUrl : config.memberCheckoutUrl;
+    if (direct) { location.href = direct; return; }
+    if (api && config.paymentsLive) {
+      const res = await fetch(`${api}/checkout`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, successUrl: `${location.origin}${location.pathname}?checkout_id={CHECKOUT_ID}` }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (body.url) { location.href = body.url; return; }
+    }
+    payNote.textContent = "Checkout isn't live yet. Membership and single themes still need Polar products.";
+  }
+  root.querySelector('[data-join]')?.addEventListener('click', () => openCheckout('member'));
+  root.querySelector('[data-buy]')?.addEventListener('click', () => openCheckout('single'));
+
+  root.querySelectorAll('[data-remix]').forEach((button) => {
+    button.addEventListener('click', () => {
+      prompt.value = button.dataset.remix;
+      show(button.dataset.remix);
+      location.hash = 'hero';
+    });
+  });
+
+  const requested = new URLSearchParams(location.search).get('prompt');
+  if (requested) prompt.value = requested;
+  loadCapture(CAPTURE).then((image) => {
+    capture = image;
+    return show(prompt.value);
+  }).catch(() => say('The preview picture did not load.'));
+
+  if (api) {
+    fetch(`${api}/config`).then((res) => res.json()).then((body) => { config = body; }).catch(() => {});
+    const params = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const token = params.get('customer_session_token') || hash.get('customer_session_token');
+    const checkoutId = params.get('checkout_id');
+    if (token || checkoutId) {
+      history.replaceState(null, '', location.pathname);
+      fetch(`${api}/session`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token, checkoutId }),
+      }).then((res) => res.json()).then((body) => {
+        if (body.grant) {
+          grant = body.grant;
+          try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
+          const left = body.plan === 'member' ? `${body.downloadsRemaining} downloads left this month.` : 'This purchase can be downloaded once.';
+          say(body.isMember ? `Signed in. ${left}` : left);
+        }
+      }).catch(() => {});
+    }
+  }
+}
