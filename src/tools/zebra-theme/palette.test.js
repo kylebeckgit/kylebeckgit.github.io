@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { inflateRawSync } from 'node:zlib';
+import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -12,6 +12,7 @@ import { checkTheme, isStockAccentHex, isStockSourceHex, survivingStockAccents, 
 import { bindChipGraphics, recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
+import { decodeSlots, renderSlotPreview } from './slot-preview.js';
 import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
 import { listZip } from './zip.js';
@@ -446,6 +447,61 @@ print(json.dumps({'tile': worst, 'regions': regions}))
     assert.ok(report.regions.chipFill < 12, `${prompt} chip fill ${report.regions.chipFill.toFixed(1)}`);
     for (const name of ['morphTitle', 'osc', 'comb', 'filter2']) {
       assert.ok(report.regions[name] < 40, `${prompt} ${name} ${report.regions[name].toFixed(1)}`);
+    }
+  }
+});
+
+test('slot composite matches the real Zebra captures', async () => {
+  const packed = gunzipSync(await readFile(new URL('../../../public/design-zebra-theme/slotmask/slots.bin.gz', import.meta.url)));
+  const decoded = decodeSlots(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength));
+  const baselineRaw = await exec('python3', ['-c', `
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB')
+sys.stdout.buffer.write(im.size[0].to_bytes(2, 'little') + im.size[1].to_bytes(2, 'little') + im.tobytes())
+`, new URL('../../../public/design-zebra-theme/slotmask/baseline.png', import.meta.url).pathname], { encoding: 'buffer', maxBuffer: 8_000_000 });
+  const baseline = baselineRaw.stdout.subarray(4);
+  const charcoal = buildPalette('cool charcoal with a copper grid in the editor');
+  const themes = [
+    ['warm terracotta', 'terracotta.png', null],
+    ['dark purple', 'purple.png', null],
+    ['warmer', 'warmer.png', charcoal.intent],
+  ];
+  for (const [prompt, fixture, previous] of themes) {
+    const palette = buildPalette(prompt, previous ? { previous } : {});
+    const rendered = renderSlotPreview(baseline, decoded.width, decoded.height, decoded.slots, palette.colors);
+    const dir = await mkdtemp(path.join(tmpdir(), 'zebra-slot-'));
+    const rgbPath = path.join(dir, 'preview.rgb');
+    await writeFile(rgbPath, rendered.bytes);
+    const realPath = new URL(`../../../workers/zebra-theme/slotmask/real/${fixture}`, import.meta.url);
+    const compared = await exec('python3', ['-c', `
+import json, sys
+from PIL import Image
+import numpy as np
+real = np.asarray(Image.open(sys.argv[1]).convert('RGB'))
+gen = np.frombuffer(open(sys.argv[2],'rb').read(), dtype=np.uint8).reshape(real.shape)
+def worst(x0,y0,x1,y1):
+    best = 0
+    for y in range(y0, y1-15, 16):
+        for x in range(x0, x1-15, 16):
+            if not (x+16 < 1120 or x > 1160 or y+16 < 29 or y > 36):
+                continue
+            err = float(np.abs(real[y:y+16,x:x+16].astype(int) - gen[y:y+16,x:x+16].astype(int)).mean())
+            if err > best: best = err
+    return best
+areas = {
+  'window': (0, 0, 1300, 910),
+  'knobs': (40, 50, 470, 760),
+  'morph': (10, 740, 180, 890),
+  'chips': (480, 60, 830, 430),
+  'bottom': (0, 840, 1300, 910),
+}
+print(json.dumps({name: worst(*box) for name, box in areas.items()}))
+`, realPath.pathname, rgbPath], { encoding: 'utf8', maxBuffer: 1_000_000 });
+    await rm(dir, { recursive: true, force: true });
+    const report = JSON.parse(compared.stdout);
+    for (const [name, err] of Object.entries(report)) {
+      assert.ok(err < 12, `${prompt} ${name} worst tile ${err.toFixed(2)}`);
     }
   }
 });

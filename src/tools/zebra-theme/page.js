@@ -2,6 +2,7 @@
 
 import { buildPalette } from './palette.js';
 import { dominantColors, drawRecolored, loadCapture } from './preview.js';
+import { decodeSlots, paintSlotImageData } from './slot-preview.js';
 
 const GRANT_KEY = 'zebra-theme-grant';
 const CAPTURE = '/design-zebra-theme/capture.webp';
@@ -10,6 +11,8 @@ const SAMPLE_PREVIEWS = new Map([
   ['warm terracotta', '/design-zebra-theme/samples/terracotta.png'],
   ['dark purple', '/design-zebra-theme/samples/purple.png'],
 ]);
+const SLOT_BASELINE = '/design-zebra-theme/slotmask/baseline.png';
+const SLOT_PACK = '/design-zebra-theme/slotmask/slots.bin.gz';
 
 export function boot(doc = document) {
   const root = doc.querySelector('[data-zebra-theme]');
@@ -33,6 +36,8 @@ export function boot(doc = document) {
   const after = root.querySelector('[data-after]');
   const steps = root.querySelector('[data-steps]');
   let capture = null;
+  let slotView = null;
+  let painted = false;
   let current = null;
   let sample = true;
   let config = { paymentsLive: false, devDownload: false, memberCheckoutUrl: '', singleCheckoutUrl: '' };
@@ -41,6 +46,18 @@ export function boot(doc = document) {
   try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
 
   const say = (text) => { status.textContent = text; };
+
+  const drawSlots = (target, colors) => {
+    if (!slotView || !target) return false;
+    const ctx = target.getContext('2d', { willReadFrequently: true });
+    target.width = slotView.width;
+    target.height = slotView.height;
+    ctx.drawImage(slotView.image, 0, 0);
+    const frame = ctx.getImageData(0, 0, slotView.width, slotView.height);
+    paintSlotImageData(frame.data, slotView.width, slotView.height, slotView.rgb, slotView.slots, colors);
+    ctx.putImageData(frame, 0, 0);
+    return true;
+  };
 
   const paint = (palette, photo) => {
     current = palette;
@@ -58,12 +75,20 @@ export function boot(doc = document) {
       ctx.drawImage(photo, 0, 0);
       canvas.hidden = false;
       if (fallback) fallback.hidden = true;
+      painted = true;
+      return;
+    }
+    if (drawSlots(canvas, palette.colors)) {
+      canvas.hidden = false;
+      if (fallback) fallback.hidden = true;
+      painted = true;
       return;
     }
     if (capture) {
       drawRecolored(canvas, capture, palette.preview);
       canvas.hidden = false;
       if (fallback) fallback.hidden = true;
+      painted = true;
     }
   };
 
@@ -122,7 +147,7 @@ export function boot(doc = document) {
     say('Updating the preview.');
     try {
       const previous = current;
-      const shown = canvas && canvas.width ? (() => {
+      const shown = painted && canvas && canvas.width > 300 ? (() => {
         const copy = doc.createElement('canvas');
         copy.width = canvas.width;
         copy.height = canvas.height;
@@ -140,7 +165,7 @@ export function boot(doc = document) {
           before.height = shown.height;
           before.getContext('2d').drawImage(shown, 0, 0);
         } else drawRecolored(before, capture, previous.preview);
-        drawRecolored(after, capture, palette.preview);
+        if (!drawSlots(after, palette.colors)) drawRecolored(after, capture, palette.preview);
         before.hidden = false;
         after.hidden = false;
         root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
@@ -157,7 +182,7 @@ export function boot(doc = document) {
             shot = doc.createElement('canvas');
             last.querySelector('img')?.replaceWith(shot);
           }
-          drawRecolored(shot, capture, palette.preview);
+          if (!drawSlots(shot, palette.colors)) drawRecolored(shot, capture, palette.preview);
           const caption = last.querySelector('figcaption');
           if (caption) {
             caption.replaceChildren();
@@ -320,10 +345,32 @@ export function boot(doc = document) {
     });
   });
 
+  const slotsReady = Promise.all([
+    loadCapture(SLOT_BASELINE),
+    fetch(SLOT_PACK).then((res) => res.arrayBuffer()),
+  ]).then(async ([image, packed]) => {
+    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const raw = await new Response(stream).arrayBuffer();
+    const decoded = decodeSlots(raw);
+    const scratch = doc.createElement('canvas');
+    scratch.width = decoded.width;
+    scratch.height = decoded.height;
+    const ctx = scratch.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    const frame = ctx.getImageData(0, 0, decoded.width, decoded.height);
+    const rgb = new Uint8Array(decoded.width * decoded.height * 3);
+    for (let p = 0, i = 0; p < frame.data.length; p += 4, i += 3) {
+      rgb[i] = frame.data[p];
+      rgb[i + 1] = frame.data[p + 1];
+      rgb[i + 2] = frame.data[p + 2];
+    }
+    slotView = { image, rgb, slots: decoded.slots, width: decoded.width, height: decoded.height };
+  }).catch(() => {});
+
   const requested = new URLSearchParams(location.search).get('prompt');
   const thenChange = new URLSearchParams(location.search).get('then');
   if (requested) prompt.value = requested;
-  loadCapture(CAPTURE).then(async (image) => {
+  Promise.all([loadCapture(CAPTURE), slotsReady]).then(async ([image]) => {
     capture = image;
     await show(prompt.value);
     if (thenChange) await change(thenChange);
