@@ -14,6 +14,21 @@ const SAMPLE_PREVIEWS = new Map([
 const SLOT_BASELINE = '/design-zebra-theme/slotmask/baseline.png';
 const SLOT_PACK = '/design-zebra-theme/slotmask/slots.bin.gz';
 export const REDRAW_MESSAGE = "That change didn't work. Your last theme is still here.";
+export const PREVIEW_FAILED_MESSAGE = "That preview didn't work.";
+export const READABILITY_MESSAGE = "That theme would be hard to read. Try a different colour.";
+export const PICTURE_FAILED_MESSAGE = "That picture did not load.";
+
+/** Plain status text. Technical errors stay in the console. */
+export function publicMessage(error, { hasTheme = false } = {}) {
+  if (error?.detail) console.error(error.detail);
+  if (error?.code === 'light' || error?.code === 'unknown') return error.message;
+  if (error?.code === 'redraw') return hasTheme ? REDRAW_MESSAGE : PREVIEW_FAILED_MESSAGE;
+  console.error(error);
+  const raw = String(error?.message || '');
+  if (/hard to read/i.test(raw)) return READABILITY_MESSAGE;
+  if (/failed to load|did not load/i.test(raw)) return PICTURE_FAILED_MESSAGE;
+  return hasTheme ? "That didn't work. Your last theme is still here." : PREVIEW_FAILED_MESSAGE;
+}
 
 function redrawError() {
   const error = new Error(REDRAW_MESSAGE);
@@ -128,12 +143,6 @@ export function boot(doc = document) {
     return true;
   };
 
-  const publicMessage = (error) => {
-    if (error?.detail) console.error(error.detail);
-    if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'redraw') return error.message;
-    console.error(error);
-    return REDRAW_MESSAGE;
-  };
 
   const turn = (who, text) => {
     const row = doc.createElement('div');
@@ -184,7 +193,7 @@ export function boot(doc = document) {
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
     } catch (error) {
-      say(publicMessage(error));
+      say(publicMessage(error, { hasTheme: Boolean(current) }));
     }
   }
 
@@ -249,7 +258,7 @@ export function boot(doc = document) {
       }
       say('Updated.');
     } catch (error) {
-      const message = publicMessage(error);
+      const message = publicMessage(error, { hasTheme: true });
       if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
       log.append(turn('you', text), turn('tool', message));
       sample = false;

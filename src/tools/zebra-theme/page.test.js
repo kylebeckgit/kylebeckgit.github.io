@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { drawTheme, REDRAW_MESSAGE } from './page.js';
+import {
+  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE, drawTheme, publicMessage,
+} from './page.js';
 
 function context({ failImage = false } = {}) {
   return {
@@ -39,6 +41,19 @@ test('a lost canvas context leaves the current picture alone', () => {
   assert.equal(visible.width, 1300);
   assert.equal(visible.height, 910);
   assert.equal(visible.marker, 'olive');
+});
+
+test('unrelated failures are not described as a redraw', () => {
+  const contrast = new Error('Theme would be hard to read (mod chip ModColour_LFO)');
+  assert.equal(publicMessage(contrast, { hasTheme: true }), READABILITY_MESSAGE);
+  assert.equal(publicMessage(new Error('Preview image failed to load.')), PICTURE_FAILED_MESSAGE);
+  const redraw = new Error(REDRAW_MESSAGE);
+  redraw.code = 'redraw';
+  assert.equal(publicMessage(redraw, { hasTheme: false }), PREVIEW_FAILED_MESSAGE);
+  assert.equal(publicMessage(redraw, { hasTheme: true }), REDRAW_MESSAGE);
+  const crash = new TypeError("Cannot read properties of null (reading 'drawImage')");
+  assert.equal(publicMessage(crash, { hasTheme: false }), PREVIEW_FAILED_MESSAGE);
+  assert.doesNotMatch(publicMessage(crash, { hasTheme: true }), /drawImage|null/);
 });
 
 test('a getImageData failure leaves the current picture alone', () => {
