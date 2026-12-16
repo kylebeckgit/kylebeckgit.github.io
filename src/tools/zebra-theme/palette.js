@@ -331,7 +331,8 @@ export function readIntent(text, previous) {
       ? base.accentWord
       : (base.gridWord && base.gridWord !== roles.grid ? base.gridWord : '');
     const pictureAccent = base.fromImage && base.imageAccent && base.imageAccent !== roles.grid ? base.imageAccent : '';
-    const accent = carried || pictureAccent;
+    const knobAccent = base.knobWord && base.knobWord !== roles.grid ? base.knobWord : '';
+    const accent = carried || pictureAccent || knobAccent;
     if (accent) {
       base.accentWord = accent;
       if (base.knobHue == null) base.knobHue = base.gridHue;
@@ -361,6 +362,7 @@ export function readIntent(text, previous) {
   if (roles.knob) {
     base.knobHue = HUES[roles.knob];
     base.knobWord = roles.knob;
+    base.accentWord = roles.knob;
   }
   if (/\bcool\b/.test(raw) && !relative) {
     base.surfaceHue = moveHue(base.surfaceHue, 208, isNeutral(base.surfaceWord) ? 0.8 : 0.35);
@@ -459,8 +461,7 @@ export function themeNameFrom(intent, text) {
     }
     return parts.join(' ');
   }
-  if (intent.knobWord && intent.gridWord && intent.surfaceWord
-    && intent.knobWord !== intent.gridWord && intent.gridWord !== intent.accentWord) {
+  if (intent.knobWord && intent.gridWord && intent.surfaceWord && intent.knobWord !== intent.gridWord) {
     return titleCase(`${intent.surfaceWord} ${intent.knobWord} ${intent.gridWord} Grid`);
   }
   if (intent.knobWord && intent.surfaceWord && intent.knobWord !== intent.surfaceWord) {

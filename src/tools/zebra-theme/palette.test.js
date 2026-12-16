@@ -244,10 +244,23 @@ test('grey names stay grey and gallery phrases build', () => {
   assert.ok(hueDist(hue(swapped.colors['Knob-Mid']), hue(gridded.colors['Knob-Mid'])) < 8);
   assert.ok(hueDist(hue(swapped.colors['Editor Grid']), 22) < 18);
   const goldKnobs = buildPalette('gold knobs', { previous: teal.intent });
+  assert.equal(goldKnobs.theme_name, 'Teal Gold Mustard Grid');
+  assert.ok(hueDist(hue(goldKnobs.colors['Editor Grid']), 48) < 18);
+  assert.ok(hueDist(hue(goldKnobs.colors['Editor Line']), 46) < 18);
   const goldThenGrid = buildPalette('navy blue grid instead', { previous: goldKnobs.intent });
   assert.equal(goldThenGrid.theme_name, 'Teal Gold Navy Grid');
   assert.ok(hueDist(hue(goldThenGrid.colors['Knob-Mid']), 46) < 18);
+  assert.ok(hueDist(hue(goldThenGrid.colors['Editor Line']), 46) < 18);
+  assert.ok(hueDist(hue(goldThenGrid.colors['LFO Text']), 46) < 20);
   assert.ok(hueDist(hue(goldThenGrid.colors['Editor Grid']), 222) < 18);
+  const sandTheme = buildPalette('sand');
+  const sandGold = buildPalette('gold knobs', { previous: sandTheme.intent });
+  const sandGrid = buildPalette('navy blue grid', { previous: sandGold.intent });
+  assert.equal(sandGrid.theme_name, 'Sand Gold Navy Grid');
+  assert.ok(hueDist(hue(sandGrid.colors['Editor Line']), 46) < 18);
+  assert.ok(hueDist(hue(sandGrid.colors['LFO Text']), 46) < 20);
+  assert.ok(hueDist(hue(sandGrid.colors['Editor Grid']), 222) < 18);
+  assert.ok(hueDist(hue(sandGrid.colors['Module Panel']), hue(sandTheme.colors['Module Panel'])) < 3);
 });
 
 test('light themes stay off with a plain message', () => {
