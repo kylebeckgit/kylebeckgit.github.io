@@ -308,8 +308,7 @@ test('the how it works list is the parser vocabulary', async () => {
   assert.equal(PARSER_GUIDE.colorSample.includes('grey'), true);
   for (const word of PARSER_GUIDE.colorSample) assert.equal(buildPalette(word).report.ok, true, word);
   for (const word of PARSER_GUIDE.materials) assert.equal(buildPalette(word).report.ok, true, word);
-  const accents = buildPalette('charcoal with cyan accents');
-  assert.equal(accents.intent.accentWord, 'cyan');
+  assert.equal(PARSER_GUIDE.shownParts.includes('accents'), false);
   const follows = [...page.matchAll(/data-follow="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(follows, ['more red', 'less blue']);
   const previous = buildPalette('teal').intent;

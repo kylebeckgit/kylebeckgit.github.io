@@ -149,7 +149,7 @@ export const PARSER_GUIDE = {
   finishes: Object.keys(FINISH),
   finishOf: FINISH,
   nudges: ['warmer', 'cooler', 'colder', 'darker', 'lighter', 'brighter', 'dimmer'],
-  shownParts: ['panels', 'knobs', 'lettering', 'grid', 'accents'],
+  shownParts: ['panels', 'knobs', 'lettering', 'grid'],
   colorSample: ['charcoal', 'grey', 'navy', 'blue', 'teal', 'green', 'red', 'copper', 'brass', 'purple', 'sand', 'gold'],
   materials: ['brass', 'copper', 'steel', 'bronze', 'gold'],
   examples: [
