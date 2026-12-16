@@ -341,6 +341,25 @@ function hueDist(a, b) {
   return Math.min(d, 360 - d);
 }
 
+function hueOutsideStock(hue, accentHue) {
+  let next = hue;
+  for (let step = 0; step < 12; step++) {
+    if (!isStockAccentHex(hexFromRgb(hslToRgb(next, 0.5, 0.55)), accentHue)) return next;
+    next = (next + 16) % 360;
+  }
+  return accentHue;
+}
+
+function rgbOutsideStock(accentHue, offset, sat, light) {
+  let hue = (accentHue + offset + 360) % 360;
+  let rgb = hslToRgb(hue, sat, light);
+  for (let step = 0; step < 10 && isStockAccentHex(hexFromRgb(rgb), accentHue); step++) {
+    hue = (hue + 16) % 360;
+    rgb = hslToRgb(hue, sat, light);
+  }
+  return rgb;
+}
+
 const modCache = new Map();
 
 function themeMods(accentHue, bottomRgb) {
@@ -389,7 +408,7 @@ function themeMods(accentHue, bottomRgb) {
         }
       }
     }
-    placed[name] = best ? best.rgb : hslToRgb((accentHue + pref.off + 360) % 360, pref.s, pref.l);
+    placed[name] = best ? best.rgb : rgbOutsideStock(accentHue, pref.off, pref.s, pref.l);
   }
   modCache.set(key, placed);
   return placed;
@@ -493,7 +512,7 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Filter Red Trans', filter, alphaOf('Filter Red Trans'));
   paint(colors, 'Grp-Mixer', mixer, 255);
   paint(colors, 'Grp-Physical', time, 255);
-  paint(colors, 'Grp-Manglers', fitAccent((accentHue + 36) % 360, accentSat, panel, 3.05), 255);
+  paint(colors, 'Grp-Manglers', fitAccent(hueOutsideStock((accentHue + 36) % 360, accentHue), accentSat, panel, 3.05), 255);
   paint(colors, 'Grp-TimeFX', time, 255);
 
   const oscTrace = fitTrace(accentHue, accentSat, well, Math.max(alphaOf('Grp-Osc-25'), 180));

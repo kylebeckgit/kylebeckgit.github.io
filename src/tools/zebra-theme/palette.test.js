@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import test from 'node:test';
 import { applyPalette, readColours } from './apply.js';
 import { de2000, rgba } from './color.js';
-import { checkTheme, survivingStockAccents } from './contrast.js';
+import { checkTheme, isStockAccentHex, survivingStockAccents } from './contrast.js';
 import { recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
@@ -222,6 +222,18 @@ test('a generated zip unpacks as a Zebra theme folder', async () => {
   assert.ok(names.some((name) => name.endsWith('/Install for Mac.command')));
   assert.ok(names.some((name) => name.endsWith('/Install for Windows.bat')));
   assert.ok(names.some((name) => name.endsWith('/README.txt')));
+});
+
+test('palette colors stay put when they match a Tau Ceti hex', () => {
+  const text = "COLOUR name='Filter Red' rgba='111111ff'\nCOLOUR name='CC unset' rgba='5eb8d0ff'\nCOLOUR name='Knob-Mid' rgba='737c84ff'\n";
+  const applied = applyPalette(text, { colors: { 'Filter Red': 'e08830ff', 'Knob-Mid': 'c45a28ff' } });
+  assert.match(applied.text, /name='Filter Red' rgba='e08830ff'/);
+  assert.doesNotMatch(applied.text, /name='CC unset' rgba='5eb8d0/);
+});
+
+test('a brass grid does not leave manglers lime', () => {
+  const pal = buildPalette('cool charcoal with a brass grid in the editor');
+  assert.equal(isStockAccentHex(pal.colors['Grp-Manglers'], hue(pal.colors['Editor Grid'])), false);
 });
 
 test('generated themes keep no Tau Ceti accent', async () => {

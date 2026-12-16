@@ -68,17 +68,23 @@ export function applyPalette(text, palette) {
   });
   const accent = (palette.colors && (palette.colors['Knob-Mid'] || palette.colors['Editor Grid'])) || 'c08040ff';
   const [accentHue] = rgbToHsl(...rgba(accent).slice(0, 3));
-  const originalBad = new Set();
-  for (const found of text.matchAll(/rgba='([0-9a-fA-F]{6,8})'/g)) {
-    if (isStockAccentHex(found[1], accentHue)) originalBad.add(found[1].toLowerCase().slice(0, 6));
-  }
-  out = out.replace(/rgba='([0-9a-fA-F]{6,8})'/g, (match, hex) => {
-    if (!originalBad.has(hex.toLowerCase().slice(0, 6))) return match;
+  const shiftStock = (hex) => {
     const el = rgba(hex);
     const [, , l] = rgbToHsl(el[0], el[1], el[2]);
     const [h, s] = rgbToHsl(...rgba(accent).slice(0, 3));
-    const next = hexFromRgb(hslToRgb(h, Math.min(0.62, Math.max(0.3, s * 0.8)), l), el[3]);
-    return `rgba='${next}'`;
+    return hexFromRgb(hslToRgb(h, Math.min(0.62, Math.max(0.3, s * 0.8)), l), el[3]);
+  };
+  out = out.replace(LINE_RE, (match, a, name, value, q) => {
+    if (name in final || !isStockAccentHex(value, accentHue)) return match;
+    const next = shiftStock(value);
+    final[name] = next;
+    return a + next + q;
+  });
+  out = out.replace(ELEMENT_RE, (match, a, name, _parent, value, q) => {
+    if (final[`element:${name}`] || !isStockAccentHex(value, accentHue)) return match;
+    const next = shiftStock(value);
+    final[`element:${name}`] = next;
+    return a + next + q;
   });
   if (stripColours(out) !== stripColours(text) || out.split('\n').length !== text.split('\n').length) {
     throw new Error('Safety check failed: something other than a color value would change.');
