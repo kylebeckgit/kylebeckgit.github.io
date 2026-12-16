@@ -8,10 +8,25 @@ export function memoryLedger(initial = new Map()) {
     async take(input) {
       return takeFrom(map, input);
     },
+    async takeLlm(input) {
+      return takeLlmFrom(map, input);
+    },
     async get(key) {
       return map.has(key) ? structuredClone(map.get(key)) : null;
     },
   };
+}
+
+export function takeLlmFrom(map, input) {
+  const limit = Number(input.limit) > 0 ? Number(input.limit) : 20;
+  const ip = String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
+  const day = String(input.day || '').slice(0, 10);
+  const key = `llm:${ip}:${day}`;
+  const row = map.get(key) || { used: 0 };
+  if (row.used >= limit) return { ok: false, used: row.used };
+  const next = { used: row.used + 1 };
+  map.set(key, next);
+  return { ok: true, used: next.used };
 }
 
 function takeFrom(map, input) {
@@ -33,6 +48,17 @@ export class DownloadLedger {
     if (input.op === 'get') {
       const value = await this.storage.get(input.key);
       return Response.json({ value: value ?? null });
+    }
+    if (input.op === 'llm') {
+      const map = new Map();
+      const ip = String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
+      const day = String(input.day || '').slice(0, 10);
+      const key = `llm:${ip}:${day}`;
+      const existing = await this.storage.get(key);
+      if (existing) map.set(key, existing);
+      const decision = takeLlmFrom(map, input);
+      if (decision.ok) await this.storage.put(key, map.get(key));
+      return Response.json(decision);
     }
     const map = new Map();
     const keys = [];
@@ -64,6 +90,13 @@ export function durableLedger(stub) {
         body: JSON.stringify({ op: 'get', key }),
       });
       return (await response.json()).value;
+    },
+    async takeLlm(input) {
+      const response = await stub.fetch('https://ledger/llm', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'llm', ...input }),
+      });
+      return response.json();
     },
   };
 }

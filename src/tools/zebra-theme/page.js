@@ -1,6 +1,6 @@
 /** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
 
-import { buildPalette } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { dominantColors, loadCapture } from './preview.js';
 import { openSlotPack, paintSlotImageData } from './slot-preview.js';
 
@@ -38,6 +38,17 @@ export function publicMessage(error, { hasTheme = false } = {}) {
   if (/hard to read/i.test(raw)) return READABILITY_MESSAGE;
   if (/failed to load|did not load/i.test(raw)) return PICTURE_FAILED_MESSAGE;
   return hasTheme ? "That didn't work. Your last theme is still here." : PREVIEW_FAILED_MESSAGE;
+}
+
+function codedApiError(body) {
+  const detail = body?.detail;
+  if (!detail || (body.error !== 'description' && body.error !== 'contrast')) return null;
+  const error = new Error(detail);
+  if (detail === LIGHT_THEME_MESSAGE) error.code = 'light';
+  else if (detail === UNKNOWN_MESSAGE) error.code = 'unknown';
+  else if (/hard to read/i.test(detail)) error.code = 'contrast';
+  else return null;
+  return error;
 }
 
 function redrawError() {
@@ -134,7 +145,7 @@ export function boot(doc = document) {
 
   const reveal = (palette) => {
     current = palette;
-    quote.textContent = `“${palette.description}”`;
+    quote.textContent = palette.description;
     folder.textContent = palette.theme_name;
     swatches.replaceChildren(...palette.swatches.map((color) => {
       const chip = doc.createElement('i');
@@ -159,13 +170,10 @@ export function boot(doc = document) {
   const turn = (who, text) => {
     const row = doc.createElement('div');
     row.className = who === 'you' ? 'turn' : 'turn tool';
-    const label = doc.createElement('span');
-    label.className = 'who';
-    label.textContent = who === 'you' ? 'YOU' : '';
     const bubble = doc.createElement('span');
     bubble.className = 'bubble';
     bubble.textContent = text;
-    row.append(label, bubble);
+    row.append(bubble);
     return row;
   };
 
@@ -183,8 +191,13 @@ export function boot(doc = document) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (res.ok) return res.json();
-      } catch { /* the browser engine still previews */ }
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.colors) return body;
+        const coded = codedApiError(body);
+        if (coded) throw coded;
+      } catch (error) {
+        if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'contrast') throw error;
+      }
     }
     return buildPalette(description, payload);
   }
@@ -251,8 +264,8 @@ export function boot(doc = document) {
           after.hidden = false;
           root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
           const caps = root.querySelectorAll('[data-cap]');
-          if (caps[0]) caps[0].textContent = `after “${previous.description}”`;
-          if (caps[1]) caps[1].textContent = `after “${text}”`;
+          if (caps[0]) caps[0].textContent = `after ${previous.description}`;
+          if (caps[1]) caps[1].textContent = `after ${text}`;
         }
       }
       if (steps) {

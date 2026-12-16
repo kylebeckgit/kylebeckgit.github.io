@@ -89,6 +89,16 @@ const COLORS = {};
 const HUES = Object.fromEntries(Object.entries(COLORS).map(([name, spec]) => [name, spec.hue]));
 const LIGHT_WORDS = new Set(Object.entries(COLORS).filter(([, spec]) => spec.light).map(([name]) => name));
 
+/** Design words the model may use. Light words stay out. CSS names stay out so names stay plain color words. */
+export function classifyColor(word) {
+  if (!Object.prototype.hasOwnProperty.call(DESIGN, word)) return '';
+  return COLORS[word]?.light ? 'light' : 'color';
+}
+
+export function colorVocabulary() {
+  return Object.keys(DESIGN).filter((name) => classifyColor(name) === 'color');
+}
+
 const PHRASES = new Map([
   ['navy blue', 'navy'],
   ['forest green', 'forest'],
@@ -112,6 +122,7 @@ plus but or so as at by be is are was not no yes than then that these those your
 highlight accent accents colored coloured dont cant wont im thats`.split(/\s+/));
 
 export const LIGHT_THEME_MESSAGE = "Light themes aren't available yet. Try a darker take, like warm stone or sand.";
+export const UNKNOWN_MESSAGE = "I can't read that one yet. Try colors and materials, like dark blue-grey with cyan knobs.";
 
 const FAMILY_TIERS = {
   LFO: [['ModColour_LFO', null]],
@@ -203,9 +214,8 @@ function namedColors(text) {
   return describeWords(text).named;
 }
 
-function unknownMessage(words) {
-  if (words.length === 1) return `I don't know ${words[0]}.`;
-  return `I don't know ${words.slice(0, -1).join(', ')} or ${words.at(-1)}.`;
+function unknownMessage() {
+  return UNKNOWN_MESSAGE;
 }
 
 function useSurface(base, word) {
@@ -699,7 +709,7 @@ export function buildPalette(description, options = {}) {
   if (!text) throw new Error('Describe the theme first.');
   let intent = readIntent(text, options.previous || null);
   if (intent.unknown?.length && !options.imageFirst) {
-    const error = new Error(unknownMessage(intent.unknown));
+    const error = new Error(unknownMessage());
     error.code = 'unknown';
     throw error;
   }

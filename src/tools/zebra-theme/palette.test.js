@@ -174,7 +174,8 @@ test('design colour words name the theme', () => {
   assert.ok(hueDist(hue(sand.colors['Module Panel']), 34) < 8, `sand hue ${hue(sand.colors['Module Panel'])} ${sand.colors['Module Panel']}`);
   assert.ok(lum(sandRgb) > lum(stoneRgb) + 6, `sand ${sandRgb} stone ${stoneRgb}`);
   assert.ok(sandRgb[0] > sandRgb[2] + 12, 'sand stays tan');
-  assert.throws(() => buildPalette('navy with periwinkle'), /I don't know periwinkle/);
+  assert.throws(() => buildPalette('serum'), /I can't read that one yet/);
+  assert.throws(() => buildPalette('navy with periwinkle'), /Try colors and materials/);
   for (const text of ['icy blue steel', 'midnight blue with amber', 'deep navy with coral']) {
     assert.equal(buildPalette(text).report.ok, true, text);
   }

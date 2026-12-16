@@ -11,7 +11,9 @@
   "vars": {
     "POLAR_SERVER": "production",
     "POLAR_MEMBER_PRODUCT_IDS": "404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36",
-    "ALLOW_DEV_DOWNLOAD": "false"
+    "ALLOW_DEV_DOWNLOAD": "false",
+    "LLM_API_URL": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "LLM_MODEL": "gemini-2.5-flash-lite"
   },
   "assets": {
     "directory": "./base",

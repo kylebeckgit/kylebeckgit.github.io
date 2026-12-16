@@ -17,7 +17,7 @@ import {
 } from '../../../src/tools/zebra-theme/entitlement.js';
 import { buildPalette } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
-import { rewriteDescription } from './llm.js';
+import { interpretLook, themeNameAllowed } from './llm.js';
 import { polarFetch } from './polar.js';
 
 const MEMBERS_URL = 'https://kyle-beck.com/members/';
@@ -86,7 +86,17 @@ function burstOk(ip) {
   return true;
 }
 
-async function design(body, env, fetchImpl) {
+const LLM_DAILY_LIMIT = 20;
+
+function utcDay() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function cleanIp(ip) {
+  return String(ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
+}
+
+async function design(body, env, fetchImpl, ledger, ip) {
   const text = String(body?.description || '').trim().slice(0, 500);
   if (!text) {
     const error = new Error('description');
@@ -94,26 +104,35 @@ async function design(body, env, fetchImpl) {
     throw error;
   }
   const previous = body.previous && typeof body.previous === 'object' ? body.previous : null;
-  const relative = /\b(warmer|cooler|colder|darker|lighter|brighter|dimmer|more|less|instead)\b/i.test(text);
-  let sentence = text;
-  let model = false;
-  if (!relative && env.LLM_API_KEY) {
-    try {
-      const rewritten = await rewriteDescription(text, previous, env, fetchImpl);
-      if (rewritten) {
-        sentence = rewritten;
-        model = true;
-      }
-    } catch {
-      sentence = text;
-    }
-  }
-  const palette = buildPalette(sentence, {
+  const options = {
     previous,
     imageColors: body.imageColors,
     imageFirst: Boolean(body.imageFirst),
-  });
-  return { ...palette, model, description: text };
+  };
+  try {
+    return { ...buildPalette(text, options), model: false, description: text };
+  } catch (error) {
+    if (error.code !== 'unknown' || options.imageFirst) throw error;
+    const fallback = error;
+    if (!env.LLM_API_KEY || !ledger?.takeLlm) throw fallback;
+    let slot = { ok: false };
+    try {
+      slot = await ledger.takeLlm({ ip: cleanIp(ip), day: utcDay(), limit: LLM_DAILY_LIMIT });
+    } catch {
+      slot = { ok: false };
+    }
+    if (!slot?.ok) throw fallback;
+    try {
+      const sentence = await interpretLook(text, env, fetchImpl);
+      if (!sentence) throw fallback;
+      const palette = buildPalette(sentence, { previous: null });
+      if (!themeNameAllowed(palette.theme_name)) throw fallback;
+      return { ...palette, model: true, description: text };
+    } catch (next) {
+      if (next.code === 'light' || String(next.message || '').startsWith('Theme would')) throw next;
+      throw fallback;
+    }
+  }
 }
 
 const MONTHLY_ASSET = '/monthly/Zebra3-Theme-Moss-Brass.zip';
@@ -146,7 +165,7 @@ export async function handle(request, deps) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
     try {
-      return json(await design(body, env, fetchImpl), 200, origin);
+      return json(await design(body, env, fetchImpl, deps.ledger, ip), 200, origin);
     } catch (error) {
       const status = error.status || (String(error.message).startsWith('Theme would') ? 422 : 400);
       return json({ error: status === 422 ? 'contrast' : 'description', detail: error.message }, status, origin);
