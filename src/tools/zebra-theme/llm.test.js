@@ -176,6 +176,29 @@ test('white knobs and paper lettering stay on a dark theme', async () => {
   assert.equal(asksForLightBackground('paper lettering'), false);
   assert.equal(asksForLightBackground('white panels'), true);
   assert.equal(asksForLightBackground('bright white background'), true);
+  assert.equal(asksForLightBackground('panels should be white'), true);
+  assert.equal(asksForLightBackground('white metal panels'), true);
+
+  let lightCalls = 0;
+  const asked = await postPalette('panels should be white like a juno', {
+    env: GEMINI,
+    fetchImpl: async () => {
+      lightCalls += 1;
+      return modelJson({ surface: 'white' });
+    },
+  });
+  assert.equal((await asked.json()).detail, LIGHT_THEME_MESSAGE);
+  assert.equal(lightCalls, 0);
+
+  const metal = await postPalette('white metal panels like a juno', {
+    env: GEMINI,
+    fetchImpl: async () => {
+      lightCalls += 1;
+      return modelJson({ surface: 'white', knobs: 'orange' });
+    },
+  });
+  assert.equal((await metal.json()).detail, LIGHT_THEME_MESSAGE);
+  assert.equal(lightCalls, 0);
 
   const knobs = await postPalette('like a juno with white knobs on dark panels', {
     env: GEMINI,
