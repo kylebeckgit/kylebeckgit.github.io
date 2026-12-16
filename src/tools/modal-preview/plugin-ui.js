@@ -3,6 +3,7 @@
 // through its own controls and its snapshotState/restoreState, so the sound
 // engine, the exports and the links are untouched.
 import { STARTERS } from './recipes.js';
+import { keyboardOctave, midiAt, mountOctaveControls, rangeLabel, STRIP_HIGH, STRIP_LOW } from './octave-state.js';
 import { createAB, copyAB, createHistory, deletePreset, dragRaw, keyVelocity, touchIntent, TOUCH_HOLD_MS, knobFraction, knobArc, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
 
 const KEY_LOW = 48; // C3
@@ -335,16 +336,33 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   // the computer keys and MIDI.
   const strip = q('[data-plug-keys]');
   const keyFor = new Map();
+  let paintStrip = () => {};
   if (strip) {
     const parts = [];
-    for (let midi = KEY_LOW; midi <= KEY_HIGH; midi++) {
-      const pc = midi % 12;
-      const label = NAMES[pc] + ' ' + (Math.floor(midi / 12) - 1);
-      parts.push('<button type="button" class="pkey ' + (BLACK.has(pc) ? 'is-black' : 'is-white') + '" data-midi-key="' + midi + '" aria-label="' + label + '"></button>');
+    for (let base = KEY_LOW; base <= KEY_HIGH; base++) {
+      const pc = base % 12;
+      parts.push('<button type="button" class="pkey ' + (BLACK.has(pc) ? 'is-black' : 'is-white') + '" data-base-midi="' + base + '"></button>');
     }
     strip.innerHTML = parts.join('');
-    for (const el of strip.querySelectorAll('[data-midi-key]')) keyFor.set(Number(el.dataset.midiKey), el);
+    const stripKeys = [...strip.querySelectorAll('[data-base-midi]')];
+    // The strip follows the shared keyboard octave: each key keeps its place
+    // and its color, and its note, label and marker move by whole octaves.
+    paintStrip = (octave) => {
+      keyFor.clear();
+      for (const el of stripKeys) {
+        const midi = midiAt(Number(el.dataset.baseMidi), octave);
+        const label = NAMES[midi % 12] + ' ' + (Math.floor(midi / 12) - 1);
+        el.dataset.midiKey = String(midi);
+        el.setAttribute('aria-label', label);
+        keyFor.set(midi, el);
+      }
+      strip.setAttribute('aria-label', 'Keyboard, ' + rangeLabel(STRIP_LOW, STRIP_HIGH, octave));
+    };
+    paintStrip(keyboardOctave.octave);
+    const octaveBox = app.querySelector('[data-plug-foot] [data-keys-octave]');
+    if (octaveBox) mountOctaveControls(octaveBox, STRIP_LOW, STRIP_HIGH);
     let held = null;
+    let heldKey = null;
     let tapOff = 0;
     const release = () => {
       clearTimeout(tapOff);
@@ -352,7 +370,10 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
       if (held == null) return;
       noteUp?.(held);
       mark(held, false);
+      // The octave may have moved while the key was held.
+      heldKey?.classList.remove('is-down');
       held = null;
+      heldKey = null;
     };
     // Where on the key the pointer landed sets the velocity: soft at the top.
     const velocityAt = (key, clientY) => {
@@ -362,6 +383,7 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     const press = (key, velocity) => {
       release();
       held = Number(key.dataset.midiKey);
+      heldKey = key;
       noteDown?.(held, velocity);
       mark(held, true);
     };
@@ -440,7 +462,8 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
       const midi = noteMidi(on);
       for (const el of keyFor.values()) el.classList.toggle('is-pitch', Number(el.dataset.midiKey) === midi);
     };
-    new MutationObserver(sync).observe(pitchKeys, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+    new MutationObserver(sync).observe(pitchKeys, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'data-note'] });
+    keyboardOctave.subscribe((octave) => { paintStrip(octave); sync(); });
     sync();
   }
   function mark(midi, on) {

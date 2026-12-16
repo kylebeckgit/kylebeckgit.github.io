@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { noteForKey, isTypingTarget, parseMidi, midiName, midiToHz, installKeys, connectMidi, midiSupported } from './play-input.js';
 
-test('the piano row maps from C4', () => {
-  assert.equal(noteForKey('KeyA'), 60);
-  assert.equal(noteForKey('KeyW'), 61);
-  assert.equal(noteForKey('KeyH'), 69);
-  assert.equal(noteForKey('Semicolon'), 76);
-  assert.equal(noteForKey('KeyA', -1), 48);
+test('the piano row maps from C3, the low C of the key strip', () => {
+  assert.equal(noteForKey('KeyA'), 48);
+  assert.equal(noteForKey('KeyW'), 49);
+  assert.equal(noteForKey('KeyH'), 57);
+  assert.equal(noteForKey('Semicolon'), 64);
+  assert.equal(noteForKey('KeyA', -1), 36);
   assert.equal(noteForKey('KeyQ'), null);
   assert.equal(midiName(69), 'A4');
   assert.equal(midiName(61), 'C#4');
@@ -48,7 +48,7 @@ test('keys strike once per press, ignore repeats, modifiers and fields, and shif
   t.fire('keydown', { code: 'KeyX' });
   t.fire('keydown', { code: 'KeyH' });
   t.fire('blur', {});
-  assert.deepEqual(log, ['d60', 'u60', 'd81', 'u81']);
+  assert.deepEqual(log, ['d48', 'u48', 'd69', 'u69']);
 });
 
 test('MIDI is feature-detected and listens on every input', async () => {
