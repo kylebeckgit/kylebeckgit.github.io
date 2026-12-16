@@ -129,12 +129,20 @@ export function mount(root) {
   const presetLabel = (preset) => (preset.id === 'string' ? 'Harmonic' : preset.label);
   root.querySelector('[data-presets]').innerHTML = PRESETS.map((preset) => `<option value="${preset.id}">${presetLabel(preset)}</option>`).join('');
   const keysBox = root.querySelector('[data-keys]');
+  // The pressed key stays in place, so its name changes with the octave.
+  // Assigned once the play pitch exists; an octave shift before that has no selection.
+  let followSelection = () => {};
   const paintDesignerKeys = (octave) => {
     // Keep the pressed state across a shift by position, not by name.
     const before = [...keysBox.querySelectorAll('[data-note]')];
     const pressedAt = before.findIndex((key) => key.getAttribute('aria-pressed') === 'true');
+    const previousName = pressedAt >= 0 ? before[pressedAt].dataset.note : '';
     keysBox.innerHTML = designerNotes(octave).map((name) => `<button type="button" class="btn key" data-note="${name}">${name.replace('#', '♯')}</button>`).join('');
-    if (pressedAt >= 0) keysBox.querySelectorAll('[data-note]')[pressedAt]?.setAttribute('aria-pressed', 'true');
+    const next = pressedAt >= 0 ? keysBox.querySelectorAll('[data-note]')[pressedAt] : null;
+    if (next) next.setAttribute('aria-pressed', 'true');
+    const name = next?.dataset.note || '';
+    // The strip marker follows this name, so the sounding pitch has to follow too.
+    if (name && name !== previousName) followSelection(name);
   };
   paintDesignerKeys(keyboardOctave.octave);
   // Octave arrows and range label, hidden with the keys on the plugin panel.
@@ -927,6 +935,12 @@ export function mount(root) {
   const objectLoad = root.querySelector('[data-object-load]');
   const chosenObject = () => objectById(objectSelect?.value || '');
   let loadedObject = null;
+  followSelection = (name) => {
+    const hz = noteFrequency(name);
+    state.note = name;
+    state.hearFundamental = playedFundamental(state.controls?.pitchScale, hz);
+    state.playReferenceHz = noteReferenceHz(loadedObject, state.hearFundamental);
+  };
   const setPlayPitch = (object) => {
     loadedObject = object?.refHz > 0 ? object : null;
     state.soundObjectId = object?.id || '';

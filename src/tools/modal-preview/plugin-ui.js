@@ -348,12 +348,21 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     // The strip follows the shared keyboard octave: each key keeps its place
     // and its color, and its note, label and marker move by whole octaves.
     paintStrip = (octave) => {
+      // The highlight belongs to the sounding MIDI. After the labels move,
+      // release clears the key that still plays that note.
+      const heldMidis = new Set();
+      for (const el of stripKeys) {
+        if (!el.classList.contains('is-down')) continue;
+        const midi = Number(el.dataset.midiKey);
+        if (Number.isFinite(midi)) heldMidis.add(midi);
+      }
       keyFor.clear();
       for (const el of stripKeys) {
         const midi = midiAt(Number(el.dataset.baseMidi), octave);
         const label = NAMES[midi % 12] + ' ' + (Math.floor(midi / 12) - 1);
         el.dataset.midiKey = String(midi);
         el.setAttribute('aria-label', label);
+        el.classList.toggle('is-down', heldMidis.has(midi));
         keyFor.set(midi, el);
       }
       strip.setAttribute('aria-label', 'Keyboard, ' + rangeLabel(STRIP_LOW, STRIP_HIGH, octave));
