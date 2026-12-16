@@ -12,7 +12,7 @@ import { checkTheme, isStockAccentHex, isStockSourceHex, survivingStockAccents, 
 import { bindChipGraphics, recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
-import { decodeSlots, renderSlotPreview } from './slot-preview.js';
+import { openSlotPack, renderSlotPreview } from './slot-preview.js';
 import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
 import { listZip } from './zip.js';
@@ -142,6 +142,19 @@ function hueDist(a, b) {
   const d = Math.abs(a - b) % 360;
   return Math.min(d, 360 - d);
 }
+
+test('the second named colour is the accent', () => {
+  const forest = buildPalette('forest green with gold');
+  assert.ok(hueDist(hue(forest.colors['Knob-Mid']), 46) < 18, `knob hue ${hue(forest.colors['Knob-Mid'])}`);
+  assert.ok(hueDist(hue(forest.colors['Knob-Highlight']), 46) < 18, `highlight hue ${hue(forest.colors['Knob-Highlight'])}`);
+  assert.ok(hueDist(hue(forest.colors['Module Panel']), 130) < 25, `panel hue ${hue(forest.colors['Module Panel'])}`);
+  const copper = buildPalette('cool charcoal with a copper grid in the editor');
+  assert.ok(hueDist(hue(copper.colors['Knob-Mid']), 22) < 18);
+  const purple = buildPalette('dark purple');
+  assert.ok(hueDist(hue(purple.colors['Knob-Mid']), hue(purple.colors['Module Panel'])) < 25);
+  const terracotta = buildPalette('warm terracotta');
+  assert.ok(hueDist(hue(terracotta.colors['Knob-Mid']), 16) < 20);
+});
 
 test('installers keep the old theme if the copy fails', () => {
   const mac = macInstaller('Charcoal Copper');
@@ -451,9 +464,25 @@ print(json.dumps({'tile': worst, 'regions': regions}))
   }
 });
 
+test('slot pack opens whether or not the server already ungzipped it', async () => {
+  const gz = await readFile(new URL('../../../public/design-zebra-theme/slotmask/slots.bin.gz', import.meta.url));
+  const fromGzip = await openSlotPack(gz);
+  const inflated = gunzipSync(gz);
+  assert.equal(inflated[0], 0x34);
+  const fromRaw = await openSlotPack(inflated);
+  assert.equal(fromGzip.width, 1300);
+  assert.equal(fromGzip.height, 910);
+  assert.equal(fromGzip.slots.length, 52);
+  assert.equal(fromRaw.slots.length, fromGzip.slots.length);
+  assert.equal(fromRaw.slots[0].key, fromGzip.slots[0].key);
+  assert.equal(fromRaw.slots[0].alpha.length, fromGzip.slots[0].alpha.length);
+  assert.equal(fromRaw.slots[0].alpha[0], fromGzip.slots[0].alpha[0]);
+  assert.equal(fromRaw.slots.at(-1).key, fromGzip.slots.at(-1).key);
+});
+
 test('slot composite matches the real Zebra captures', async () => {
-  const packed = gunzipSync(await readFile(new URL('../../../public/design-zebra-theme/slotmask/slots.bin.gz', import.meta.url)));
-  const decoded = decodeSlots(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength));
+  const gz = await readFile(new URL('../../../public/design-zebra-theme/slotmask/slots.bin.gz', import.meta.url));
+  const decoded = await openSlotPack(gz);
   const baselineRaw = await exec('python3', ['-c', `
 import sys
 from PIL import Image
@@ -501,7 +530,7 @@ print(json.dumps({name: worst(*box) for name, box in areas.items()}))
     await rm(dir, { recursive: true, force: true });
     const report = JSON.parse(compared.stdout);
     for (const [name, err] of Object.entries(report)) {
-      assert.ok(err < 12, `${prompt} ${name} worst tile ${err.toFixed(2)}`);
+      assert.ok(err < 6, `${prompt} ${name} worst tile ${err.toFixed(2)}`);
     }
   }
 });

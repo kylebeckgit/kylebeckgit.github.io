@@ -2,7 +2,13 @@
  * Rebuild a Zebra window from the slot masks.
  * Each slot is a linear coverage solved from its flat test colour, so
  * overlapping layers add: pixel += alpha * (newColour - baselineColour).
+ * Module Panel and Module Panel Inv are gradients. The slot test painted
+ * both stops the same green, so the stored coverage attributes the whole
+ * gradient to the parent. The baseline still shows where the grey child
+ * stop sits, and the preview blends to that stop.
  */
+
+import { retintHex } from './color.js';
 
 const WIDTH = 1300;
 const HEIGHT = 910;
@@ -40,25 +46,128 @@ function channel(hex, index) {
   return parseInt(String(hex).slice(index, index + 2), 16);
 }
 
+/** Child stop of the gradient, measured on the Charcoal capture. */
+const GRADIENT_CHILD = {
+  'Module Panel': [0x43, 0x44, 0x45],
+  'Module Panel Inv': [0x44, 0x45, 0x46],
+};
+
+function sourceHex(source) {
+  return source.map((channel) => channel.toString(16).padStart(2, '0')).join('') + 'ff';
+}
+
+/**
+ * The browser may receive slots.bin.gz still compressed, or already inflated
+ * because the server set Content-Encoding: gzip. GitHub Pages does either,
+ * depending on the asset. The gzip magic bytes decide.
+ */
+export async function openSlotPack(bytes) {
+  const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const compressed = input.length >= 2 && input[0] === 0x1f && input[1] === 0x8b;
+  const packed = compressed
+    ? new Uint8Array(await new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+    : input;
+  return decodeSlots(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength));
+}
+
+function addFlat(out, width, slot, next) {
+  const dr = next[0] - slot.source[0];
+  const dg = next[1] - slot.source[1];
+  const db = next[2] - slot.source[2];
+  const { xs, ys, alpha } = slot;
+  for (let k = 0; k < alpha.length; k += 1) {
+    const coverage = alpha[k] / 255;
+    const i = (ys[k] * width + xs[k]) * 3;
+    out[i] += dr * coverage;
+    out[i + 1] += dg * coverage;
+    out[i + 2] += db * coverage;
+  }
+}
+
+/** Blend the parent colour toward its grey child stop, matching the baseline pixel. */
+function addGradient(out, baseline, width, slot, next, childNext, skip) {
+  const Sp = slot.source;
+  const Sc = GRADIENT_CHILD[slot.key];
+  const { xs, ys, alpha } = slot;
+  for (let k = 0; k < alpha.length; k += 1) {
+    const pixel = ys[k] * width + xs[k];
+    if (skip && skip[pixel]) continue;
+    const i = pixel * 3;
+    const br = baseline[i];
+    const bg = baseline[i + 1];
+    const bb = baseline[i + 2];
+    let bestErr = 1e9;
+    let bestT = 0;
+    let bestS = 1;
+    for (let step = 0; step <= 20; step += 1) {
+      const t = step / 20;
+      const mr = Sp[0] + (Sc[0] - Sp[0]) * t;
+      const mg = Sp[1] + (Sc[1] - Sp[1]) * t;
+      const mb = Sp[2] + (Sc[2] - Sp[2]) * t;
+      const denom = mr * mr + mg * mg + mb * mb + 1e-6;
+      let shade = (br * mr + bg * mg + bb * mb) / denom;
+      if (shade < 0) shade = 0;
+      else if (shade > 1.4) shade = 1.4;
+      const err = (Math.abs(br - shade * mr) + Math.abs(bg - shade * mg) + Math.abs(bb - shade * mb)) / 3;
+      if (err < bestErr) {
+        bestErr = err;
+        bestT = t;
+        bestS = shade;
+      }
+    }
+    let dr;
+    let dg;
+    let db;
+    if (bestErr < 5) {
+      const mixSr = Sp[0] + (Sc[0] - Sp[0]) * bestT;
+      const mixSg = Sp[1] + (Sc[1] - Sp[1]) * bestT;
+      const mixSb = Sp[2] + (Sc[2] - Sp[2]) * bestT;
+      const mixNr = next[0] + (childNext[0] - next[0]) * bestT;
+      const mixNg = next[1] + (childNext[1] - next[1]) * bestT;
+      const mixNb = next[2] + (childNext[2] - next[2]) * bestT;
+      dr = bestS * (mixNr - mixSr);
+      dg = bestS * (mixNg - mixSg);
+      db = bestS * (mixNb - mixSb);
+    } else {
+      const coverage = alpha[k] / 255;
+      dr = (next[0] - Sp[0]) * coverage;
+      dg = (next[1] - Sp[1]) * coverage;
+      db = (next[2] - Sp[2]) * coverage;
+    }
+    out[i] += dr;
+    out[i + 1] += dg;
+    out[i + 2] += db;
+  }
+}
+
 /** RGB bytes in, RGB bytes out. Baseline is the Charcoal window the masks were measured on. */
 export function renderSlotPreview(baseline, width, height, slots, colors) {
   const out = new Float32Array(baseline.length);
   for (let i = 0; i < baseline.length; i += 1) out[i] = baseline[i];
+  const panel = slots.find((slot) => slot.key === 'Module Panel');
+  let panelCoverage = null;
+  if (panel) {
+    panelCoverage = new Uint8Array(width * height);
+    for (let k = 0; k < panel.alpha.length; k += 1) {
+      if (panel.alpha[k] > 12) panelCoverage[panel.ys[k] * width + panel.xs[k]] = 1;
+    }
+  }
   for (const slot of slots) {
     const hex = colors[slot.key];
     if (!hex || hex.length < 6) continue;
-    const dr = channel(hex, 0) - slot.source[0];
-    const dg = channel(hex, 2) - slot.source[1];
-    const db = channel(hex, 4) - slot.source[2];
-    if (!dr && !dg && !db) continue;
-    const { xs, ys, alpha } = slot;
-    for (let k = 0; k < alpha.length; k += 1) {
-      const coverage = alpha[k] / 255;
-      const i = (ys[k] * width + xs[k]) * 3;
-      out[i] += dr * coverage;
-      out[i + 1] += dg * coverage;
-      out[i + 2] += db * coverage;
+    const next = [channel(hex, 0), channel(hex, 2), channel(hex, 4)];
+    if (next[0] === slot.source[0] && next[1] === slot.source[1] && next[2] === slot.source[2]) continue;
+    const childSource = GRADIENT_CHILD[slot.key];
+    if (!childSource) {
+      addFlat(out, width, slot, next);
+      continue;
     }
+    const childHex = retintHex(sourceHex(slot.source), hex, childSource.map((part) => part.toString(16).padStart(2, '0')).join('') + 'ff');
+    const childNext = [channel(childHex, 0), channel(childHex, 2), channel(childHex, 4)];
+    // Inv's isolated test also lights pixels the panel gradient already owns.
+    // Adding both paints the envelope grounds too far toward the theme hue.
+    const skip = slot.key === 'Module Panel Inv' ? panelCoverage : null;
+    addGradient(out, baseline, width, slot, next, childNext, skip);
   }
   const bytes = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i += 1) {

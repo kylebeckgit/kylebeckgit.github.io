@@ -153,6 +153,13 @@ export function readIntent(text, previous) {
     base.gridExplicit = Boolean(roles.grid);
     base.gridHue = roles.grid ? HUES[roles.grid] : base.surfaceHue;
     base.gridSat = roles.grid ? 0.5 : 0.22;
+    const accentWord = named.find((word) => word !== surfaceWord && !usedByRole.has(word));
+    if (!roles.grid && accentWord) {
+      base.gridExplicit = true;
+      base.gridWord = accentWord;
+      base.gridHue = HUES[accentWord];
+      base.gridSat = NEUTRAL.has(accentWord) ? 0.12 : 0.5;
+    }
     base.light = LIGHT_WORDS.has(surfaceWord) || /\b(light theme|paper|white panels)\b/.test(raw);
     if (/\bdark\b/.test(raw)) base.light = false;
   }

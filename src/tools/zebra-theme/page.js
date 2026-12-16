@@ -1,11 +1,11 @@
 /** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
 
 import { buildPalette } from './palette.js';
-import { dominantColors, drawRecolored, loadCapture } from './preview.js';
-import { decodeSlots, paintSlotImageData } from './slot-preview.js';
+import { dominantColors, loadCapture } from './preview.js';
+import { openSlotPack, paintSlotImageData } from './slot-preview.js';
 
 const GRANT_KEY = 'zebra-theme-grant';
-const CAPTURE = '/design-zebra-theme/capture.webp';
+const SLOT_ERROR = 'The Zebra slot masks did not load, so the preview cannot be drawn.';
 const SAMPLE_PREVIEWS = new Map([
   ['cool charcoal with a copper grid in the editor', '/design-zebra-theme/samples/charcoal.png'],
   ['warm terracotta', '/design-zebra-theme/samples/terracotta.png'],
@@ -35,8 +35,8 @@ export function boot(doc = document) {
   const before = root.querySelector('[data-before]');
   const after = root.querySelector('[data-after]');
   const steps = root.querySelector('[data-steps]');
-  let capture = null;
   let slotView = null;
+  let slotError = '';
   let painted = false;
   let current = null;
   let sample = true;
@@ -76,20 +76,18 @@ export function boot(doc = document) {
       canvas.hidden = false;
       if (fallback) fallback.hidden = true;
       painted = true;
-      return;
+      return true;
     }
     if (drawSlots(canvas, palette.colors)) {
       canvas.hidden = false;
       if (fallback) fallback.hidden = true;
       painted = true;
-      return;
+      return true;
     }
-    if (capture) {
-      drawRecolored(canvas, capture, palette.preview);
-      canvas.hidden = false;
-      if (fallback) fallback.hidden = true;
-      painted = true;
-    }
+    painted = false;
+    if (canvas) canvas.hidden = true;
+    if (fallback) fallback.hidden = true;
+    return false;
   };
 
   const turn = (who, text) => {
@@ -130,10 +128,14 @@ export function boot(doc = document) {
     if (!text) { say('Type what you want it to look like.'); return; }
     say('Making the preview.');
     try {
+      await slotsReady;
       const palette = await paletteFor(text, null, opts);
       const sampleUrl = !opts.imageFirst && SAMPLE_PREVIEWS.get(text.toLowerCase());
       const photo = sampleUrl ? await loadCapture(sampleUrl) : null;
-      paint({ ...palette, description: text }, photo);
+      if (!paint({ ...palette, description: text }, photo)) {
+        say(slotError || SLOT_ERROR);
+        return;
+      }
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
     } catch (error) {
@@ -146,6 +148,7 @@ export function boot(doc = document) {
     if (!text || !current) { say('Make a preview first.'); return; }
     say('Updating the preview.');
     try {
+      await slotsReady;
       const previous = current;
       const shown = painted && canvas && canvas.width > 300 ? (() => {
         const copy = doc.createElement('canvas');
@@ -158,37 +161,42 @@ export function boot(doc = document) {
       if (sample) setLog([['you', current.description], ['tool', 'Preview ready.']]);
       log.append(turn('you', text), turn('tool', 'Updated.'));
       sample = false;
-      paint({ ...palette, description: text });
-      if (before && after && capture) {
-        if (shown) {
-          before.width = shown.width;
-          before.height = shown.height;
-          before.getContext('2d').drawImage(shown, 0, 0);
-        } else drawRecolored(before, capture, previous.preview);
-        if (!drawSlots(after, palette.colors)) drawRecolored(after, capture, palette.preview);
-        before.hidden = false;
-        after.hidden = false;
-        root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
-        const caps = root.querySelectorAll('[data-cap]');
-        if (caps[0]) caps[0].textContent = `after “${previous.description}”`;
-        if (caps[1]) caps[1].textContent = `after “${text}”`;
+      if (!paint({ ...palette, description: text })) {
+        say(slotError || SLOT_ERROR);
+        return;
       }
-      if (steps && capture) {
+      if (before && after && shown) {
+        before.width = shown.width;
+        before.height = shown.height;
+        before.getContext('2d').drawImage(shown, 0, 0);
+        if (drawSlots(after, palette.colors)) {
+          before.hidden = false;
+          after.hidden = false;
+          root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
+          const caps = root.querySelectorAll('[data-cap]');
+          if (caps[0]) caps[0].textContent = `after “${previous.description}”`;
+          if (caps[1]) caps[1].textContent = `after “${text}”`;
+        }
+      }
+      if (steps) {
         const figures = [...steps.querySelectorAll('figure')];
         const last = figures[figures.length - 1];
         if (last) {
           let shot = last.querySelector('canvas');
           if (!shot) {
             shot = doc.createElement('canvas');
-            last.querySelector('img')?.replaceWith(shot);
+            const img = last.querySelector('img');
+            if (img) img.replaceWith(shot);
+            else last.prepend(shot);
           }
-          if (!drawSlots(shot, palette.colors)) drawRecolored(shot, capture, palette.preview);
-          const caption = last.querySelector('figcaption');
-          if (caption) {
-            caption.replaceChildren();
-            const strong = doc.createElement('b');
-            strong.textContent = text;
-            caption.append(strong);
+          if (drawSlots(shot, palette.colors)) {
+            const caption = last.querySelector('figcaption');
+            if (caption) {
+              caption.replaceChildren();
+              const strong = doc.createElement('b');
+              strong.textContent = text;
+              caption.append(strong);
+            }
           }
         }
       }
@@ -347,11 +355,12 @@ export function boot(doc = document) {
 
   const slotsReady = Promise.all([
     loadCapture(SLOT_BASELINE),
-    fetch(SLOT_PACK).then((res) => res.arrayBuffer()),
+    fetch(SLOT_PACK).then((res) => {
+      if (!res.ok) throw new Error(SLOT_ERROR);
+      return res.arrayBuffer();
+    }),
   ]).then(async ([image, packed]) => {
-    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const raw = await new Response(stream).arrayBuffer();
-    const decoded = decodeSlots(raw);
+    const decoded = await openSlotPack(packed);
     const scratch = doc.createElement('canvas');
     scratch.width = decoded.width;
     scratch.height = decoded.height;
@@ -365,16 +374,19 @@ export function boot(doc = document) {
       rgb[i + 2] = frame.data[p + 2];
     }
     slotView = { image, rgb, slots: decoded.slots, width: decoded.width, height: decoded.height };
-  }).catch(() => {});
+  }).catch(() => {
+    slotError = SLOT_ERROR;
+  });
 
   const requested = new URLSearchParams(location.search).get('prompt');
   const thenChange = new URLSearchParams(location.search).get('then');
   if (requested) prompt.value = requested;
-  Promise.all([loadCapture(CAPTURE), slotsReady]).then(async ([image]) => {
-    capture = image;
+  if (fallback) fallback.hidden = true;
+  say('Loading the preview.');
+  slotsReady.then(async () => {
     await show(prompt.value);
     if (thenChange) await change(thenChange);
-  }).catch(() => say('The preview picture did not load.'));
+  }).catch(() => say(SLOT_ERROR));
 
   if (api) {
     fetch(`${api}/config`).then((res) => res.json()).then((body) => { config = body; }).catch(() => {});
