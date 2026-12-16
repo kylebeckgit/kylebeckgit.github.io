@@ -40,13 +40,17 @@ export function publicMessage(error, { hasTheme = false } = {}) {
   return hasTheme ? "That didn't work. Your last theme is still here." : PREVIEW_FAILED_MESSAGE;
 }
 
-function codedApiError(body) {
+export function codedApiError(body) {
+  if (body?.error === 'polar') {
+    const error = new Error(body.detail || 'The membership check did not answer. Try again.');
+    error.code = 'polar';
+    return error;
+  }
   const detail = body?.detail;
   if (!detail || (body.error !== 'description' && body.error !== 'contrast')) return null;
   const error = new Error(detail);
   if (detail === LIGHT_THEME_MESSAGE) error.code = 'light';
   else if (detail === UNKNOWN_MESSAGE || detail === MEMBER_UNKNOWN_MESSAGE) error.code = 'unknown';
-  else if (body.error === 'polar') error.code = 'polar';
   else if (/hard to read/i.test(detail)) error.code = 'contrast';
   else return null;
   return error;
@@ -224,7 +228,7 @@ export function boot(doc = document) {
         const coded = codedApiError(body);
         if (coded) throw coded;
       } catch (error) {
-        if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'contrast') throw error;
+        if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'contrast' || error?.code === 'polar') throw error;
       }
     }
     return buildPalette(description, payload);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
-  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE, drawTheme, previewRequests, publicMessage,
+  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE, codedApiError, drawTheme, previewRequests, publicMessage,
 } from './page.js';
 
 function context({ failImage = false } = {}) {
@@ -29,6 +29,12 @@ function canvas({ failContext = false, failImage = false, width = 8, height = 8 
 }
 
 const view = { width: 2, height: 2, image: {}, rgb: new Uint8Array(12), slots: [] };
+
+test('a polar outage is shown as a retry, not an unknown description', () => {
+  const error = codedApiError({ error: 'polar', detail: 'The membership check did not answer. Try again.' });
+  assert.equal(error.code, 'polar');
+  assert.equal(publicMessage(error), 'The membership check did not answer. Try again.');
+});
 
 test('the description box and controls use the page font', async () => {
   const css = await readFile(new URL('../../styles/design-zebra-theme.css', import.meta.url), 'utf8');

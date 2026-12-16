@@ -148,7 +148,10 @@ export const PARSER_GUIDE = {
   modifiers: ['deep', 'dark', 'pale', 'bright', 'warm', 'cool', 'icy', 'midnight', 'dusty', 'rich', 'soft', 'muted'],
   finishes: Object.keys(FINISH),
   finishOf: FINISH,
-  nudges: ['warmer', 'cooler', 'colder', 'darker', 'lighter', 'brighter', 'dimmer', 'instead'],
+  nudges: ['warmer', 'cooler', 'colder', 'darker', 'lighter', 'brighter', 'dimmer'],
+  shownParts: ['panels', 'knobs', 'lettering', 'grid', 'accents'],
+  colorSample: ['charcoal', 'grey', 'navy', 'blue', 'teal', 'green', 'red', 'copper', 'brass', 'purple', 'sand', 'gold'],
+  materials: ['brass', 'copper', 'steel', 'bronze', 'gold'],
   examples: [
     'cool charcoal with a copper grid in the editor',
     'warm terracotta',
@@ -791,17 +794,21 @@ export function buildPalette(description, options = {}) {
   const displayBg = baseColours['Module Display BG'];
   const display = composite(displayBg, panel);
 
-  const whiteKnobs = intent.knobWord === 'white';
-  const gridSeparate = !whiteKnobs && intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
+  const neutralKnobs = intent.knobWord === 'white' || intent.knobWord === 'paper';
+  const neutralLetter = intent.letterWord === 'white' || intent.letterWord === 'paper';
+  const nearWhite = () => hslToRgb(210, 0.03, 0.9);
+  const gridSeparate = !neutralKnobs && intent.accentWord && intent.gridWord && intent.accentWord !== intent.gridWord && intent.knobHue != null;
   const accentHue = gridSeparate ? intent.knobHue : intent.gridHue;
   const accentSat = clamp(Math.max(intent.gridSat, 0.48), 0.42, 0.72);
   const letterHue = intent.letterWord ? intent.letterHue : accentHue;
   const letterSat = intent.letterWord ? 0.2 : (intent.light ? 0.06 : 0.14);
   const letterPreferLight = !intent.light;
-  let label = fitAgainst(letterHue, letterSat, panel, 4.6, letterPreferLight);
-  if (wcag(label, bottom) < 4.6) label = fitAgainst(letterHue, letterSat, wcag(label, bottom) < wcag(label, panel) ? bottom : panel, 4.6, letterPreferLight);
-  for (let i = 0; i < 12 && (wcag(label, panel) < 4.55 || wcag(label, bottom) < 4.55); i++) {
-    label = label.map((channel) => (letterPreferLight ? channel + (255 - channel) * 0.15 : channel * 0.85));
+  let label = neutralLetter ? nearWhite() : fitAgainst(letterHue, letterSat, panel, 4.6, letterPreferLight);
+  if (!neutralLetter && wcag(label, bottom) < 4.6) label = fitAgainst(letterHue, letterSat, wcag(label, bottom) < wcag(label, panel) ? bottom : panel, 4.6, letterPreferLight);
+  if (!neutralLetter) {
+    for (let i = 0; i < 12 && (wcag(label, panel) < 4.55 || wcag(label, bottom) < 4.55); i++) {
+      label = label.map((channel) => (letterPreferLight ? channel + (255 - channel) * 0.15 : channel * 0.85));
+    }
   }
   const labelAlpha = Math.max(alphaOf('Module-Label White'), wcag(label, panel) < 4.6 ? 255 : 230);
   paint(colors, 'Module-Label White', label, labelAlpha);
@@ -815,9 +822,9 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Tooltip', max, 255);
   paint(colors, 'Zebra-Logo', max, alphaOf('Zebra-Logo'));
 
-  const knobHue = whiteKnobs ? accentHue : (intent.knobHue ?? accentHue);
+  const knobHue = neutralKnobs ? accentHue : (intent.knobHue ?? accentHue);
   const knob = fitAccent(knobHue, accentSat, panel, 3.15);
-  const knobBody = whiteKnobs ? hslToRgb(210, 0.03, 0.9) : knob;
+  const knobBody = neutralKnobs ? nearWhite() : knob;
   paint(colors, 'Knob-Mid', knobBody, 255);
   paint(colors, 'Knob-Volume', hslToRgb(accentHue, accentSat * 0.45, intent.light ? 0.62 : 0.3), 255);
 

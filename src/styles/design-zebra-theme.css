@@ -42,6 +42,8 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .how h2 { font-size:1.15rem; margin:0 0 .35rem; }
 .zebra-theme .how p, .zebra-theme .how ul { margin:.4rem 0; }
 .zebra-theme .how ul { padding-left:1.15rem; }
+.zebra-theme .how details { margin-top:.35rem; }
+.zebra-theme .how summary { cursor:pointer; font-weight:600; }
 .zebra-theme .block { padding:3.2rem 0; border-top:1px solid var(--line); }
 .zebra-theme .shead { display:flex; justify-content:space-between; align-items:flex-end; gap:2rem; margin-bottom:1.4rem; }
 .zebra-theme .shead p { margin:.35rem 0 0; color:var(--muted); }

@@ -284,19 +284,32 @@ test('paper lettering stays dark, and white knobs stay near-white', () => {
   for (const name of ['Grp-Osc-100', 'Grp-Filters-100', 'Knob-Osc-CM']) {
     assert.ok(hueDist(hue(knobs.colors[name]), 40) > 25, `${name} ${knobs.colors[name]}`);
   }
+  const paperKnobs = buildPalette('charcoal with paper knobs');
+  assert.ok(sat(paperKnobs.colors['Knob-Mid']) < 0.08, paperKnobs.colors['Knob-Mid']);
+  assert.ok(sat(paper.colors['Module-Label White']) < 0.08, paper.colors['Module-Label White']);
 });
 
 test('the how it works list is the parser vocabulary', async () => {
   const page = await readFile(new URL('../../pages/design-zebra-theme.astro', import.meta.url), 'utf8');
   assert.equal([...page.matchAll(/data-word="[^"]+"/g)].length, 0);
-  assert.match(page, /PARSER_GUIDE\.parts\.map/);
+  assert.match(page, /PARSER_GUIDE\.shownParts\.map/);
+  assert.match(page, /PARSER_GUIDE\.colorSample\.map/);
   assert.match(page, /PARSER_GUIDE\.colors\.map/);
   assert.match(page, /PARSER_GUIDE\.lightColors\.map/);
   assert.match(page, /PARSER_GUIDE\.modifiers\.map/);
   assert.match(page, /PARSER_GUIDE\.finishes\.map/);
+  assert.match(page, /PARSER_GUIDE\.materials\.map/);
   assert.match(page, /PARSER_GUIDE\.nudges\.map/);
-  assert.match(page, /PARSER_GUIDE\.examples\.map/);
+  assert.match(page, /PARSER_GUIDE\.examples\.slice/);
+  assert.match(page, /PARSER_GUIDE\.parts\.flatMap/);
   assert.doesNotMatch(page, /walnut/i);
+  assert.equal(PARSER_GUIDE.nudges.includes('instead'), false);
+  assert.equal(PARSER_GUIDE.colorSample.includes('gray'), false);
+  assert.equal(PARSER_GUIDE.colorSample.includes('grey'), true);
+  for (const word of PARSER_GUIDE.colorSample) assert.equal(buildPalette(word).report.ok, true, word);
+  for (const word of PARSER_GUIDE.materials) assert.equal(buildPalette(word).report.ok, true, word);
+  const accents = buildPalette('charcoal with cyan accents');
+  assert.equal(accents.intent.accentWord, 'cyan');
   const follows = [...page.matchAll(/data-follow="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(follows, ['more red', 'less blue']);
   const previous = buildPalette('teal').intent;
