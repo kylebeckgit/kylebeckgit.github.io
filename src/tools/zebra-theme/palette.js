@@ -266,6 +266,11 @@ export function readIntent(text, previous) {
       useSurface(base, surfaceWord);
       base.warm = /\bwarm/.test(raw);
       base.knobHue = null;
+      base.knobWord = '';
+      base.accentWord = '';
+      base.fromImage = false;
+      base.imageSurface = '';
+      base.imageAccent = '';
       base.letterHue = null;
       base.letterWord = '';
       base.gridExplicit = false;
@@ -281,6 +286,7 @@ export function readIntent(text, previous) {
       base.surfaceSat = clamp(base.surfaceSat + 0.18, 0.16, 0.4);
       base.gridHue = moveHue(base.gridHue, 34, 0.75);
       base.gridSat = clamp((base.gridSat || 0.4) + 0.1, 0.4, 0.7);
+      if (base.knobHue != null) base.knobHue = moveHue(base.knobHue, 34, 0.75);
     }
     if (/\b(cooler|colder)\b/.test(raw)) {
       const next = nudgeChannels(base.surfaceHue, base.surfaceSat, -16, 0, 18);
@@ -289,6 +295,9 @@ export function readIntent(text, previous) {
       const grid = nudgeChannels(base.gridHue, base.gridSat || 0.2, -10, 0, 12);
       base.gridHue = grid.hue;
       base.gridSat = grid.sat;
+      if (base.knobHue != null) {
+        base.knobHue = nudgeChannels(base.knobHue, base.gridSat || 0.2, -10, 0, 12).hue;
+      }
     }
     if (/\bdarker\b/.test(raw) || /\bdimmer\b/.test(raw)) base.lightBias -= 4;
     if (/\blighter\b/.test(raw) || /\bbrighter\b/.test(raw)) base.lightBias += 6;
@@ -317,8 +326,12 @@ export function readIntent(text, previous) {
   }
 
   if (roleOnly && roles.grid && base.gridWord && base.gridWord !== roles.grid) {
-    base.accentWord = base.accentWord || base.gridWord;
+    base.accentWord = !base.accentWord || base.accentWord === base.gridWord ? base.gridWord : base.accentWord;
     if (base.knobHue == null) base.knobHue = base.gridHue;
+  } else if (roles.grid && !roleOnly) {
+    base.knobHue = null;
+    base.accentWord = accentWord && accentWord !== roles.grid ? accentWord : '';
+    base.fromImage = false;
   }
   if (roles.grid) {
     base.gridExplicit = true;
@@ -333,7 +346,11 @@ export function readIntent(text, previous) {
     base.letterHue = HUES[roles.letter];
     base.letterWord = roles.letter;
   }
-  if (roles.knob) base.knobHue = HUES[roles.knob];
+  if (roles.knob) {
+    base.knobHue = HUES[roles.knob];
+    base.knobWord = roles.knob;
+    base.fromImage = false;
+  }
   if (/\bcool\b/.test(raw) && !relative) {
     base.surfaceHue = moveHue(base.surfaceHue, 208, isNeutral(base.surfaceWord) ? 0.8 : 0.35);
     base.surfaceSat = clamp(base.surfaceSat - 0.02, 0.05, 0.45);
@@ -361,6 +378,7 @@ export function readIntent(text, previous) {
 function shiftHue(base, target, amount, satStep) {
   base.surfaceHue = moveHue(base.surfaceHue, target, amount);
   base.gridHue = moveHue(base.gridHue, target, amount * 0.65);
+  if (base.knobHue != null) base.knobHue = moveHue(base.knobHue, target, amount * 0.65);
   base.surfaceSat = clamp(base.surfaceSat + satStep, 0.05, 0.45);
   base.gridSat = clamp((base.gridSat || 0.3) + satStep, 0.12, 0.72);
 }
@@ -419,9 +437,14 @@ function nearestWord(hue, sat) {
 export function themeNameFrom(intent, text) {
   const raw = String(text || '').toLowerCase();
   const word = intent.surfaceWord || wordsOf(raw).slice(0, 2).join(' ') || 'Custom';
-  if (intent.fromImage && intent.imageSurface) {
+  if (intent.fromImage && intent.imageSurface && !intent.gridWord) {
     const accent = intent.imageAccent && intent.imageAccent !== intent.imageSurface ? ` ${titleCase(intent.imageAccent)}` : '';
     return `${titleCase(intent.imageSurface)}${accent}`;
+  }
+  if (intent.fromImage && intent.imageSurface && intent.gridWord
+    && intent.gridWord !== intent.imageSurface && intent.gridWord !== intent.imageAccent) {
+    const accent = intent.imageAccent && intent.imageAccent !== intent.imageSurface ? `${titleCase(intent.imageAccent)} ` : '';
+    return `${titleCase(intent.imageSurface)} ${accent}${titleCase(intent.gridWord)} Grid`;
   }
   if (intent.accentWord && intent.gridWord && intent.surfaceWord
     && intent.accentWord !== intent.gridWord && intent.accentWord !== intent.surfaceWord) {

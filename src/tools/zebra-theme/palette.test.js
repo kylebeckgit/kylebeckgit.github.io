@@ -216,6 +216,16 @@ test('grey names stay grey and gallery phrases build', () => {
   const oliveGrid = buildPalette('navy blue grid', { previous: olive.intent });
   assert.equal(oliveGrid.theme_name, 'Olive Rust Navy Grid');
   assert.ok(hueDist(hue(oliveGrid.colors['Module Panel']), hue(olive.colors['Module Panel'])) < 3);
+  const replaced = buildPalette('purple instead', { previous: teal.intent });
+  const afterGrid = buildPalette('navy blue grid', { previous: replaced.intent });
+  assert.equal(afterGrid.theme_name, 'Purple Navy');
+  assert.ok(!/mustard/i.test(afterGrid.theme_name));
+  const warmerKnobs = buildPalette('warmer', { previous: gridded.intent });
+  assert.ok(hueDist(hue(warmerKnobs.colors['Knob-Mid']), 34) < hueDist(hue(gridded.colors['Knob-Mid']), 34));
+  const pictured = buildPalette('white', { imageFirst: true, imageColors: ['#2a241c', '#c45a28', '#e8d7c4'] });
+  const picturedGrid = buildPalette('navy blue grid', { previous: pictured.intent });
+  assert.match(picturedGrid.theme_name, /Navy Grid/);
+  assert.notEqual(picturedGrid.theme_name, pictured.theme_name);
 });
 
 test('light themes stay off with a plain message', () => {
