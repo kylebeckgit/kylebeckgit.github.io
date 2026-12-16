@@ -12,34 +12,46 @@ function parseHex(hex) {
 }
 
 /**
- * Classify one Tau Ceti pixel. The capture is a cool charcoal UI with a cyan editor.
- * @returns {'back'|'panel'|'well'|'knob'|'label'|'max'|'grid'|'line'|'lfo'|'env'|'mseg'|'mapper'|'math'|'filter'|'osc'|''}
+ * Tau Ceti hues in the capture. Every one of these is repainted from the same
+ * palette slots that are written into the theme zip.
  */
 export function classifyPixel(r, g, b) {
   const [h, s, l] = rgbToHsl(r, g, b);
-  if (h >= 165 && h <= 215 && s >= 0.45 && l >= 0.35 && l <= 0.7) return 'env';
-  if (h >= 155 && h <= 215 && s >= 0.1 && l >= 0.26) return l >= 0.58 ? 'line' : 'grid';
-  if (h >= 70 && h <= 150 && s >= 0.28) return s >= 0.45 && l < 0.62 ? 'lfo' : 'osc';
-  if ((h >= 10 && h <= 50) && s >= 0.35) return l >= 0.55 ? 'math' : (h < 32 ? 'filter' : 'mseg');
-  if (h >= 250 && h <= 330 && s >= 0.18) return 'mapper';
-  if ((h >= 340 || h <= 15) && s >= 0.25 && l > 0.4) return 'math';
-  if (s < 0.22) {
-    if (l >= 0.72) return 'max';
-    if (l >= 0.55) return 'label';
-    if (l >= 0.28) return 'knob';
-    if (l >= 0.145) return 'panel';
-    if (l >= 0.11) return 'well';
-    return 'back';
+  const chromatic = s >= 0.32 || (s >= 0.18 && l >= 0.34 && l <= 0.72 && (h < 55 || (h >= 70 && h <= 230) || h >= 250));
+  if (chromatic) {
+    if (h >= 70 && h < 115) return 'lfo';
+    if (h >= 115 && h < 158) return 'osc';
+    if (h >= 158 && h <= 230) {
+      if (s >= 0.5 && l >= 0.32 && l <= 0.72) return 'env';
+      return l >= 0.6 ? 'line' : 'grid';
+    }
+    if (h >= 250 && h <= 345) return 'mapper';
+    if (h >= 8 && h < 55) return s >= 0.75 && l < 0.42 ? 'mseg' : 'filter';
+    if (h < 8 || h > 345) return 'math';
   }
-  return '';
+  if (l >= 0.78) return 'max';
+  if (l >= 0.52) return 'label';
+  if (l >= 0.3) return 'knob';
+  if (l >= 0.16) return 'panel';
+  if (l >= 0.09) return 'well';
+  return 'back';
 }
 
-function shade(roleHex, sourceL) {
-  const [r, g, b] = parseHex(roleHex);
-  const [h, s, l] = rgbToHsl(r, g, b);
-  const next = clamp(l + (sourceL - l) * 0.28, 0, 1);
-  const rgb = hslToRgb(h, s, next);
-  return rgb.map((channel) => clamp(Math.round(channel), 0, 255));
+function paintRole(role, sourceL, preview) {
+  const hex = preview[role] || preview.panel;
+  const [h, s, l] = rgbToHsl(...parseHex(hex));
+  const neutral = role === 'back' || role === 'well' || role === 'panel' || role === 'rack' || role === 'top';
+  const outL = clamp(l * (neutral ? 0.5 : 0.62) + sourceL * (neutral ? 0.5 : 0.38), 0, 1);
+  const outS = neutral ? s : Math.max(s, 0.4);
+  return hslToRgb(h, outS, outL).map((channel) => clamp(Math.round(channel), 0, 255));
+}
+
+/** One pixel, using the palette.preview map from the zip colors. */
+export function recolorRgb(r, g, b, preview) {
+  const role = classifyPixel(r, g, b);
+  const [, , sourceL] = rgbToHsl(r, g, b);
+  const [nr, ng, nb] = paintRole(role, sourceL, preview);
+  return [nr, ng, nb];
 }
 
 /** Recolor ImageData in place from a palette.preview map. */
@@ -47,15 +59,10 @@ export function recolorImageData(image, preview) {
   const data = image.data;
   const roles = preview;
   for (let i = 0; i < data.length; i += 4) {
-    const role = classifyPixel(data[i], data[i + 1], data[i + 2]);
-    const hex = role && roles[role];
-    if (!hex) continue;
-    const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-    const next = shade(hex, l);
-    const keep = s < 0.05 && l > 0.92 ? 0.35 : 1;
-    data[i] = Math.round(data[i] * (1 - keep) + next[0] * keep);
-    data[i + 1] = Math.round(data[i + 1] * (1 - keep) + next[1] * keep);
-    data[i + 2] = Math.round(data[i + 2] * (1 - keep) + next[2] * keep);
+    const [nr, ng, nb] = recolorRgb(data[i], data[i + 1], data[i + 2], roles);
+    data[i] = nr;
+    data[i + 1] = ng;
+    data[i + 2] = nb;
   }
   return image;
 }

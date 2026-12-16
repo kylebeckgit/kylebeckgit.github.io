@@ -107,7 +107,11 @@ async function design(body, env, fetchImpl) {
       sentence = text;
     }
   }
-  const palette = buildPalette(sentence, { previous, imageColors: body.imageColors });
+  const palette = buildPalette(sentence, {
+    previous,
+    imageColors: body.imageColors,
+    imageFirst: Boolean(body.imageFirst),
+  });
   return { ...palette, model, description: text };
 }
 

@@ -23,14 +23,6 @@ const LIGHT_WORDS = new Set(['white', 'ivory', 'cream', 'paper']);
 
 const ROLE_RE = /\b([a-z]+)\s+(grid|editor|knobs?|panels?|lettering|labels|text|letters)\b/g;
 
-const MOD_SEEDS = {
-  LFO: '9bd538ff',
-  Env: '2ab0e9ff',
-  MSEG: 'd95d00ff',
-  Mapper: 'ab649bff',
-  ModMath: 'd69c89ff',
-};
-
 const FAMILY_TIERS = {
   LFO: [['ModColour_LFO', null]],
   Env: [['ModColour_Envelope', null], ['ModColour_Env75', null], ['ModColour_Env50', null], ['ModColour_Env25', null]],
@@ -130,39 +122,38 @@ export function readIntent(text, previous) {
       if (!roles.grid) base.gridHue = base.surfaceHue;
     }
     if (/\bwarmer\b/.test(raw)) {
-      const next = blendHue(base.surfaceHue, base.surfaceSat, 26, 0.46, 0.62);
+      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, 22, -4, -18);
       base.surfaceHue = next.hue;
       base.surfaceSat = next.sat;
-      base.warm = true;
-      if (!base.gridExplicit) {
-        const grid = blendHue(base.gridHue, base.gridSat, 26, 0.46, 0.62);
-        base.gridHue = grid.hue;
-        base.gridSat = grid.sat;
-      }
+      const grid = nudgeChannels(base.gridHue, base.gridSat || 0.2, 16, -4, -12);
+      base.gridHue = grid.hue;
+      base.gridSat = grid.sat;
     }
     if (/\b(cooler|colder)\b/.test(raw)) {
-      const next = blendHue(base.surfaceHue, base.surfaceSat, 206, 0.2, 0.55);
+      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, -16, 0, 18);
       base.surfaceHue = next.hue;
-      base.surfaceSat = Math.max(0.06, next.sat - 0.04);
-      if (!base.gridExplicit) base.gridHue = next.hue;
+      base.surfaceSat = clamp(next.sat, 0.04, 0.55);
+      const grid = nudgeChannels(base.gridHue, base.gridSat || 0.2, -10, 0, 12);
+      base.gridHue = grid.hue;
+      base.gridSat = grid.sat;
     }
     if (/\bdarker\b/.test(raw) || /\bdimmer\b/.test(raw)) base.lightBias -= 4;
     if (/\blighter\b/.test(raw) || /\bbrighter\b/.test(raw)) base.lightBias += 6;
     for (const word of [...raw.matchAll(/\bmore ([a-z]+)/g)].map((m) => m[1])) {
       if (!(word in HUES)) continue;
-      const next = blendHue(base.surfaceHue, base.surfaceSat, HUES[word], 0.5, 0.7);
+      const pull = word === 'red' ? [28, -14, -8] : word === 'blue' ? [-10, 0, 22] : [18, -6, -8];
+      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, pull[0], pull[1], pull[2]);
       base.surfaceHue = next.hue;
       base.surfaceSat = next.sat;
-      const grid = blendHue(base.gridHue, base.gridSat || 0.3, HUES[word], 0.5, base.gridExplicit ? 0.35 : 0.7);
+      const grid = nudgeChannels(base.gridHue, base.gridSat || 0.3, pull[0] * 0.7, pull[1] * 0.7, pull[2] * 0.7);
       base.gridHue = grid.hue;
       base.gridSat = grid.sat;
-      if (word === 'red') base.surfaceWord = 'red';
     }
     for (const word of [...raw.matchAll(/\bless ([a-z]+)/g)].map((m) => m[1])) {
       if (!(word in HUES)) continue;
-      const next = blendHue(base.surfaceHue, base.surfaceSat, (HUES[word] + 180) % 360, 0.2, 0.4);
+      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, -12, 6, 10);
       base.surfaceHue = next.hue;
-      base.surfaceSat = clamp(next.sat - 0.05, 0.05, 0.5);
+      base.surfaceSat = clamp(next.sat - 0.03, 0.04, 0.55);
     }
   } else {
     base.surfaceWord = surfaceWord || 'charcoal';
@@ -207,13 +198,16 @@ export function readIntent(text, previous) {
   return base;
 }
 
-/** Blend two hues in RGB so "warmer" and "more red" move toward the color, not across the wheel. */
-function blendHue(fromHue, fromSat, toHue, toSat, t) {
-  const a = hslToRgb(fromHue, Math.max(fromSat, 0.12), 0.42);
-  const b = hslToRgb(toHue, toSat, 0.42);
-  const rgb = a.map((channel, i) => channel * (1 - t) + b[i] * t);
-  const [hue, sat] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
-  return { hue, sat: clamp(Math.max(fromSat + 0.04, sat * 0.9), 0.08, 0.55) };
+/** A small RGB push. Saturation stays close, so the theme is nudged rather than replaced. */
+function nudgeChannels(hue, sat, dr, dg, db) {
+  const rgb = hslToRgb(hue, Math.max(sat, 0.03), 0.34);
+  const next = [
+    clamp(rgb[0] + dr, 0, 255),
+    clamp(rgb[1] + dg, 0, 255),
+    clamp(rgb[2] + db, 0, 255),
+  ];
+  const [h, s] = rgbToHsl(next[0], next[1], next[2]);
+  return { hue: h, sat: clamp(sat + Math.max(0, s - sat) * 0.4, 0.03, Math.min(0.62, sat + 0.1)) };
 }
 
 function freshIntent() {
@@ -308,7 +302,7 @@ function fitGrid(wellRgb, lineHue, lineSat, gridHue, gridSat) {
         const onGrid = wcag(line, composited);
         const gridOnWell = wcag(composited, wellRgb);
         if (onWell >= 3.05 && onGrid >= 3.05 && gridOnWell >= 3.05) {
-          const score = Math.min(onWell, onGrid, gridOnWell) + alpha / 1000;
+          const score = Math.min(onWell, onGrid, gridOnWell) + alpha / 40;
           if (!best || score > best.score) best = { line, gridRgb, alpha, score };
         }
       }
@@ -343,48 +337,59 @@ function fitTrace(hue, sat, wellRgb, startAlpha) {
   return { rgb: hslToRgb(hue, sat, 0.72), alpha: 255 };
 }
 
-function separateMods(bottomRgb) {
+function themeMods(accentHue, bottomRgb) {
+  const order = ['LFO', 'Env', 'MSEG', 'Mapper', 'ModMath'];
+  const seeds = { LFO: '9bd538ff', Env: '2ab0e9ff', MSEG: 'd95d00ff', Mapper: 'ab649bff', ModMath: 'd69c89ff' };
   const mods = {};
-  for (const [name, hex] of Object.entries(MOD_SEEDS)) {
-    let rgb = rgba(hex).slice(0, 3);
-    const seed = rgb.slice();
-    for (let i = 0; i < 8 && wcag(rgb, bottomRgb) < 3.05; i++) {
-      rgb = rgb.map((channel, index) => channel + (255 - channel) * 0.06 + (seed[index] - channel) * 0);
-    }
-    mods[name] = rgb;
+  for (const name of order) {
+    const [h, s, l] = rgbToHsl(...rgba(seeds[name]).slice(0, 3));
+    mods[name] = { h, s, l };
   }
-  const worst = () => {
-    const names = Object.keys(mods);
-    let low = null;
-    for (let i = 0; i < names.length; i++) {
-      for (let j = i + 1; j < names.length; j++) {
+  const targets = [accentHue, (accentHue + 110) % 360, (accentHue + 40) % 360, (accentHue + 210) % 360, (accentHue + 300) % 360];
+  const asRgb = () => Object.fromEntries(order.map((name) => [name, hslToRgb(mods[name].h, mods[name].s, mods[name].l)]));
+  const minDe = (set) => {
+    let low = 99;
+    for (let i = 0; i < order.length; i++) {
+      for (let j = i + 1; j < order.length; j++) {
         for (const mode of ['normal', 'protan', 'deutan', 'tritan']) {
-          const a = mode === 'normal' ? mods[names[i]] : simulate(mods[names[i]], mode);
-          const b = mode === 'normal' ? mods[names[j]] : simulate(mods[names[j]], mode);
-          const de = de2000(a, b);
-          if (!low || de < low.de) low = { de, i: names[i], j: names[j] };
+          const a = mode === 'normal' ? set[order[i]] : simulate(set[order[i]], mode);
+          const b = mode === 'normal' ? set[order[j]] : simulate(set[order[j]], mode);
+          low = Math.min(low, de2000(a, b));
         }
       }
     }
     return low;
   };
-  for (let step = 0; step < 24; step++) {
-    const low = worst();
-    if (!low || low.de >= 15.2) break;
-    const a = mods[low.i];
-    const b = mods[low.j];
-    const lift = lumOf(a) >= lumOf(b) ? a : b;
-    for (let k = 0; k < 3; k++) lift[k] = lift[k] + (255 - lift[k]) * 0.04;
+  for (let round = 0; round < 36; round++) {
+    let moved = false;
+    order.forEach((name, index) => {
+      const delta = ((targets[index] - mods[name].h + 540) % 360) - 180;
+      if (Math.abs(delta) < 2) return;
+      const nextHue = (mods[name].h + Math.sign(delta) * 4 + 360) % 360;
+      const saved = mods[name].h;
+      mods[name].h = nextHue;
+      const set = asRgb();
+      const readable = order.every((key) => wcag(set[key], bottomRgb) >= 3.05);
+      if (minDe(set) >= 15.2 && readable) moved = true;
+      else mods[name].h = saved;
+    });
+    if (!moved) break;
   }
-  return mods;
-}
-
-function lumOf(rgb) {
-  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-}
-
-function hueDistance(a, b) {
-  return Math.abs(((a - b + 540) % 360) - 180);
+  for (const name of order) {
+    for (let i = 0; i < 8; i++) {
+      const rgb = hslToRgb(mods[name].h, mods[name].s, mods[name].l);
+      if (wcag(rgb, bottomRgb) >= 3.15) break;
+      const saved = mods[name].l;
+      mods[name].l = Math.min(0.8, saved + 0.03);
+      if (minDe(asRgb()) < 15.15) {
+        mods[name].l = saved;
+        break;
+      }
+    }
+  }
+  const placed = {};
+  for (const name of order) placed[name] = hslToRgb(mods[name].h, mods[name].s, mods[name].l);
+  return placed;
 }
 
 function wireColors(hue) {
@@ -395,10 +400,19 @@ function wireColors(hue) {
 export function buildPalette(description, options = {}) {
   const text = String(description || '').trim().slice(0, 500);
   if (!text) throw new Error('Describe the theme first.');
-  const imageHue = imageHueFrom(options.imageColors);
   let intent = readIntent(text, options.previous || null);
-  if (imageHue != null && !namedColors(text).length && !(options.previous && /\b(warmer|cooler|darker|lighter|more|less|instead)\b/i.test(text))) {
-    intent = { ...intent, surfaceHue: imageHue, surfaceSat: Math.max(intent.surfaceSat, 0.2), gridHue: intent.gridExplicit ? intent.gridHue : imageHue };
+  const pulled = pullImage(options.imageColors);
+  const relative = options.previous && /\b(warmer|cooler|colder|darker|lighter|brighter|dimmer|more|less|instead)\b/i.test(text);
+  if (pulled && !relative && (options.imageFirst || !namedColors(text).length)) {
+    intent = {
+      ...intent,
+      surfaceHue: pulled.surfaceHue,
+      surfaceSat: pulled.surfaceSat,
+      gridHue: intent.gridExplicit && !options.imageFirst ? intent.gridHue : pulled.accentHue,
+      gridSat: intent.gridExplicit && !options.imageFirst ? intent.gridSat : pulled.accentSat,
+      gridExplicit: true,
+      gridWord: options.imageFirst ? '' : intent.gridWord,
+    };
   }
   const stops = surfaceStops(intent);
   const sat = intent.light ? clamp(intent.surfaceSat * 0.45, 0.04, 0.22) : intent.surfaceSat;
@@ -413,10 +427,13 @@ export function buildPalette(description, options = {}) {
   const displayBg = baseColours['Module Display BG'];
   const display = composite(displayBg, panel);
 
-  const letterSat = intent.letterWord ? 0.18 : (intent.light ? 0.08 : 0.1);
+  const accentHue = intent.gridHue;
+  const accentSat = clamp(Math.max(intent.gridSat, 0.48), 0.42, 0.72);
+  const letterHue = intent.letterWord ? intent.letterHue : accentHue;
+  const letterSat = intent.letterWord ? 0.2 : (intent.light ? 0.06 : 0.14);
   const letterPreferLight = !intent.light;
-  let label = fitAgainst(intent.letterHue, letterSat, panel, 4.6, letterPreferLight);
-  if (wcag(label, bottom) < 4.6) label = fitAgainst(intent.letterHue, letterSat, wcag(label, bottom) < wcag(label, panel) ? bottom : panel, 4.6, letterPreferLight);
+  let label = fitAgainst(letterHue, letterSat, panel, 4.6, letterPreferLight);
+  if (wcag(label, bottom) < 4.6) label = fitAgainst(letterHue, letterSat, wcag(label, bottom) < wcag(label, panel) ? bottom : panel, 4.6, letterPreferLight);
   for (let i = 0; i < 12 && (wcag(label, panel) < 4.55 || wcag(label, bottom) < 4.55); i++) {
     label = label.map((channel) => (letterPreferLight ? channel + (255 - channel) * 0.15 : channel * 0.85));
   }
@@ -426,20 +443,19 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Preset Text', label, 255);
   paint(colors, 'FX Grid Txt On', label, 255);
 
-  let max = fitAgainst(intent.letterHue, letterSat * 0.6, panel, 4.6, letterPreferLight);
-  if (wcag(max, display) < 4.6) max = fitAgainst(intent.letterHue, letterSat * 0.6, display, 4.6, letterPreferLight);
+  let max = fitAgainst(letterHue, letterSat * 0.45, panel, 4.6, letterPreferLight);
+  if (wcag(max, display) < 4.6) max = fitAgainst(letterHue, letterSat * 0.45, display, 4.6, letterPreferLight);
   paint(colors, 'Module-Max White', max, 255);
   paint(colors, 'Tooltip', max, 255);
   paint(colors, 'Zebra-Logo', max, alphaOf('Zebra-Logo'));
 
-  const knobHue = intent.knobHue ?? intent.surfaceHue;
-  const knob = fitAgainst(knobHue, Math.min(0.14, sat + 0.04), panel, 3.15, !intent.light);
+  const knobHue = intent.knobHue ?? accentHue;
+  const knob = fitAccent(knobHue, accentSat, panel, 3.15);
   paint(colors, 'Knob-Mid', knob, 255);
+  paint(colors, 'Knob-Volume', hslToRgb(accentHue, accentSat * 0.45, intent.light ? 0.62 : 0.3), 255);
 
-  const lineHue = intent.gridExplicit && hueDistance(intent.gridHue, intent.surfaceHue) > 18
-    ? intent.surfaceHue
-    : intent.gridHue;
-  const lineSat = intent.gridExplicit && hueDistance(intent.gridHue, intent.surfaceHue) > 18 ? 0.16 : clamp(intent.gridSat, 0.12, 0.4);
+  const lineHue = accentHue;
+  const lineSat = clamp(accentSat * 0.55, 0.2, 0.55);
   const grid = fitGrid(well, lineHue, lineSat, intent.gridHue, intent.gridSat);
   paint(colors, 'Editor Line', grid.line, 255);
   paint(colors, 'Editor Grid', grid.gridRgb, grid.alpha);
@@ -450,10 +466,10 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Grid-Display', grid.line, 255);
   paint(colors, 'Grid-Label', grid.line, 255);
 
-  const osc = fitAgainst(132, 0.32, panel, 3.15, true);
-  const filterHue = intent.gridExplicit ? intent.gridHue : (intent.surfaceSat > 0.2 ? intent.surfaceHue : 28);
-  const filter = fitAgainst(filterHue, 0.5, panel, 3.15, true);
-  const mixer = fitAgainst(intent.surfaceHue, 0.08, panel, 3.15, true);
+  const osc = fitAccent(accentHue, accentSat, panel, 3.15);
+  const filter = fitAccent((accentHue + 18) % 360, accentSat, panel, 3.15);
+  const time = fitAccent(accentHue, Math.max(0.4, accentSat - 0.08), panel, 3.05);
+  const mixer = fitAccent(accentHue, 0.22, panel, 3.15);
   paint(colors, 'Grp-Osc-100', osc, 255);
   paint(colors, 'Grp-Osc-75', osc, alphaOf('Grp-Osc-75'));
   paint(colors, 'Grp-Filters-100', filter, 255);
@@ -464,14 +480,14 @@ export function buildPalette(description, options = {}) {
   paint(colors, 'Filter Accent', filter, 255);
   paint(colors, 'Filter Red Trans', filter, alphaOf('Filter Red Trans'));
   paint(colors, 'Grp-Mixer', mixer, 255);
-  paint(colors, 'Grp-Physical', fitAgainst(174, 0.28, panel, 3.05, true), 255);
-  paint(colors, 'Grp-Manglers', fitAgainst(338, 0.38, panel, 3.05, true), 255);
-  paint(colors, 'Grp-TimeFX', fitAgainst(150, 0.26, panel, 3.05, true), 255);
+  paint(colors, 'Grp-Physical', time, 255);
+  paint(colors, 'Grp-Manglers', fitAccent((accentHue + 36) % 360, accentSat, panel, 3.05), 255);
+  paint(colors, 'Grp-TimeFX', time, 255);
 
-  const oscTrace = fitTrace(132, 0.35, well, alphaOf('Grp-Osc-25'));
+  const oscTrace = fitTrace(accentHue, accentSat, well, Math.max(alphaOf('Grp-Osc-25'), 180));
   paint(colors, 'Grp-Osc-25', oscTrace.rgb, oscTrace.alpha);
 
-  const mods = separateMods(bottom);
+  const mods = themeMods(accentHue, bottom);
   for (const [family, tiers] of Object.entries(FAMILY_TIERS)) {
     for (const [name] of tiers) paint(colors, name, mods[family], alphaOf(name));
   }
@@ -494,13 +510,13 @@ export function buildPalette(description, options = {}) {
 
   const merged = { ...baseColours, ...colors };
   let report = checkTheme(merged);
-  if (!report.ok) {
+  if (!report.ok && report.rows.some((row) => !row.ok)) {
     nudgeFailures(colors, merged, report);
     report = checkTheme({ ...baseColours, ...colors });
   }
   if (!report.ok) {
     const failed = report.rows.filter((row) => !row.ok).map((row) => row.check);
-    const pairs = report.low.map((pair) => `${pair.mode} ${pair.pair}`);
+    const pairs = report.low.map((pair) => `${pair.mode} ${pair.pair} ${pair.de}`);
     throw new Error(`Theme would be hard to read (${[...failed, ...pairs].join('; ') || 'check failed'}).`);
   }
 
@@ -528,6 +544,7 @@ export function buildPalette(description, options = {}) {
 function nudgeFailures(colors, merged, report) {
   for (const row of report.rows) {
     if (row.ok) continue;
+    if (row.fg.startsWith('ModColour_')) continue;
     const current = merged[row.fg];
     if (!current) continue;
     const [h, s, l] = hexHue(current);
@@ -557,21 +574,42 @@ function previewOf(colors) {
     mseg: six('ModColour_MSEG'),
     mapper: six('ModColour_Mapper'),
     math: six('ModColour_ModMath'),
+    time: six('Grp-TimeFX'),
+    knobFace: six('Knob-Volume'),
     top: six('Topbar'),
   };
 }
 
-function imageHueFrom(colors) {
-  if (!Array.isArray(colors) || !colors.length) return null;
+function fitAccent(hue, sat, bg, need) {
   let best = null;
-  for (const value of colors) {
+  for (let level = 40; level <= 74; level += 2) {
+    const rgb = hslToRgb(hue, sat, level / 100);
+    const ratio = wcag(rgb, bg);
+    if (ratio < need) continue;
+    const score = ratio - Math.abs(level - 58) / 30;
+    if (!best || score > best.score) best = { rgb, score };
+  }
+  return best ? best.rgb : fitAgainst(hue, sat, bg, need, true);
+}
+
+function pullImage(list) {
+  const parsed = [];
+  for (const value of list || []) {
     const hex = String(value || '').replace('#', '');
     if (!/^[0-9a-f]{6}$/i.test(hex)) continue;
     const [h, s, l] = hexHue(hex);
-    if (s < 0.12 || l < 0.08 || l > 0.92) continue;
-    if (!best || s > best.s) best = { h, s };
+    parsed.push({ h, s, l });
   }
-  return best ? best.h : null;
+  if (!parsed.length) return null;
+  const accent = [...parsed].filter((color) => color.s >= 0.15 && color.l > 0.1 && color.l < 0.92)
+    .sort((a, b) => b.s - a.s)[0] || parsed[0];
+  const surface = parsed.find((color) => color !== accent) || accent;
+  return {
+    surfaceHue: surface.s < 0.18 ? accent.h : surface.h,
+    surfaceSat: surface.s < 0.18 ? 0.05 : clamp(surface.s, 0.12, 0.42),
+    accentHue: accent.h,
+    accentSat: clamp(Math.max(accent.s, 0.45), 0.4, 0.7),
+  };
 }
 
 export function folderName(themeName) {

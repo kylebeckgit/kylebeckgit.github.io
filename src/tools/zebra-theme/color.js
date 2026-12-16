@@ -65,7 +65,9 @@ export function hslHex(h, s, lPercent, alpha = 255) {
 }
 
 export function hexHue(hex) {
-  const [r, g, b] = rgba(hex);
+  const v = String(hex ?? '').replace('#', '').trim().toLowerCase();
+  const full = v.length <= 6 ? v.padStart(6, '0') + 'ff' : v.padStart(8, '0');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
   return rgbToHsl(r, g, b);
 }
 

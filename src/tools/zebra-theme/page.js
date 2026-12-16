@@ -71,26 +71,27 @@ export function boot(doc = document) {
     log.replaceChildren(...items.map(([who, text]) => turn(who, text)));
   };
 
-  async function paletteFor(description, previous) {
+  async function paletteFor(description, previous, opts = {}) {
+    const payload = { description, previous, imageColors: opts.imageFirst ? imageColors : [], imageFirst: Boolean(opts.imageFirst) };
     if (api) {
       try {
         const res = await fetch(`${api}/palette`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ description, previous, imageColors }),
+          body: JSON.stringify(payload),
         });
         if (res.ok) return res.json();
       } catch { /* the browser engine still previews */ }
     }
-    return buildPalette(description, { previous, imageColors });
+    return buildPalette(description, payload);
   }
 
-  async function show(description) {
+  async function show(description, opts = {}) {
     const text = description.trim();
     if (!text) { say('Type what you want it to look like.'); return; }
     say('Making the preview.');
     try {
-      const palette = await paletteFor(text, null);
+      const palette = await paletteFor(text, null, opts);
       paint({ ...palette, description: text });
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
@@ -214,7 +215,10 @@ export function boot(doc = document) {
     });
   }
 
-  root.querySelector('[data-show]').addEventListener('click', () => show(prompt.value));
+  root.querySelector('[data-show]').addEventListener('click', () => {
+    imageColors = [];
+    show(prompt.value);
+  });
   prompt.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); show(prompt.value); }
   });
@@ -238,6 +242,7 @@ export function boot(doc = document) {
       const image = await loadCapture(url);
       imageColors = dominantColors(image);
       say('Using colors from that picture.');
+      show(prompt.value.trim() || 'colors from this picture', { imageFirst: true });
     } catch {
       say('That picture did not load.');
     } finally {
@@ -289,10 +294,12 @@ export function boot(doc = document) {
   });
 
   const requested = new URLSearchParams(location.search).get('prompt');
+  const thenChange = new URLSearchParams(location.search).get('then');
   if (requested) prompt.value = requested;
-  loadCapture(CAPTURE).then((image) => {
+  loadCapture(CAPTURE).then(async (image) => {
     capture = image;
-    return show(prompt.value);
+    await show(prompt.value);
+    if (thenChange) await change(thenChange);
   }).catch(() => say('The preview picture did not load.'));
 
   if (api) {

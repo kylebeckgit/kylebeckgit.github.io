@@ -6,10 +6,11 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { applyPalette, readColours } from './apply.js';
+import { de2000, rgba } from './color.js';
 import { checkTheme } from './contrast.js';
 import { recolorSvg } from './graphics.js';
 import { buildPalette } from './palette.js';
-import { classifyPixel } from './preview.js';
+import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
 import { listZip } from './zip.js';
 import base from './base-colours.json' with { type: 'json' };
@@ -76,19 +77,57 @@ test('three descriptions make readable, different themes', () => {
   for (const palette of [charcoal, terra, purple]) assert.equal(palette.report.ok, true);
 });
 
-test('short changes move the palette and stay readable', () => {
+function delta(a, b) {
+  return de2000(rgba(a).slice(0, 3), rgba(b).slice(0, 3));
+}
+
+test('the whole window follows the description, not the stock accents', () => {
+  const pal = buildPalette('cool charcoal with a copper grid in the editor');
+  for (const name of ['Grp-Osc-100', 'Grp-Filters-100', 'Grp-TimeFX', 'Knob-Mid', 'Editor Grid']) {
+    const h = hue(pal.colors[name]);
+    assert.ok(h < 55 || h > 340, `${name} hue ${h}`);
+    assert.ok(sat(pal.colors[name]) > 0.2, name);
+  }
+  assert.notEqual(pal.colors.ModColour_Envelope.slice(0, 6), '2ab0e9');
+  assert.notEqual(pal.colors.ModColour_LFO.slice(0, 6), '9bd538');
+  const green = recolorRgb(0x74, 0xca, 0x92, pal.preview);
+  const cyan = recolorRgb(0x4c, 0x83, 0x95, pal.preview);
+  const env = recolorRgb(0x20, 0xad, 0xef, pal.preview);
+  for (const rgb of [green, cyan]) {
+    const [r, g, b] = rgb;
+    assert.ok(r > g && r > b, `expected copper, got ${r},${g},${b}`);
+  }
+  assert.ok(Math.abs(env[2] - 0xef) > 30 || Math.abs(env[0] - 0x20) > 30);
+});
+
+test('short changes nudge the current theme', () => {
   const start = buildPalette('cool charcoal with a copper grid in the editor');
   const warmer = buildPalette('warmer', { previous: start.intent });
   const redder = buildPalette('more red', { previous: warmer.intent });
   const purple = buildPalette('dark purple instead', { previous: redder.intent });
-  assert.ok(sat(warmer.colors['Module Panel']) > sat(start.colors['Module Panel']));
-  assert.ok(hue(warmer.colors['Module Panel']) < 50);
-  assert.ok(hue(redder.colors['Module Panel']) < hue(warmer.colors['Module Panel']));
+  assert.equal(warmer.theme_name, 'Charcoal Copper');
+  assert.equal(redder.theme_name, 'Charcoal Copper');
+  const warmStep = delta(start.colors['Module Panel'], warmer.colors['Module Panel']);
+  const redStep = delta(warmer.colors['Module Panel'], redder.colors['Module Panel']);
+  const gridStep = delta(start.colors['Editor Grid'], warmer.colors['Editor Grid']);
+  assert.ok(warmStep > 1.5 && warmStep < 16, `warm step ${warmStep}`);
+  assert.ok(redStep > 1.5 && redStep < 16, `red step ${redStep}`);
+  assert.ok(gridStep > 1 && gridStep < 20, `grid step ${gridStep}`);
   assert.equal(purple.theme_name, 'Dark Purple');
-  assert.ok(hue(purple.colors['Module Panel']) > 250);
+  assert.ok(delta(start.colors['Module Panel'], purple.colors['Module Panel']) > 14);
   assert.equal(warmer.report.ok, true);
   assert.equal(redder.report.ok, true);
   assert.equal(purple.report.ok, true);
+});
+
+test('a dropped picture sets the palette', () => {
+  const pal = buildPalette('colors from this picture', {
+    imageFirst: true,
+    imageColors: ['#2a241c', '#c45a28', '#e8d7c4'],
+  });
+  assert.ok(hue(pal.colors['Module Panel']) < 50 || hue(pal.colors['Module Panel']) > 330);
+  assert.ok(sat(pal.colors['Editor Grid']) > 0.3);
+  assert.equal(pal.report.ok, true);
 });
 
 test('apply changes color values only', async () => {
@@ -135,9 +174,10 @@ test('a generated zip unpacks as a Zebra theme folder', async () => {
   assert.ok(names.some((name) => name.endsWith('/README.txt')));
 });
 
-test('preview classes the editor grid apart from the panels', () => {
-  assert.equal(classifyPixel(20, 24, 28), 'back');
+test('preview classes stock accents so they can be repainted', () => {
+  assert.equal(classifyPixel(0x74, 0xca, 0x92), 'osc');
+  assert.equal(classifyPixel(0x4c, 0x83, 0x95), 'grid');
+  assert.equal(classifyPixel(0x20, 0xad, 0xef), 'env');
+  assert.equal(classifyPixel(0xdc, 0x5a, 0x00), 'filter');
   assert.equal(classifyPixel(39, 51, 60), 'panel');
-  assert.equal(classifyPixel(106, 158, 176), 'grid');
-  assert.equal(classifyPixel(154, 212, 224), 'line');
 });
