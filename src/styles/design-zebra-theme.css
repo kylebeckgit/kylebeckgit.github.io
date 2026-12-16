@@ -14,6 +14,9 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .kicker { color:var(--muted); margin:0 0 .35rem; font-weight:500; }
 .zebra-theme .muted { color:var(--muted); }
 .zebra-theme .label { margin:0; font-weight:500; }
+.zebra-theme button,
+.zebra-theme input,
+.zebra-theme textarea { font-family: inherit; }
 .zebra-theme .btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; background:var(--accent); color:#fff; text-decoration:none; font-weight:650; font-size:1rem; padding:.7rem 1.4rem; border-radius:3px; border:0; min-height:44px; cursor:pointer; font-family:inherit; }
 .zebra-theme .btn.dark { background:var(--ink); color:#f2ede3; }
 .zebra-theme .btn.ghost { background:transparent; color:var(--fg); border:1px solid #b9b09f; }
@@ -23,7 +26,7 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .hero { padding:3.2rem 0 2.6rem; display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); gap:3rem; align-items:center; }
 .zebra-theme .lead { font-size:1.18rem; color:#3d3933; margin:1rem 0 0; max-width:30em; }
 .zebra-theme .composer { background:var(--card); border:1px solid #cfc6b6; border-radius:6px; box-shadow:0 1px 0 #fff inset, 0 10px 30px -22px rgba(31,29,26,.45); padding:1rem 1rem .9rem; }
-.zebra-theme .composer textarea { width:100%; border:0; resize:vertical; background:transparent; color:var(--fg); font:1.2rem/1.45 inherit; min-height:4.6rem; padding:.35rem .3rem 1.1rem; }
+.zebra-theme .composer textarea { width:100%; border:0; resize:vertical; background:transparent; color:var(--fg); font-family:inherit; font-size:1.2rem; line-height:1.45; min-height:4.6rem; padding:.35rem .3rem 1.1rem; }
 .zebra-theme .composer textarea:focus { outline:none; }
 .zebra-theme .composer .row { display:flex; align-items:center; gap:.6rem; border-top:1px solid var(--line); padding-top:.8rem; }
 .zebra-theme .mic { display:inline-flex; align-items:center; gap:.5rem; border:1px solid #b9b09f; border-radius:999px; padding:.45rem .95rem .45rem .75rem; font-weight:600; font-size:.95rem; background:#fffdf8; color:inherit; font-family:inherit; cursor:pointer; min-height:44px; }

@@ -25,7 +25,7 @@ async function walk(dir) {
     if (entry.isDirectory()) {
       if (entry.name === 'monthly') continue;
       files.push(...await walk(full));
-    else if (entry.isFile() && entry.name !== 'manifest.json') {
+    } else if (entry.isFile() && entry.name !== 'manifest.json') {
       files.push({
         path: path.relative(baseDir, full).split(path.sep).join('/'),
         data: new Uint8Array(await readFile(full)),

@@ -17,7 +17,7 @@ import {
 } from '../../../src/tools/zebra-theme/entitlement.js';
 import { buildPalette } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
-import { interpretLook, themeNameAllowed } from './llm.js';
+import { asksForLightBackground, interpretLook, shortThemeName } from './llm.js';
 import { polarFetch } from './polar.js';
 
 const MEMBERS_URL = 'https://kyle-beck.com/members/';
@@ -123,13 +123,14 @@ async function design(body, env, fetchImpl, ledger, ip) {
     }
     if (!slot?.ok) throw fallback;
     try {
-      const sentence = await interpretLook(text, env, fetchImpl, previous);
-      if (!sentence) throw fallback;
-      const palette = buildPalette(sentence, { previous: null });
-      if (!themeNameAllowed(palette.theme_name)) throw fallback;
-      return { ...palette, model: true, description: text };
+      const look = await interpretLook(text, env, fetchImpl, previous);
+      if (!look?.sentence) throw fallback;
+      const palette = buildPalette(look.sentence, { previous: null });
+      const theme_name = look.name || shortThemeName(palette.intent);
+      return { ...palette, theme_name, model: true, description: text };
     } catch (next) {
-      if (next.code === 'light' || String(next.message || '').startsWith('Theme would')) throw next;
+      if (next.code === 'light' && asksForLightBackground(text)) throw next;
+      if (String(next.message || '').startsWith('Theme would')) throw next;
       throw fallback;
     }
   }

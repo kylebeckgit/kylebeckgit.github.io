@@ -36,7 +36,7 @@ Plain vars in `wrangler.jsonc` (not secrets):
 | `POLAR_MEMBER_PRODUCT_IDS` | `404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36` | those two, comma-separated |
 | `ALLOW_DEV_DOWNLOAD` | `false` | leave `false` |
 | `LLM_API_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | Gemini's OpenAI-compatible chat endpoint. Change it only to point at another compatible endpoint. |
-| `LLM_MODEL` | `gemini-2.5-flash-lite` | The model name sent in the JSON body. |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | The model name sent in the JSON body. |
 
 A product id counts as a placeholder unless it is a UUID and does not contain `placeholder` or `todo`. The two membership ids are already real. There is no single-theme product and no checkout route.
 

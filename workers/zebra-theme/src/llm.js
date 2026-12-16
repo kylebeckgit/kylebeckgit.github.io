@@ -3,13 +3,52 @@
 import { classifyColor, colorVocabulary, LIGHT_THEME_MESSAGE } from '../../../src/tools/zebra-theme/palette.js';
 
 export const DEFAULT_LLM_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-export const DEFAULT_LLM_MODEL = 'gemini-2.5-flash-lite';
-const PLAN_KEYS = new Set(['surface', 'accent', 'grid', 'knobs', 'lettering', 'material']);
+export const DEFAULT_LLM_MODEL = 'gemini-3.5-flash-lite';
+const PLAN_KEYS = new Set(['surface', 'accent', 'grid', 'knobs', 'lettering', 'material', 'name']);
 const MATERIALS = new Set(['', 'plain', 'matte', 'gloss']);
-const BRAND = /\b(serum|vital|juno|roland|xfer|arturia|pigments|massive|diva|hive)\b/i;
+const BRAND = /\b(serum|vital|juno|roland|xfer|arturia|pigments|massive|diva|hive|zebra)\b/i;
+const NAME_BLOCK = new Set(['serum', 'vital', 'juno', 'roland', 'xfer', 'arturia', 'pigments', 'massive', 'diva', 'hive', 'zebra', 'grid', 'theme']);
+const NEUTRAL = new Set(['charcoal', 'graphite', 'gray', 'grey', 'black', 'slate', 'stone']);
+const NIGHT = new Set(['black', 'charcoal', 'graphite']);
 
 export function themeNameAllowed(name) {
   return !BRAND.test(String(name || ''));
+}
+
+/** A display name is one or two words, letters only, and not a product name. */
+export function acceptThemeName(value) {
+  const words = String(value || '').trim().replace(/\s+/g, ' ').split(' ').filter(Boolean);
+  if (!words.length || words.length > 2) return '';
+  if (!words.every((word) => /^[A-Za-z]+$/.test(word))) return '';
+  if (words.some((word) => NAME_BLOCK.has(word.toLowerCase()))) return '';
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
+}
+
+function presentWord(word) {
+  if (word === 'hotpink') return 'Hot Pink';
+  if (!word) return '';
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** One or two plain words. No stacked color list and no Grid filler. */
+export function shortThemeName(intent) {
+  const surface = String(intent?.surfaceWord || '').toLowerCase();
+  const highlight = [intent?.knobWord, intent?.accentWord, intent?.gridWord]
+    .map((word) => String(word || '').toLowerCase())
+    .find((word) => word && word !== surface);
+  if (highlight === 'hotpink') return 'Hot Pink';
+  if (highlight && NIGHT.has(surface) && !NEUTRAL.has(highlight)) return `Night ${presentWord(highlight)}`;
+  if (highlight && surface) {
+    const name = acceptThemeName(`${presentWord(surface)} ${presentWord(highlight)}`);
+    if (name) return name;
+  }
+  return acceptThemeName(presentWord(highlight || surface)) || 'Custom';
+}
+
+export function asksForLightBackground(text) {
+  const raw = String(text || '').toLowerCase();
+  return /\b(light|white|cream|ivory|paper|pale|bright)\b(?:\s+\w+){0,3}\s+(theme|background|panels?|surface)\b/.test(raw)
+    || /\b(theme|background|panels?|surface)\b(?:\s+\w+){0,3}\s+(light|white|cream|ivory|paper|pale|bright)\b/.test(raw);
 }
 
 function systemPrompt(words) {
@@ -21,8 +60,9 @@ function systemPrompt(words) {
     `Every color must be one of these words: ${words}.`,
     'Colors, materials, lettering, knobs, and panels only. No layout.',
     'If they name a synth, plugin, or product, describe the look with those color words. Do not put the product name in any field.',
+    'You may also set name to one or two plain words a person would pick, letters only. No product names, and no word Grid.',
     'If a current theme is listed, keep its colors and change only what they asked. Leave a color empty to keep it.',
-    'Dark themes only. Do not use a light color.',
+    'Use a dark background unless they explicitly ask for a light, white, or bright background. A synth name means dark grey panels with bright accent knobs.',
   ].join(' ');
 }
 
@@ -45,7 +85,7 @@ export function validatePlan(value) {
   }
   const material = value.material == null ? '' : String(value.material).trim().toLowerCase();
   if (!MATERIALS.has(material)) return { ok: false };
-  const plan = { surface: '', accent: '', grid: '', knobs: '', lettering: '', material };
+  const plan = { surface: '', accent: '', grid: '', knobs: '', lettering: '', material, name: acceptThemeName(value.name) };
   for (const key of ['surface', 'accent', 'grid', 'knobs', 'lettering']) {
     const word = value[key] == null ? '' : String(value[key]).trim().toLowerCase();
     if (BRAND.test(word)) return { ok: false };
@@ -54,8 +94,7 @@ export function validatePlan(value) {
       continue;
     }
     const kind = classifyColor(word);
-    if (kind === 'light') return { ok: false, light: true };
-    if (kind !== 'color') return { ok: false };
+    if (kind !== 'color' && kind !== 'light') return { ok: false };
     plan[key] = word;
   }
   return { ok: true, plan };
@@ -159,15 +198,18 @@ export async function interpretLook(text, env, fetchImpl = fetch, previous = nul
   let parsed;
   try { parsed = parseJson(messageText(payload)); } catch { return null; }
   const checked = validatePlan(parsed);
-  if (checked.light) {
+  if (!checked.ok) return null;
+  const plan = carryTheme(checked.plan, previous);
+  const lightWord = [plan.surface, plan.accent, plan.grid, plan.knobs, plan.lettering]
+    .some((word) => classifyColor(word) === 'light');
+  if (lightWord && asksForLightBackground(text)) {
     const error = new Error(LIGHT_THEME_MESSAGE);
     error.code = 'light';
     throw error;
   }
-  if (!checked.ok) return null;
-  const plan = carryTheme(checked.plan, previous);
+  if (classifyColor(plan.surface) === 'light') plan.surface = 'grey';
   if (!plan.surface) return null;
   const sentence = phraseFromPlan(plan);
   if (!themeNameAllowed(sentence)) return null;
-  return sentence;
+  return { sentence, name: plan.name || '' };
 }
