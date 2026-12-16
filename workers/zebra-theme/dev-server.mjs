@@ -52,12 +52,15 @@ async function fileLedger() {
 const ledger = await fileLedger();
 const cfg = {
   server: 'sandbox',
-  memberProductId: 'placeholder_sandbox_zebra_theme_member',
+  memberProductIds: [
+    '404f0f0a-b563-412a-b4d3-042bb7ef2c07',
+    'f92799dc-4fef-4192-998a-21a00c175f36',
+  ],
   singleProductId: 'placeholder_sandbox_zebra_theme_single',
-  memberCheckoutUrl: '',
   singleCheckoutUrl: '',
   token: process.env.POLAR_ACCESS_TOKEN || '',
   grantSecret: process.env.GRANT_SECRET || '',
+  memberTokenSecret: process.env.MEMBER_TOKEN_SECRET || '',
   allowDev: true,
 };
 

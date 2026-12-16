@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MEMBER_DOWNLOADS_PER_MONTH,
+  SITE_MEMBER_PRODUCT_IDS,
   accessFromCheckout,
   accessFromState,
   decideDownload,
@@ -10,6 +11,7 @@ import {
   monthKey,
   paidSingleOrderIds,
   signGrant,
+  signMemberToken,
   verifyGrant,
 } from './entitlement.js';
 import { memoryLedger } from '../../../workers/zebra-theme/src/ledger.js';
@@ -26,6 +28,7 @@ test('placeholder product ids never count as live', () => {
   assert.equal(isPlaceholderProductId(''), true);
   assert.equal(isPlaceholderProductId(MEMBER), false);
   assert.equal(paymentsReady({ token: 'x', memberProductId: 'placeholder_sandbox_zebra_theme_member', singleProductId: SINGLE }), false);
+  assert.equal(paymentsReady({ token: 'x', memberProductIds: SITE_MEMBER_PRODUCT_IDS, singleProductId: 'placeholder_sandbox_zebra_theme_single' }), true);
 });
 
 test('a placeholder id in a Polar payload does not grant membership', () => {
@@ -47,6 +50,12 @@ test('active membership and a paid single order are read from Polar shapes', () 
   }, cfg, Date.parse('2026-06-01T00:00:00Z'));
   assert.equal(access.member, true);
   assert.equal(access.customerId, 'cus_1');
+  const yearly = accessFromState({
+    id: 'cus_year',
+    active_subscriptions: [{ id: 'sub_y', product_id: SITE_MEMBER_PRODUCT_IDS[1], status: 'active' }],
+  }, { memberProductIds: SITE_MEMBER_PRODUCT_IDS });
+  assert.equal(yearly.member, true);
+  assert.equal(yearly.customerId, 'cus_year');
   const ended = accessFromState({
     id: 'cus_1',
     active_subscriptions: [{ id: 'sub_1', product_id: MEMBER, status: 'active', current_period_end: '2020-01-01T00:00:00Z' }],
@@ -176,6 +185,79 @@ test('the API keeps free visitors on the preview and unlocks a local download', 
   assert.equal(body.paymentsLive, false);
   assert.equal(body.downloadsPerMonth, 5);
   assert.equal(body.memberCheckoutUrl, '');
+});
+
+test('a client member flag does not unlock a download', async () => {
+  const palette = buildPalette('dark purple');
+  const res = await handle(new Request('https://zebra-theme.example/download', {
+    method: 'POST',
+    headers: { origin: 'https://kyle-beck.com', 'content-type': 'application/json' },
+    body: JSON.stringify({ palette, isMember: true }),
+  }), {
+    cfg: { token: 'polar-token', memberProductIds: SITE_MEMBER_PRODUCT_IDS, singleProductId: SINGLE, grantSecret: 'dev-secret', allowDev: false },
+    ledger: memoryLedger(),
+    loadBase: async () => tinyBase(),
+  });
+  assert.equal(res.status, 402);
+  assert.equal((await res.json()).error, 'free');
+});
+
+test('membership checkout is the members page, and a member token is checked with Polar', async () => {
+  const secret = 'member-secret';
+  const grantSecret = 'dev-secret';
+  const cfgLive = {
+    server: 'sandbox',
+    memberProductIds: SITE_MEMBER_PRODUCT_IDS,
+    singleProductId: 'placeholder_sandbox_zebra_theme_single',
+    token: 'polar-token',
+    grantSecret,
+    memberTokenSecret: secret,
+    allowDev: false,
+  };
+  let polarCalls = 0;
+  const checkout = await handle(new Request('http://127.0.0.1:8788/checkout', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:4321', 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'member' }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => [],
+    fetchImpl: async () => { polarCalls += 1; return new Response('{}', { status: 200 }); },
+  });
+  assert.equal(polarCalls, 0);
+  assert.equal((await checkout.json()).url, 'https://kyle-beck.com/members/');
+
+  const token = await signMemberToken({ sub: 'cus_9', exp: '2099-01-01T00:00:00Z' }, secret);
+  const yearly = SITE_MEMBER_PRODUCT_IDS[1];
+  const ok = await handle(new Request('http://127.0.0.1:8788/session', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:4321', 'content-type': 'application/json' },
+    body: JSON.stringify({ memberToken: token, isMember: false }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => [],
+    fetchImpl: async () => new Response(JSON.stringify({
+      id: 'cus_9',
+      active_subscriptions: [{ id: 'sub_y', product_id: yearly, status: 'active' }],
+    }), { status: 200 }),
+  });
+  const body = await ok.json();
+  assert.equal(body.isMember, true);
+  assert.equal((await verifyGrant(body.grant, grantSecret)).sub, 'cus_9');
+
+  const forged = await handle(new Request('http://127.0.0.1:8788/session', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:4321', 'content-type': 'application/json' },
+    body: JSON.stringify({ memberToken: token.slice(0, -4) + 'xxxx' }),
+  }), {
+    cfg: cfgLive,
+    ledger: memoryLedger(),
+    loadBase: async () => [],
+    fetchImpl: async () => { throw new Error('polar should not be called'); },
+  });
+  assert.equal(forged.status, 401);
 });
 
 test('an expired grant renews while the purchase is still good', async () => {

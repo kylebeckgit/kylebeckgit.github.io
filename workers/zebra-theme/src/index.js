@@ -7,23 +7,27 @@
 import { buildThemeZip } from '../../../src/tools/zebra-theme/build-theme.js';
 import {
   MEMBER_DOWNLOADS_PER_MONTH,
-  PLACEHOLDER_MEMBER_PRODUCT_ID,
   PLACEHOLDER_SINGLE_PRODUCT_ID,
+  SITE_MEMBER_PRODUCT_IDS,
   accessFromCheckout,
   accessFromState,
   downloadsLeft,
   isPlaceholderProductId,
   isPolarCheckoutUrl,
+  memberProductIds,
   monthKey,
   keysForPaidSingles,
   sessionToken,
   signGrant,
   verifyGrant,
+  verifyMemberToken,
 } from '../../../src/tools/zebra-theme/entitlement.js';
 import { buildPalette } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
 import { rewriteDescription } from './llm.js';
 import { listItems, polarFetch } from './polar.js';
+
+const MEMBERS_URL = 'https://kyle-beck.com/members/';
 
 const ORIGINS = new Set([
   'https://kyle-beck.com',
@@ -35,23 +39,33 @@ const ORIGINS = new Set([
 
 const bursts = new Map();
 
+function idList(value) {
+  return String(value || '').split(/[\s,]+/).map((id) => id.trim()).filter(Boolean);
+}
+
 export function configFromEnv(env = {}) {
+  const listed = idList(env.POLAR_MEMBER_PRODUCT_IDS);
+  const memberProductIds = listed.length
+    ? listed
+    : (env.POLAR_MEMBER_PRODUCT_ID ? idList(env.POLAR_MEMBER_PRODUCT_ID) : SITE_MEMBER_PRODUCT_IDS);
   return {
     server: env.POLAR_SERVER === 'production' ? 'production' : 'sandbox',
-    memberProductId: env.POLAR_MEMBER_PRODUCT_ID || PLACEHOLDER_MEMBER_PRODUCT_ID,
+    memberProductIds,
     singleProductId: env.POLAR_SINGLE_PRODUCT_ID || PLACEHOLDER_SINGLE_PRODUCT_ID,
-    memberCheckoutUrl: env.POLAR_MEMBER_CHECKOUT_URL || '',
     singleCheckoutUrl: env.POLAR_SINGLE_CHECKOUT_URL || '',
     token: env.POLAR_ACCESS_TOKEN || '',
     grantSecret: env.GRANT_SECRET || '',
+    memberTokenSecret: env.MEMBER_TOKEN_SECRET || '',
     allowDev: String(env.ALLOW_DEV_DOWNLOAD || '').toLowerCase() === 'true',
   };
 }
 
 export function paymentsReady(cfg) {
-  return Boolean(cfg.token)
-    && !isPlaceholderProductId(cfg.memberProductId)
-    && !isPlaceholderProductId(cfg.singleProductId);
+  return Boolean(cfg.token) && memberProductIds(cfg).length > 0;
+}
+
+export function singleReady(cfg) {
+  return Boolean(cfg.token) && !isPlaceholderProductId(cfg.singleProductId);
 }
 
 function localOrigin(origin) {
@@ -152,9 +166,11 @@ export async function handle(request, deps) {
   if (request.method === 'GET' && url.pathname === '/config') {
     return json({
       paymentsLive: paymentsReady(cfg),
+      singleLive: singleReady(cfg),
       devDownload: cfg.allowDev === true,
       server: cfg.server,
-      memberCheckoutUrl: isPolarCheckoutUrl(cfg.memberCheckoutUrl) ? cfg.memberCheckoutUrl : '',
+      membersUrl: MEMBERS_URL,
+      memberCheckoutUrl: '',
       singleCheckoutUrl: isPolarCheckoutUrl(cfg.singleCheckoutUrl) ? cfg.singleCheckoutUrl : '',
       downloadsPerMonth: MEMBER_DOWNLOADS_PER_MONTH,
       monthlyTheme: 'Moss Brass',
@@ -175,12 +191,13 @@ export async function handle(request, deps) {
   }
 
   if (request.method === 'POST' && url.pathname === '/checkout') {
-    if (!paymentsReady(cfg)) return json({ live: false, error: 'placeholder' }, 409, origin);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
     const kind = body.kind === 'single' ? 'single' : 'member';
-    const productId = kind === 'single' ? cfg.singleProductId : cfg.memberProductId;
-    const staticUrl = kind === 'single' ? cfg.singleCheckoutUrl : cfg.memberCheckoutUrl;
+    if (kind === 'member') return json({ live: false, url: MEMBERS_URL }, 200, origin);
+    if (!singleReady(cfg)) return json({ live: false, error: 'placeholder' }, 409, origin);
+    const productId = cfg.singleProductId;
+    const staticUrl = cfg.singleCheckoutUrl;
     if (isPolarCheckoutUrl(staticUrl)) return json({ live: true, url: staticUrl }, 200, origin);
     try {
       const session = await polarFetch(cfg, '/checkouts/', {
@@ -203,6 +220,10 @@ export async function handle(request, deps) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
     try {
+      if (body.memberToken && !body.token && !body.checkoutId && !body.grant) {
+        const exchanged = await exchangeMemberToken(body.memberToken, cfg, deps, fetchImpl);
+        return json(exchanged.body, exchanged.status, origin);
+      }
       if (body.grant && !body.token && !body.checkoutId) {
         const renewed = await renewGrant(body.grant, cfg, deps, fetchImpl);
         return json(renewed.body, renewed.status, origin);
@@ -282,6 +303,37 @@ export async function handle(request, deps) {
   }
 
   return json({ error: 'not_found' }, 404, origin);
+}
+
+async function exchangeMemberToken(token, cfg, deps, fetchImpl) {
+  if (!cfg.memberTokenSecret) return { status: 503, body: { error: 'member_token' } };
+  const proof = await verifyMemberToken(token, cfg.memberTokenSecret);
+  if (!proof) return { status: 401, body: { error: 'member_token' } };
+  const state = await polarFetch(cfg, `/customers/${encodeURIComponent(proof.sub)}/state`, {
+    token: cfg.token,
+    fetchImpl: deps.fetchImpl || fetchImpl,
+  });
+  const access = accessFromState(state, cfg);
+  if (!access.member) return { status: 200, body: { isMember: false, reason: 'no_active_membership' } };
+  const grant = await signGrant({
+    plan: 'member',
+    sub: access.customerId || proof.sub,
+    exp: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    periodEnd: access.currentPeriodEnd || null,
+  }, cfg.grantSecret);
+  const record = await deps.ledger.get(`m:${access.customerId || proof.sub}:${monthKey(new Date())}`);
+  return {
+    status: 200,
+    body: {
+      isMember: true,
+      plan: 'member',
+      grant,
+      downloadsRemaining: downloadsLeft(record, monthKey(new Date())),
+      monthlyTheme: true,
+      currentPeriodEnd: access.currentPeriodEnd || null,
+      cancelAtPeriodEnd: Boolean(access.cancelAtPeriodEnd),
+    },
+  };
 }
 
 async function renewGrant(token, cfg, deps, fetchImpl) {

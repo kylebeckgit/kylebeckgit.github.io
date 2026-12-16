@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import membership from '../data/membership.json';
 import '../styles/design-zebra-theme.css';
 
 const gal = '/packs/zebra3-themes-vol1/gallery';
@@ -16,7 +17,7 @@ const cards = [
 ];
 ---
 <Base title="Design your Zebra theme" path="/design-zebra-theme/" description="Type or say what you want your Zebra 3 to look like, then preview the colors." robots="noindex, nofollow">
-  <div class="zebra-theme" data-zebra-theme>
+  <div class="zebra-theme" data-zebra-theme data-members={membership.workerUrl}>
     <div class="hero" id="hero">
       <div>
         <p class="kicker">Zebra 3 themes</p>
@@ -171,9 +172,9 @@ const cards = [
         </div>
         <div class="pcard main">
           <h3>Member</h3>
-          <div class="amt">$5 <small>a month</small></div>
-          <ul><li>5 theme downloads a month</li><li>Member gallery and remixes</li><li>This month’s member theme</li><li>Mac and Windows installers</li></ul>
-          <button type="button" class="btn" data-join>Join</button>
+          <div class="amt">$6 <small>a month</small></div>
+          <ul><li>5 custom themes a month</li><li>This month’s member theme</li><li>Mac and Windows installers</li></ul>
+          <a class="btn" href="/members/">Become a member</a>
         </div>
         <div class="pcard">
           <h3>Single theme</h3>

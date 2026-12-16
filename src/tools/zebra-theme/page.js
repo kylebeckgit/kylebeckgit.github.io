@@ -94,6 +94,7 @@ export function boot(doc = document) {
   const host = location.hostname;
   const local = host === 'localhost' || host === '127.0.0.1';
   const api = root.dataset.api || (local ? 'http://127.0.0.1:8788' : '');
+  const membersApi = (root.dataset.members || 'https://members.kyle-beck.com').replace(/\/$/, '');
   const prompt = root.querySelector('[data-prompt]');
   const status = root.querySelector('[data-status]');
   const quote = root.querySelector('[data-quote]');
@@ -354,7 +355,7 @@ export function boot(doc = document) {
         return;
       }
       const messages = {
-        free: 'Previews are free. A download needs a membership, or $3 for this theme.',
+        free: 'Previews are free. A download is included with membership, or $3 for this theme.',
         limit: 'That is 5 themes this month. Unused downloads do not carry over.',
         used: 'That purchase has already been downloaded.',
         monthly_taken: 'The member theme for this month is already downloaded.',
@@ -446,9 +447,10 @@ export function boot(doc = document) {
   });
 
   async function openCheckout(kind) {
-    const direct = kind === 'single' ? config.singleCheckoutUrl : config.memberCheckoutUrl;
+    if (kind !== 'single') { location.href = '/members/'; return; }
+    const direct = config.singleCheckoutUrl;
     if (direct) { location.href = direct; return; }
-    if (api && config.paymentsLive) {
+    if (api && config.singleLive) {
       const res = await fetch(`${api}/checkout`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -457,9 +459,8 @@ export function boot(doc = document) {
       const body = await res.json().catch(() => ({}));
       if (body.url) { location.href = body.url; return; }
     }
-    payNote.textContent = "Checkout isn't live yet. Membership and single themes still need Polar products.";
+    payNote.textContent = "A single theme isn't for sale yet. Membership is on the members page.";
   }
-  root.querySelector('[data-join]')?.addEventListener('click', () => openCheckout('member'));
   root.querySelector('[data-buy]')?.addEventListener('click', () => openCheckout('single'));
 
   root.querySelectorAll('[data-remix]').forEach((button) => {
@@ -511,20 +512,35 @@ export function boot(doc = document) {
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
     const token = params.get('customer_session_token') || hash.get('customer_session_token');
     const checkoutId = params.get('checkout_id');
+    const keepGrant = (body) => {
+      if (!body.grant) return;
+      grant = body.grant;
+      try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
+      const left = body.plan === 'member' ? `${body.downloadsRemaining} downloads left this month.` : 'This purchase can be downloaded once.';
+      say(body.isMember ? `Signed in. ${left}` : left);
+    };
     if (token || checkoutId) {
       history.replaceState(null, '', location.pathname);
       fetch(`${api}/session`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token, checkoutId }),
-      }).then((res) => res.json()).then((body) => {
-        if (body.grant) {
-          grant = body.grant;
-          try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
-          const left = body.plan === 'member' ? `${body.downloadsRemaining} downloads left this month.` : 'This purchase can be downloaded once.';
-          say(body.isMember ? `Signed in. ${left}` : left);
-        }
-      }).catch(() => {});
+      }).then((res) => res.json()).then(keepGrant).catch(() => {});
     }
+    fetch(`${membersApi}/session`, { method: 'GET', credentials: 'include', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!json || json.isMember !== true) return;
+        if (!json.memberToken) {
+          say("You're a member. Downloads will work once sign-in can confirm it.");
+          return;
+        }
+        return fetch(`${api}/session`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ memberToken: json.memberToken }),
+        }).then((res) => res.json()).then(keepGrant);
+      })
+      .catch(() => {});
   }
 }

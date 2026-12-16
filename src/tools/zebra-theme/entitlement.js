@@ -9,6 +9,14 @@ export const MEMBER_DOWNLOADS_PER_MONTH = 5;
 export const PLACEHOLDER_MEMBER_PRODUCT_ID = 'placeholder_sandbox_zebra_theme_member';
 export const PLACEHOLDER_SINGLE_PRODUCT_ID = 'placeholder_sandbox_zebra_theme_single';
 
+/** Live site memberships. Monthly is $6, yearly is $48. Either one includes theme downloads. */
+export const SITE_MEMBER_PRODUCT_IDS = [
+  '404f0f0a-b563-412a-b4d3-042bb7ef2c07',
+  'f92799dc-4fef-4192-998a-21a00c175f36',
+];
+
+export const MEMBER_TOKEN_AUDIENCE = 'zebra-theme';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isPlaceholderProductId(id) {
@@ -51,15 +59,23 @@ function activeSubscription(sub, now) {
   return true;
 }
 
+/** Real membership product ids. A single id and a list are both accepted. Placeholders are dropped. */
+export function memberProductIds(cfg) {
+  const listed = Array.isArray(cfg?.memberProductIds) ? cfg.memberProductIds : [];
+  const one = cfg?.memberProductId ? [cfg.memberProductId] : [];
+  return [...listed, ...one].map((id) => String(id).trim()).filter((id) => !isPlaceholderProductId(id));
+}
+
 /**
  * Read a Polar customer state (GET /v1/customers/{id}/state).
  * Placeholder product ids never grant access, even if a payload names them.
  */
 export function accessFromState(state, cfg, now = Date.now()) {
   const subs = state?.active_subscriptions || [];
-  const memberSub = isPlaceholderProductId(cfg.memberProductId)
-    ? null
-    : subs.find((sub) => productIdOf(sub) === cfg.memberProductId && activeSubscription(sub, now));
+  const ids = new Set(memberProductIds(cfg));
+  const memberSub = ids.size
+    ? subs.find((sub) => ids.has(productIdOf(sub)) && activeSubscription(sub, now))
+    : null;
   return {
     customerId: String(state?.id || state?.customer_id || ''),
     email: String(state?.email || ''),
@@ -208,6 +224,17 @@ export async function signGrant(payload, secret) {
   const body = b64url(JSON.stringify(payload));
   const mac = b64url(await hmac(secret, body));
   return `${body}.${mac}`;
+}
+
+/** A short-lived proof from the members site. The Polar customer id is `sub`. */
+export async function signMemberToken(payload, secret) {
+  return signGrant({ ...payload, aud: MEMBER_TOKEN_AUDIENCE }, secret);
+}
+
+export async function verifyMemberToken(token, secret, now = Date.now()) {
+  const payload = await verifyGrant(token, secret, now);
+  if (!payload || payload.aud !== MEMBER_TOKEN_AUDIENCE || !payload.sub) return null;
+  return payload;
 }
 
 export async function verifyGrant(token, secret, now = Date.now(), options = {}) {

@@ -7,9 +7,8 @@
   "workers_dev": false,
   "vars": {
     "POLAR_SERVER": "sandbox",
-    "POLAR_MEMBER_PRODUCT_ID": "placeholder_sandbox_zebra_theme_member",
+    "POLAR_MEMBER_PRODUCT_IDS": "404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36",
     "POLAR_SINGLE_PRODUCT_ID": "placeholder_sandbox_zebra_theme_single",
-    "POLAR_MEMBER_CHECKOUT_URL": "",
     "POLAR_SINGLE_CHECKOUT_URL": "",
     "ALLOW_DEV_DOWNLOAD": "false"
   },
