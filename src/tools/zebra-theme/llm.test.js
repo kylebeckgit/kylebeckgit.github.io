@@ -183,6 +183,8 @@ test('white knobs and paper lettering stay on a dark theme', async () => {
   assert.equal(asksForLightBackground('white panels with a dark grid'), true);
   assert.equal(asksForLightBackground('dark knobs and white panels'), true);
   assert.equal(asksForLightBackground('cream panels in a dark room'), true);
+  assert.equal(asksForLightBackground('dark blue panels with pale cyan knobs like a juno'), false);
+  assert.equal(asksForLightBackground('dark charcoal panels'), false);
   assert.equal(asksForLightBackground('panels with white highlights'), false);
   assert.equal(asksForLightBackground('white highlights on the panels'), false);
 

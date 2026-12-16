@@ -57,7 +57,7 @@ function panelIsDark(words, panel) {
   const prev = words[panel - 1];
   const prev2 = words[panel - 2];
   if (prev === 'dark') return true;
-  if ((prev === 'grey' || prev === 'gray') && prev2 === 'dark') return true;
+  if (prev2 === 'dark' && prev && !namesRole(prev)) return true;
   const next = words[panel + 1];
   const next2 = words[panel + 2];
   const next3 = words[panel + 3];
