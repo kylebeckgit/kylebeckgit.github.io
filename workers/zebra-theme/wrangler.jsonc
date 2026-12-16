@@ -3,10 +3,13 @@
   "name": "zebra-theme",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
-  // Prepared only. Do not deploy without Kyle's yes.
+  // Live at https://themes-api.kyle-beck.com
   "workers_dev": false,
+  "routes": [
+    { "pattern": "themes-api.kyle-beck.com", "custom_domain": true }
+  ],
   "vars": {
-    "POLAR_SERVER": "sandbox",
+    "POLAR_SERVER": "production",
     "POLAR_MEMBER_PRODUCT_IDS": "404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36",
     "ALLOW_DEV_DOWNLOAD": "false"
   },

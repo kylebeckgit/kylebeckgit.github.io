@@ -1,6 +1,6 @@
 # Go live: Design your Zebra theme
 
-Do not deploy until Kyle says the worker URL and the real Polar product ids are ready to swap in. Merging the site publishes the unlisted page. Downloads stay off until `data-api` points at this worker and the product ids are real UUIDs.
+The worker is deployed at `https://themes-api.kyle-beck.com`. Merging the site publishes the unlisted page with `data-api` set to that origin.
 
 ## Wrangler
 
@@ -10,6 +10,7 @@ Config file: `workers/zebra-theme/wrangler.jsonc`.
 - Entry: `src/index.js` (`export default { fetch }`, and `export { DownloadLedger }`)
 - Compatibility date: `2026-12-01`
 - `workers_dev`: `false`
+- Custom domain: `themes-api.kyle-beck.com` (`routes` with `custom_domain: true`)
 
 Durable Object:
 
@@ -31,7 +32,7 @@ Plain vars in `wrangler.jsonc` (not secrets):
 
 | Name | Now | Live |
 | --- | --- | --- |
-| `POLAR_SERVER` | `sandbox` | `production` only after the sandbox path is right |
+| `POLAR_SERVER` | `production` | stays `production` |
 | `POLAR_MEMBER_PRODUCT_IDS` | `404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36` | those two, comma-separated |
 | `ALLOW_DEV_DOWNLOAD` | `false` | leave `false` |
 
@@ -85,12 +86,12 @@ Sign with HMAC-SHA256 over the base64url payload, using `MEMBER_TOKEN_SECRET`, a
 
 ## Page hookup
 
-`data-api` is not set yet. Add it on the root element in `src/pages/design-zebra-theme.astro`, next to `data-members`:
+`data-api` is set on the root element in `src/pages/design-zebra-theme.astro`, next to `data-members`:
 
 ```html
-<div class="zebra-theme" data-zebra-theme data-members="https://members.kyle-beck.com" data-api="https://the-worker-origin">
+<div class="zebra-theme" data-zebra-theme data-members="https://members.kyle-beck.com" data-api="https://themes-api.kyle-beck.com">
 ```
 
-`boot()` in `src/tools/zebra-theme/page.js` reads `root.dataset.api` and `root.dataset.members`. On localhost the API falls back to `http://127.0.0.1:8788`. On kyle-beck.com an empty `data-api` means previews only.
+`boot()` in `src/tools/zebra-theme/page.js` reads `root.dataset.api` and `root.dataset.members`. When `data-api` is set, that origin is used, including on localhost. The local API at `http://127.0.0.1:8788` is used only when the attribute is empty.
 
 The membership product ids are `POLAR_MEMBER_PRODUCT_IDS` in `workers/zebra-theme/wrangler.jsonc`, and `SITE_MEMBER_PRODUCT_IDS` in `src/tools/zebra-theme/entitlement.js`. They are not attributes on the page. Become a member links to `/members/`.
