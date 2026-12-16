@@ -1,12 +1,14 @@
 // Computer keys and MIDI controllers play notes. Pure helpers are exported for
 // tests; installKeys and connectMidi do the browser wiring.
 
-// A piano row: A is C, W is C sharp, and so on up to ; for E an octave up.
+// A piano row: A is C, W is C sharp, and so on up to ; for E an octave and a third up.
+// At octave 0 that is C3 to E4.
 export const KEY_SEMITONES = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7,
   KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16,
 };
-export const BASE_MIDI = 60; // C4
+// C3: key A plays the lowest C of the on-screen key strip (C3 to C5 at octave 0).
+export const BASE_MIDI = 48;
 export const MIN_OCTAVE = -3;
 export const MAX_OCTAVE = 3;
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -48,8 +50,16 @@ export function parseMidi(data) {
   return null;
 }
 
-export function installKeys(target, { onDown, onUp, onOctave } = {}) {
-  let octave = 0;
+// octaveState, when given, is the shared keyboard octave (octave-state.js), so
+// Z and X move the same value as the on-screen octave arrows.
+export function installKeys(target, { onDown, onUp, onOctave, octaveState } = {}) {
+  let local = 0;
+  const current = () => (octaveState ? octaveState.octave : local);
+  const shift = (delta) => {
+    if (octaveState) return octaveState.shift(delta);
+    local = Math.max(MIN_OCTAVE, Math.min(MAX_OCTAVE, local + delta));
+    return local;
+  };
   const held = new Map();
   const releaseAll = () => {
     for (const midi of held.values()) onUp?.(midi);
@@ -59,11 +69,11 @@ export function installKeys(target, { onDown, onUp, onOctave } = {}) {
     if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
     if (event.code === 'KeyZ' || event.code === 'KeyX') {
       if (event.repeat) return;
-      octave = Math.max(MIN_OCTAVE, Math.min(MAX_OCTAVE, octave + (event.code === 'KeyX' ? 1 : -1)));
-      onOctave?.(octave);
+      const next = shift(event.code === 'KeyX' ? 1 : -1);
+      onOctave?.(next);
       return;
     }
-    const midi = noteForKey(event.code, octave);
+    const midi = noteForKey(event.code, current());
     if (midi == null) return;
     event.preventDefault();
     if (event.repeat || held.has(event.code)) return;
@@ -77,7 +87,7 @@ export function installKeys(target, { onDown, onUp, onOctave } = {}) {
     onUp?.(midi);
   });
   target.addEventListener('blur', releaseAll);
-  return { releaseAll, get octave() { return octave; } };
+  return { releaseAll, get octave() { return current(); } };
 }
 
 export function midiSupported(nav = globalThis.navigator) {
