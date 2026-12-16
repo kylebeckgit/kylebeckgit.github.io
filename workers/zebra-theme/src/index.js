@@ -116,13 +116,8 @@ async function design(body, env, fetchImpl) {
   return { ...palette, model, description: text };
 }
 
-function monthlyPalette() {
-  const palette = buildPalette('deep green with a brass grid');
-  palette.theme_name = 'Moss Brass';
-  palette.description = 'Deep green with brass highlights.';
-  palette.mood = palette.description;
-  return palette;
-}
+const MONTHLY_ASSET = '/monthly/Zebra3-Theme-Moss-Brass.zip';
+const MONTHLY_FILENAME = 'Zebra3-Theme-Moss-Brass.zip';
 
 export async function handle(request, deps) {
   const origin = request.headers.get('Origin') || '';
@@ -184,13 +179,23 @@ export async function handle(request, deps) {
     const auth = await authorize(request, cfg, origin, deps);
     if (!auth.ok) return json({ error: auth.reason, paymentsLive: paymentsReady(cfg) }, auth.status, origin);
 
-    const palette = kind === 'monthly' ? monthlyPalette() : body.palette;
-    if (!palette?.colors || !palette.theme_name) return json({ error: 'palette' }, 400, origin);
-    let built;
-    try {
-      built = await buildThemeZip(await deps.loadBase(), palette);
-    } catch (error) {
-      return json({ error: 'theme', detail: error.message }, 422, origin);
+    let monthlyBytes = null;
+    let built = null;
+    if (kind === 'monthly') {
+      if (!deps.loadMonthly) return json({ error: 'theme', detail: 'Monthly theme is missing.' }, 422, origin);
+      try {
+        monthlyBytes = await deps.loadMonthly();
+      } catch (error) {
+        return json({ error: 'theme', detail: error.message }, 422, origin);
+      }
+    } else {
+      const palette = body.palette;
+      if (!palette?.colors || !palette.theme_name) return json({ error: 'palette' }, 400, origin);
+      try {
+        built = await buildThemeZip(await deps.loadBase(), palette);
+      } catch (error) {
+        return json({ error: 'theme', detail: error.message }, 422, origin);
+      }
     }
 
     const month = monthKey(new Date());
@@ -201,13 +206,26 @@ export async function handle(request, deps) {
       customerId: auth.customerId || '',
     });
     if (!decision.ok) {
-      const status = decision.reason === 'limit' || decision.reason === 'used' || decision.reason === 'monthly_taken' ? 402 : 403;
+      const status = decision.reason === 'limit' || decision.reason === 'monthly_taken' ? 402 : 403;
       return json({
         error: decision.reason,
         used: decision.used ?? null,
         limit: MEMBER_DOWNLOADS_PER_MONTH,
       }, status, origin);
     }
+
+    if (kind === 'monthly') {
+      return new Response(monthlyBytes, {
+        status: 200,
+        headers: {
+          ...corsHeaders(origin),
+          'content-type': 'application/zip',
+          'content-disposition': `attachment; filename="${MONTHLY_FILENAME}"`,
+          'x-theme-name': 'Moss Brass',
+        },
+      });
+    }
+
     const filename = built.filename.replace(/[^\w.-]+/g, '-');
     return new Response(built.zip, {
       status: 200,
@@ -228,10 +246,16 @@ async function exchangeMemberToken(token, cfg, deps, fetchImpl) {
   if (!cfg.memberTokenSecret) return { status: 503, body: { error: 'member_token' } };
   const proof = await verifyMemberToken(token, cfg.memberTokenSecret);
   if (!proof) return { status: 401, body: { error: 'member_token' } };
-  const state = await polarFetch(cfg, `/customers/${encodeURIComponent(proof.sub)}/state`, {
-    token: cfg.token,
-    fetchImpl: deps.fetchImpl || fetchImpl,
-  });
+  let state;
+  try {
+    state = await polarFetch(cfg, `/customers/${encodeURIComponent(proof.sub)}/state`, {
+      token: cfg.token,
+      fetchImpl: deps.fetchImpl || fetchImpl,
+    });
+  } catch (error) {
+    if (error.status === 404) return { status: 402, body: { error: 'free' } };
+    throw error;
+  }
   const access = accessFromState(state, cfg);
   if (!access.member) return { status: 200, body: { isMember: false, reason: 'no_active_membership' } };
   const grant = await signGrant({
@@ -262,10 +286,16 @@ async function renewGrant(token, cfg, deps, fetchImpl) {
   }
   const exp = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
   if (!cfg.token) return { status: 503, body: { error: 'payments_not_configured' } };
-  const state = await polarFetch(cfg, `/customers/${encodeURIComponent(payload.sub)}/state`, {
-    token: cfg.token,
-    fetchImpl: deps.fetchImpl || fetchImpl,
-  });
+  let state;
+  try {
+    state = await polarFetch(cfg, `/customers/${encodeURIComponent(payload.sub)}/state`, {
+      token: cfg.token,
+      fetchImpl: deps.fetchImpl || fetchImpl,
+    });
+  } catch (error) {
+    if (error.status === 404) return { status: 402, body: { error: 'free' } };
+    throw error;
+  }
   const access = accessFromState(state, cfg);
   if (!access.member) return { status: 200, body: { isMember: false, reason: 'membership_ended' } };
   const grant = await signGrant({
@@ -306,7 +336,8 @@ async function authorize(request, cfg, origin, deps) {
       const access = accessFromState(state, cfg);
       if (!access.member) return { ok: false, status: 403, reason: 'membership_ended' };
       return { ok: true, plan: 'member', customerId: access.customerId || grant.sub };
-    } catch {
+    } catch (error) {
+      if (error.status === 404) return { ok: false, status: 402, reason: 'free' };
       return { ok: false, status: 502, reason: 'polar' };
     }
   }
@@ -319,7 +350,13 @@ export default {
       ? durableLedger(env.LEDGER.get(env.LEDGER.idFromName('downloads')))
       : null;
     if (!ledger) return Response.json({ error: 'ledger' }, { status: 500 });
-    return handle(request, { env, cfg: configFromEnv(env), ledger, loadBase: () => loadBaseFromAssets(env) });
+    return handle(request, {
+      env,
+      cfg: configFromEnv(env),
+      ledger,
+      loadBase: () => loadBaseFromAssets(env),
+      loadMonthly: () => loadMonthlyFromAssets(env),
+    });
   },
 };
 
@@ -336,6 +373,13 @@ async function loadBaseFromAssets(env) {
     files.push({ path: rel, data: new Uint8Array(await res.arrayBuffer()) });
   }
   return files;
+}
+
+async function loadMonthlyFromAssets(env) {
+  if (!env.ASSETS) throw new Error('Base theme assets are not bound.');
+  const res = await env.ASSETS.fetch(new Request(new URL(MONTHLY_ASSET, 'https://zebra-theme.local')));
+  if (!res.ok) throw new Error('Monthly theme is missing.');
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 export { DownloadLedger };

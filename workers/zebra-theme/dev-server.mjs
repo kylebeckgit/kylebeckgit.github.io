@@ -22,7 +22,9 @@ async function walk(dir) {
   const files = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) files.push(...await walk(full));
+    if (entry.isDirectory()) {
+      if (entry.name === 'monthly') continue;
+      files.push(...await walk(full));
     else if (entry.isFile() && entry.name !== 'manifest.json') {
       files.push({
         path: path.relative(baseDir, full).split(path.sep).join('/'),
@@ -81,6 +83,7 @@ const server = createServer(async (req, res) => {
     },
     ledger,
     loadBase: () => basePromise,
+    loadMonthly: async () => readFile(path.join(baseDir, 'monthly', 'Zebra3-Theme-Moss-Brass.zip')),
   });
   const headers = Object.fromEntries(response.headers.entries());
   res.writeHead(response.status, headers);

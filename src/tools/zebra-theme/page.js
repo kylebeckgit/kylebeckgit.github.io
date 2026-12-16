@@ -353,8 +353,16 @@ export function boot(doc = document) {
           : SIGN_IN_AGAIN_MESSAGE;
         return;
       }
+      if (body.error === 'free') {
+        downloadNote.replaceChildren('Previews are free. A download needs a membership. ');
+        const join = doc.createElement('a');
+        join.href = '/members/';
+        join.className = 'link';
+        join.textContent = 'Become a member';
+        downloadNote.append(join, '.');
+        return;
+      }
       const messages = {
-        free: 'Previews are free. A download needs a membership.',
         limit: 'That is 5 themes this month. Unused downloads do not carry over.',
         used: 'That purchase has already been downloaded.',
         monthly_taken: 'The member theme for this month is already downloaded.',
