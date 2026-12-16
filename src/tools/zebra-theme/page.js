@@ -13,6 +13,53 @@ const SAMPLE_PREVIEWS = new Map([
 ]);
 const SLOT_BASELINE = '/design-zebra-theme/slotmask/baseline.png';
 const SLOT_PACK = '/design-zebra-theme/slotmask/slots.bin.gz';
+export const REDRAW_MESSAGE = "That change didn't work. Your last theme is still here.";
+
+function redrawError() {
+  const error = new Error(REDRAW_MESSAGE);
+  error.code = 'redraw';
+  return error;
+}
+
+/** Draw the themed window on a scratch canvas, then copy it across. The visible canvas stays put if this throws. */
+export function drawTheme(canvas, view, colors, doc = globalThis.document) {
+  const scratch = doc.createElement('canvas');
+  scratch.width = view.width;
+  scratch.height = view.height;
+  const prep = scratch.getContext('2d', { willReadFrequently: true });
+  if (!prep) throw redrawError();
+  try {
+    prep.drawImage(view.image, 0, 0);
+    const frame = prep.getImageData(0, 0, view.width, view.height);
+    paintSlotImageData(frame.data, view.width, view.height, view.rgb, view.slots, colors);
+    prep.putImageData(frame, 0, 0);
+  } catch (error) {
+    if (error?.code === 'redraw') throw error;
+    console.error(error);
+    throw redrawError();
+  }
+  const live = canvas.getContext('2d');
+  if (!live) throw redrawError();
+  canvas.width = view.width;
+  canvas.height = view.height;
+  live.drawImage(scratch, 0, 0);
+}
+
+function drawPhoto(canvas, photo, doc) {
+  const width = photo.naturalWidth || photo.width;
+  const height = photo.naturalHeight || photo.height;
+  const scratch = doc.createElement('canvas');
+  scratch.width = width;
+  scratch.height = height;
+  const prep = scratch.getContext('2d');
+  if (!prep) throw redrawError();
+  prep.drawImage(photo, 0, 0);
+  const live = canvas.getContext('2d');
+  if (!live) throw redrawError();
+  canvas.width = width;
+  canvas.height = height;
+  live.drawImage(scratch, 0, 0);
+}
 
 export function boot(doc = document) {
   const root = doc.querySelector('[data-zebra-theme]');
@@ -49,17 +96,16 @@ export function boot(doc = document) {
 
   const drawSlots = (target, colors) => {
     if (!slotView || !target) return false;
-    const ctx = target.getContext('2d', { willReadFrequently: true });
-    target.width = slotView.width;
-    target.height = slotView.height;
-    ctx.drawImage(slotView.image, 0, 0);
-    const frame = ctx.getImageData(0, 0, slotView.width, slotView.height);
-    paintSlotImageData(frame.data, slotView.width, slotView.height, slotView.rgb, slotView.slots, colors);
-    ctx.putImageData(frame, 0, 0);
-    return true;
+    try {
+      drawTheme(target, slotView, colors, doc);
+      return true;
+    } catch (error) {
+      console.error(error);
+      return false;
+    }
   };
 
-  const paint = (palette, photo) => {
+  const reveal = (palette) => {
     current = palette;
     quote.textContent = `“${palette.description}”`;
     folder.textContent = palette.theme_name;
@@ -68,39 +114,25 @@ export function boot(doc = document) {
       chip.style.background = color;
       return chip;
     }));
-    if (photo && canvas) {
-      const ctx = canvas.getContext('2d');
-      canvas.width = photo.naturalWidth || photo.width;
-      canvas.height = photo.naturalHeight || photo.height;
-      ctx.drawImage(photo, 0, 0);
-      canvas.hidden = false;
-      if (fallback) fallback.hidden = true;
-      painted = true;
-      return true;
-    }
-    if (drawSlots(canvas, palette.colors)) {
-      canvas.hidden = false;
-      if (fallback) fallback.hidden = true;
-      painted = true;
-      return true;
-    }
-    return false;
-  };
-
-  const hidePreview = () => {
-    painted = false;
-    if (canvas) canvas.hidden = true;
+    canvas.hidden = false;
     if (fallback) fallback.hidden = true;
-    swatches.replaceChildren();
+    painted = true;
   };
 
-  const explain = (error, text) => {
+  const paint = (palette, photo) => {
+    if (!canvas) return false;
+    if (photo) drawPhoto(canvas, photo, doc);
+    else if (!slotView) return false;
+    else drawTheme(canvas, slotView, palette.colors, doc);
+    reveal(palette);
+    return true;
+  };
+
+  const publicMessage = (error) => {
     if (error?.detail) console.error(error.detail);
-    if (error?.code === 'light' || error?.code === 'unknown') {
-      hidePreview();
-      if (text && quote) quote.textContent = `“${text}”`;
-    }
-    return error?.message || 'That one did not make a readable theme.';
+    if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'redraw') return error.message;
+    console.error(error);
+    return REDRAW_MESSAGE;
   };
 
   const turn = (who, text) => {
@@ -152,7 +184,7 @@ export function boot(doc = document) {
       setLog([['you', text], ['tool', 'Preview ready.']]);
       say(api ? 'Preview ready.' : 'Preview ready in this browser.');
     } catch (error) {
-      say(explain(error, text));
+      say(publicMessage(error));
     }
   }
 
@@ -217,7 +249,7 @@ export function boot(doc = document) {
       }
       say('Updated.');
     } catch (error) {
-      const message = explain(error, text);
+      const message = publicMessage(error);
       if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
       log.append(turn('you', text), turn('tool', message));
       sample = false;

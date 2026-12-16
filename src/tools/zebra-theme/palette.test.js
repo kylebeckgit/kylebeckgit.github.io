@@ -164,9 +164,42 @@ test('design colour words name the theme', () => {
   assert.equal(olive.theme_name, 'Olive Rust');
   assert.ok(hueDist(hue(olive.colors['Module Panel']), 78) < 18);
   assert.ok(hueDist(hue(olive.colors['Knob-Mid']), 14) < 20);
-  assert.equal(buildPalette('sand').report.ok, true);
-  assert.equal(buildPalette('warm stone').report.ok, true);
+  const sand = buildPalette('sand');
+  const stone = buildPalette('warm stone');
+  assert.equal(sand.report.ok, true);
+  assert.equal(stone.report.ok, true);
+  const sandRgb = rgba(sand.colors['Module Panel']);
+  const stoneRgb = rgba(stone.colors['Module Panel']);
+  const lum = (rgb) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  assert.ok(lum(sandRgb) > lum(stoneRgb) + 8, `sand ${sandRgb} stone ${stoneRgb}`);
+  assert.ok((sandRgb[0] - sandRgb[2]) > (stoneRgb[0] - stoneRgb[2]) + 8, 'sand is more yellow than stone');
   assert.throws(() => buildPalette('navy with periwinkle'), /I don't know periwinkle/);
+  for (const text of ['icy blue steel', 'midnight blue with amber', 'deep navy with coral']) {
+    assert.equal(buildPalette(text).report.ok, true, text);
+  }
+  const icy = buildPalette('icy blue steel');
+  assert.ok(hueDist(hue(icy.colors['Module Panel']), 210) < 25, `icy panel ${hue(icy.colors['Module Panel'])}`);
+  assert.ok(hueDist(hue(icy.colors['Knob-Mid']), 207) < 25, `steel knob ${hue(icy.colors['Knob-Mid'])}`);
+  const midnight = buildPalette('midnight blue with amber');
+  assert.ok(hueDist(hue(midnight.colors['Knob-Mid']), 36) < 20);
+  assert.ok(hueDist(hue(midnight.colors['Module Panel']), 210) < 25);
+});
+
+test('grey names stay grey and gallery phrases build', () => {
+  for (const name of ['silver', 'darkgray', 'dimgray', 'lightgray', 'gainsboro']) {
+    const panel = buildPalette(name).colors['Module Panel'];
+    const [r, g, b] = rgba(panel);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 18, `${name} ${panel} went red`);
+  }
+  assert.equal(buildPalette('dark purple with lilac highlights').report.ok, true);
+  assert.equal(buildPalette('graphite with an ember accent').theme_name, 'Graphite Ember');
+  assert.equal(buildPalette('burgundy panels with teal highlights').theme_name, 'Burgundy Teal');
+  const grid = buildPalette('navy blue grid');
+  assert.ok(hueDist(hue(grid.colors['Editor Grid']), 222) < 18, `grid ${hue(grid.colors['Editor Grid'])}`);
+  assert.ok(sat(grid.colors['Module Panel']) < 0.16);
+  const dropped = buildPalette('white', { imageFirst: true, imageColors: ['#2a241c', '#c45a28', '#e8d7c4'] });
+  assert.equal(dropped.report.ok, true);
+  assert.ok(sat(dropped.colors['Module Panel']) > 0.05);
 });
 
 test('light themes stay off with a plain message', () => {

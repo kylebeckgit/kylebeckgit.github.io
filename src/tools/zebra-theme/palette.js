@@ -21,9 +21,10 @@ const DESIGN = {
   charcoal: [210, 0.08, 0], graphite: [220, 0.08, 0], gray: [210, 0.08, 0], grey: [210, 0.08, 0],
   black: [210, 0.08, 0], white: [40, 0.08, 0, true], ivory: [42, 0.08, 0, true], cream: [40, 0.08, 0, true],
   paper: [40, 0.08, 0, true],
-  navy: [230, 0.48, -6], coral: [16, 0.55, 0], olive: [78, 0.34, -2], mustard: [48, 0.55, 0],
+  navy: [222, 0.44, -1], coral: [12, 0.62, 0], olive: [78, 0.34, -2], mustard: [48, 0.55, 0],
   sage: [110, 0.22, 0], rust: [14, 0.5, -2], slate: [215, 0.16, -2], mint: [162, 0.32, 0],
-  sand: [36, 0.26, 1], stone: [32, 0.16, 0], sky: [200, 0.4, 0], royal: [225, 0.48, -2],
+  sand: [48, 0.36, 6], stone: [25, 0.09, -1], lilac: [292, 0.32, 1], ember: [14, 0.58, 0],
+  sky: [200, 0.4, 0], royal: [225, 0.48, -2],
   steel: [207, 0.36, -2], hotpink: [330, 0.5, 0], seagreen: [146, 0.4, -2],
 };
 
@@ -59,9 +60,16 @@ tomato ff6347 turquoise 40e0d0 wheat f5deb3 whitesmoke f5f5f5 yellowgreen 9acd32
 function specFromHex(hex) {
   const n = parseInt(hex, 16);
   const [hue, sat, light] = rgbToHsl((n >> 16) & 255, (n >> 8) & 255, n & 255);
+  if (sat < 0.08) {
+    return { hue: 210, sat: 0.08, bias: light < 0.4 ? -2 : 0, light: light >= 0.92, neutral: true };
+  }
   const pale = light >= 0.9 && sat <= 0.25;
   return {
-    hue, sat: pale ? 0.08 : clamp(Math.max(sat, 0.16), 0.16, 0.5), bias: light < 0.35 ? -3 : 0, light: pale, neutral: pale || sat < 0.08,
+    hue,
+    sat: pale ? 0.08 : clamp(sat, 0.16, 0.5),
+    bias: light < 0.35 ? -3 : 0,
+    light: pale,
+    neutral: pale,
   };
 }
 
@@ -74,6 +82,7 @@ const COLORS = {};
   const pairs = CSS_COLORS.trim().split(/\s+/);
   for (let i = 0; i < pairs.length; i += 2) COLORS[pairs[i]] = specFromHex(pairs[i + 1]);
   for (const [name, parts] of Object.entries(DESIGN)) COLORS[name] = specFromDesign(...parts);
+  COLORS.coral.accentSat = 0.68;
 }
 const HUES = Object.fromEntries(Object.entries(COLORS).map(([name, spec]) => [name, spec.hue]));
 const LIGHT_WORDS = new Set(Object.entries(COLORS).filter(([, spec]) => spec.light).map(([name]) => name));
@@ -92,17 +101,15 @@ const PHRASES = new Map([
   ['sea green', 'seagreen'],
 ]);
 
-const MODIFIERS = new Set(['deep', 'dark', 'light', 'pale', 'bright', 'warm', 'cool', 'rich', 'soft', 'muted', 'gloss', 'glossy', 'shiny', 'matte', 'chalk', 'flat', 'metal']);
+const MODIFIERS = new Set(['deep', 'dark', 'light', 'pale', 'bright', 'warm', 'cool', 'icy', 'midnight', 'dusty', 'rich', 'soft', 'muted', 'gloss', 'glossy', 'shiny', 'matte', 'chalk', 'flat', 'metal']);
 const ROLE_WORDS = new Set(['grid', 'editor', 'knob', 'knobs', 'panel', 'panels', 'lettering', 'labels', 'text', 'letters']);
 const STOP = new Set(`a an the with and in on of for to my it its this from picture photo image images
 colors colour colours color theme themes look like make zebra instead more less warmer cooler colder
 darker lighter brighter dimmer very some bit little please just want wanted into over under using use
 plus but or so as at by be is are was not no yes than then that these those your you i me highlights
-highlight accent accents`.split(/\s+/));
+highlight accent accents colored coloured dont cant wont im thats`.split(/\s+/));
 
 export const LIGHT_THEME_MESSAGE = "Light themes aren't available yet. Try a darker take, like warm stone or sand.";
-
-const ROLE_RE = /\b([a-z]+)\s+(grid|editor|knobs?|panels?|lettering|labels|text|letters)\b/g;
 
 const FAMILY_TIERS = {
   LFO: [['ModColour_LFO', null]],
@@ -160,7 +167,7 @@ function titleCase(value) {
 }
 
 function wordsOf(text) {
-  return text.toLowerCase().match(/[a-z]+/g) || [];
+  return String(text || '').toLowerCase().replace(/['’]/g, '').match(/[a-z0-9]+/g)?.filter((word) => word.length > 1) || [];
 }
 
 function isNeutral(word) {
@@ -184,6 +191,7 @@ function describeWords(raw) {
       continue;
     }
     if (STOP.has(words[i]) || MODIFIERS.has(words[i]) || ROLE_WORDS.has(words[i])) continue;
+    if (words[i].length < 3) continue;
     unknown.push(words[i]);
   }
   return { named, unknown };
@@ -212,7 +220,7 @@ function useAccent(base, word) {
   base.gridExplicit = true;
   base.gridWord = word;
   base.gridHue = spec.hue;
-  base.gridSat = spec.neutral ? 0.12 : 0.5;
+  base.gridSat = spec.neutral ? 0.12 : (spec.accentSat || 0.5);
 }
 
 function roleOf(word) {
@@ -223,21 +231,29 @@ function roleOf(word) {
   return '';
 }
 
+function rolesFrom(raw) {
+  const words = wordsOf(raw);
+  const roles = {};
+  for (let i = 1; i < words.length; i += 1) {
+    const role = roleOf(words[i]);
+    if (!role) continue;
+    const phraseName = PHRASES.get(`${words[i - 2] || ''} ${words[i - 1]}`);
+    const color = phraseName && COLORS[phraseName] ? phraseName : (words[i - 1] in COLORS ? words[i - 1] : '');
+    if (color) roles[role] = color;
+  }
+  return roles;
+}
+
 export function readIntent(text, previous) {
   const raw = String(text || '').trim().toLowerCase();
   const relative = /\b(warmer|cooler|colder|darker|lighter|brighter|dimmer|more|less|instead)\b/.test(raw);
   const base = previous && relative ? { ...previous } : freshIntent();
-  const roles = {};
-  for (const match of raw.matchAll(ROLE_RE)) {
-    const color = match[1];
-    const role = roleOf(match[2]);
-    if (color in HUES && role) roles[role] = color;
-  }
+  const roles = rolesFrom(raw);
   const described = describeWords(raw);
   const named = described.named;
   base.unknown = described.unknown;
   const usedByRole = new Set(Object.values(roles));
-  const surfaceWord = named.find((word) => !usedByRole.has(word)) || (roles.panel ? roles.panel : '');
+  const surfaceWord = roles.panel || named.find((word) => !usedByRole.has(word)) || '';
   const accentWord = named.find((word) => word !== surfaceWord && !usedByRole.has(word));
 
   if (relative && previous) {
@@ -324,7 +340,9 @@ export function readIntent(text, previous) {
   if (/\blight\b/.test(raw) && /\b(theme|panels|zebra)\b/.test(raw)) base.light = true;
   if (/\b(light theme|paper|white panels)\b/.test(raw)) base.light = true;
   if (/\bdark\b/.test(raw)) base.light = false;
-  if (/\bdeep\b/.test(raw)) base.lightBias = (base.lightBias || 0) - 4;
+  if (/\b(deep|midnight)\b/.test(raw)) base.lightBias = (base.lightBias || 0) - 2;
+  if (/\b(pale|dusty|muted)\b/.test(raw)) base.surfaceSat = clamp(base.surfaceSat - 0.08, 0.06, 0.55);
+  if (/\bicy\b/.test(raw) && !relative) base.surfaceHue = moveHue(base.surfaceHue, 198, 0.45);
   base.lightBias = clamp(base.lightBias || 0, -10, 18);
   if (!base.letterHue) base.letterHue = base.light ? base.surfaceHue : (base.surfaceSat > 0.2 ? base.surfaceHue : 206);
   return base;
@@ -571,17 +589,12 @@ export function buildPalette(description, options = {}) {
     error.code = 'unknown';
     throw error;
   }
-  if (intent.light) {
-    const error = new Error(LIGHT_THEME_MESSAGE);
-    error.code = 'light';
-    error.detail = 'Light themes stay off. The contrast check is fitted for dark panels, and the slot masks were captured on a dark Charcoal window.';
-    throw error;
-  }
   const pulled = pullImage(options.imageColors);
   const relative = options.previous && /\b(warmer|cooler|colder|darker|lighter|brighter|dimmer|more|less|instead)\b/i.test(text);
   if (pulled && !relative && (options.imageFirst || !namedColors(text).length)) {
     intent = {
       ...intent,
+      light: false,
       surfaceHue: pulled.surfaceHue,
       surfaceSat: pulled.surfaceSat,
       gridHue: intent.gridExplicit && !options.imageFirst ? intent.gridHue : pulled.accentHue,
@@ -589,6 +602,12 @@ export function buildPalette(description, options = {}) {
       gridExplicit: true,
       gridWord: options.imageFirst ? '' : intent.gridWord,
     };
+  }
+  if (intent.light) {
+    const error = new Error(LIGHT_THEME_MESSAGE);
+    error.code = 'light';
+    error.detail = 'Light themes stay off. The contrast check is fitted for dark panels, and the slot masks were captured on a dark Charcoal window.';
+    throw error;
   }
   const stops = surfaceStops(intent);
   const sat = intent.light ? clamp(intent.surfaceSat * 0.45, 0.04, 0.22) : intent.surfaceSat;
