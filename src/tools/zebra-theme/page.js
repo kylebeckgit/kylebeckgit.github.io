@@ -122,13 +122,24 @@ export function boot(doc = document) {
     say('Updating the preview.');
     try {
       const previous = current;
+      const shown = canvas && canvas.width ? (() => {
+        const copy = doc.createElement('canvas');
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        copy.getContext('2d').drawImage(canvas, 0, 0);
+        return copy;
+      })() : null;
       const palette = await paletteFor(text, current.intent);
       if (sample) setLog([['you', current.description], ['tool', 'Preview ready.']]);
       log.append(turn('you', text), turn('tool', 'Updated.'));
       sample = false;
       paint({ ...palette, description: text });
       if (before && after && capture) {
-        drawRecolored(before, capture, previous.preview);
+        if (shown) {
+          before.width = shown.width;
+          before.height = shown.height;
+          before.getContext('2d').drawImage(shown, 0, 0);
+        } else drawRecolored(before, capture, previous.preview);
         drawRecolored(after, capture, palette.preview);
         before.hidden = false;
         after.hidden = false;

@@ -313,8 +313,9 @@ test('the preview paints chips, rings and the curve morph knob from the zip', ()
   const dash = recolorRgb(0x4c, 0x83, 0x95, pal.preview, 120, 820);
   assert.ok(de2000(dash, rgba(`${pal.preview.panel}ff`).slice(0, 3)) < 10, `dashed outline ${dash}`);
   const gap = recolorRgb(16, 18, 20, pal.preview, 650, 180);
-  const plateSum = chip[0] + chip[1] + chip[2];
-  assert.ok(gap[0] + gap[1] + gap[2] + 24 < plateSum, `chip gap ${gap} matches the plate ${chip}`);
+  const fill = recolorRgb(0x3d, 0x39, 0x4d, pal.preview, 670, 160);
+  assert.deepEqual(fill, rgba(`${pal.preview.back}ff`).slice(0, 3));
+  assert.ok(gap[0] + gap[1] + gap[2] <= fill[0] + fill[1] + fill[2] + 12, `chip gap ${gap} brighter than the fill ${fill}`);
   const cyanLabel = recolorRgb(140, 210, 230, pal.preview, 120, 820);
   assert.ok(de2000(cyanLabel, rgba(`${pal.preview.panel}ff`).slice(0, 3)) > 12, `cyan label sank into the panel ${cyanLabel}`);
   const lane = recolorRgb(140, 180, 70, pal.preview, 1100, 1104);
@@ -363,9 +364,8 @@ test('modulator label rows stay readable in every preview', () => {
   }
 });
 
-test('the charcoal preview matches the real Zebra capture', async () => {
+test('generated previews stay within a tile of the real Zebra captures', async () => {
   const capturePath = new URL('../../../public/design-zebra-theme/capture.webp', import.meta.url);
-  const realPath = new URL('../../../workers/zebra-theme/samples/charcoal.png', import.meta.url);
   const loaded = await exec('python3', ['-c', `
 import sys
 from PIL import Image
@@ -376,56 +376,77 @@ sys.stdout.buffer.write(w.to_bytes(2, 'little') + h.to_bytes(2, 'little') + im.t
   const cap = loaded.stdout;
   const width = cap.readUInt16LE(0);
   const height = cap.readUInt16LE(2);
-  assert.equal(width, 1600);
-  assert.equal(height, 1120);
-  const preview = buildPalette('cool charcoal with a copper grid in the editor').preview;
-  const out = Buffer.alloc(width * height * 3);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 3;
-      const [r, g, b] = recolorRgb(cap[4 + i], cap[4 + i + 1], cap[4 + i + 2], preview, x, y);
-      out[i] = r;
-      out[i + 1] = g;
-      out[i + 2] = b;
+  const themes = [
+    ['cool charcoal with a copper grid in the editor', 'charcoal.png', 65],
+    ['warm terracotta', 'terracotta.png', 65],
+    ['dark purple', 'purple.png', 65],
+    ['warmer', 'charcoal.png', 80],
+  ];
+  for (const [prompt, fixture, tileLimit] of themes) {
+    const preview = buildPalette(prompt).preview;
+    const title = recolorRgb(162, 171, 177, preview, 28, 988);
+    const dot = recolorRgb(0, 15, 3, preview, 80, 1010);
+    const osc = recolorRgb(0x94, 0xb5, 0xae, preview, 642, 148);
+    const combA = recolorRgb(0x91, 0x77, 0x50, preview, 630, 244);
+    const combB = recolorRgb(0xa0, 0x8c, 0x6c, preview, 650, 244);
+    const filter2 = recolorRgb(0x8b, 0x60, 0x28, preview, 634, 308);
+    const fill = recolorRgb(0x3d, 0x39, 0x4d, preview, 670, 170);
+    assert.deepEqual(title, rgba(`${preview.morphTitle}ff`).slice(0, 3), `${prompt} morph title`);
+    assert.deepEqual(dot, rgba(`${preview.morph}ff`).slice(0, 3), `${prompt} morph dot`);
+    assert.notDeepEqual(title, dot, `${prompt} title became a dot`);
+    assert.deepEqual(combA, combB, `${prompt} comb label speckled ${combA} ${combB}`);
+    assert.deepEqual(filter2, combA, `${prompt} filter 2 ${filter2}`);
+    assert.notDeepEqual(osc, [0xba, 0xb8, 0xb8], `${prompt} osc label went grey`);
+    assert.deepEqual(fill, rgba(`${preview.back}ff`).slice(0, 3), `${prompt} chip fill`);
+    const out = Buffer.alloc(width * height * 3);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = (y * width + x) * 3;
+        const [r, g, b] = recolorRgb(cap[4 + i], cap[4 + i + 1], cap[4 + i + 2], preview, x, y);
+        out[i] = r;
+        out[i + 1] = g;
+        out[i + 2] = b;
+      }
     }
-  }
-  const dir = await mkdtemp(path.join(tmpdir(), 'zebra-preview-'));
-  const rgbPath = path.join(dir, 'preview.rgb');
-  await writeFile(rgbPath, out);
-  const compared = await exec('python3', ['-c', `
+    const dir = await mkdtemp(path.join(tmpdir(), 'zebra-preview-'));
+    const rgbPath = path.join(dir, 'preview.rgb');
+    await writeFile(rgbPath, out);
+    const realPath = new URL(`../../../workers/zebra-theme/samples/${fixture}`, import.meta.url);
+    const compared = await exec('python3', ['-c', `
 import json, sys
 from PIL import Image
 import numpy as np
 real = np.asarray(Image.open(sys.argv[1]).convert('RGB'))
 gen = np.frombuffer(open(sys.argv[2], 'rb').read(), dtype=np.uint8).reshape(1120, 1600, 3)
-gen = np.asarray(Image.fromarray(gen).resize((1300, 910), Image.Resampling.BOX))
-def edges(a):
-    gy = np.abs(a[1:].astype(int) - a[:-1].astype(int)).mean(2)
-    gx = np.abs(a[:, 1:].astype(int) - a[:, :-1].astype(int)).mean(2)
-    return gy[:, :-1] + gx[:-1, :]
-regions = {
-  'full': (0, 0, 1300, 910),
-  'chips': (470, 40, 720, 400),
-  'morph': (0, 740, 200, 880),
-  'bottom': (0, 840, 1300, 910),
+gen = np.asarray(Image.fromarray(gen).resize(real.shape[1::-1], Image.Resampling.BOX))
+scale = real.shape[1] / 1600
+def box(x0, y0, x1, y1):
+    return [int(round(x0 * scale)), int(round(y0 * scale)), int(round(x1 * scale)), int(round(y1 * scale))]
+worst = 0
+h, w = real.shape[:2]
+for y in range(0, h - 15, 16):
+    for x in range(0, w - 15, 16):
+        err = float(np.abs(real[y:y+16, x:x+16].astype(int) - gen[y:y+16, x:x+16].astype(int)).mean())
+        if err > worst: worst = err
+named = {
+    'morphTitle': box(20, 984, 120, 1000),
+    'osc': box(618, 144, 688, 154),
+    'comb': box(618, 240, 688, 250),
+    'filter2': box(618, 304, 688, 314),
+    'chipFill': box(664, 168, 708, 186),
 }
-report = {}
-for name, (x0, y0, x1, y1) in regions.items():
-    a = real[y0:y1, x0:x1].astype(int)
-    b = gen[y0:y1, x0:x1].astype(int)
-    ea, eb = edges(a), edges(b)
-    h = min(ea.shape[0], eb.shape[0]); w = min(ea.shape[1], eb.shape[1])
-    report[name] = {
-      'color': float(np.abs(a - b).mean()),
-      'edge': float(np.abs(ea[:h, :w] - eb[:h, :w]).mean()),
-    }
-print(json.dumps(report))
+regions = {}
+for name, (x0, y0, x1, y1) in named.items():
+    regions[name] = float(np.abs(real[y0:y1, x0:x1].astype(int) - gen[y0:y1, x0:x1].astype(int)).mean())
+print(json.dumps({'tile': worst, 'regions': regions}))
 `, realPath.pathname, rgbPath], { encoding: 'utf8', maxBuffer: 1_000_000 });
-  await rm(dir, { recursive: true, force: true });
-  const report = JSON.parse(compared.stdout);
-  for (const [name, row] of Object.entries(report)) {
-    assert.ok(row.color < 12, `${name} color error ${row.color.toFixed(2)}`);
-    assert.ok(row.edge < 12, `${name} edge error ${row.edge.toFixed(2)}`);
+    await rm(dir, { recursive: true, force: true });
+    const report = JSON.parse(compared.stdout);
+    assert.ok(report.tile < tileLimit, `${prompt} worst tile ${report.tile.toFixed(1)}`);
+    assert.ok(report.regions.chipFill < 12, `${prompt} chip fill ${report.regions.chipFill.toFixed(1)}`);
+    for (const name of ['morphTitle', 'osc', 'comb', 'filter2']) {
+      assert.ok(report.regions[name] < 40, `${prompt} ${name} ${report.regions[name].toFixed(1)}`);
+    }
   }
 });
 

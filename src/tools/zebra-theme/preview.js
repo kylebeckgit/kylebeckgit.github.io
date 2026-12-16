@@ -16,6 +16,7 @@ function parseHex(hex) {
  * palette slots that are written into the theme zip.
  */
 export function classifyPixel(r, g, b) {
+  if (Math.max(r, g, b) < 18) return 'back';
   const [h, s, l] = rgbToHsl(r, g, b);
   const chromatic = s >= 0.32 || (s >= 0.18 && l >= 0.34 && l <= 0.72 && (h < 55 || (h >= 70 && h <= 230) || h >= 250));
   if (chromatic) {
@@ -31,10 +32,9 @@ export function classifyPixel(r, g, b) {
   }
   if (l < 0.16 && s < 0.26 && h >= 165 && h <= 235) return 'rack';
   if (l >= 0.78) return 'max';
-  if (l >= 0.52) return 'label';
-  // Grey chrome just above the panel is not a knob face. Treating it as one
-  // turns cables and chip edges into accent lines.
-  if (l >= 0.38 || (l >= 0.3 && s >= 0.16)) return 'knob';
+  if (l >= 0.52 || (l >= 0.42 && s < 0.12)) return 'label';
+  // Neutral chrome is not a knob face. That misread turned cables and header text into accent.
+  if (l >= 0.3 && s >= 0.12) return 'knob';
   if (l >= 0.16) return 'panel';
   if (l >= 0.09) return 'well';
   return 'back';
@@ -99,6 +99,13 @@ function inside(box, x, y) {
 
 const CHROMATIC = new Set(['env', 'lfo', 'osc', 'filter', 'mseg', 'mapper', 'math', 'line', 'grid']);
 
+/** Chip names Zebra draws in a dull accent, one colour so the strokes stay solid. */
+function warmInk(ringHex) {
+  const [hue] = rgbToHsl(...parseHex(ringHex));
+  const tone = (sat, light) => hslToRgb(hue, sat, light).map((channel) => clamp(Math.round(channel), 0, 255));
+  return { osc: tone(0.12, 0.46), comb: tone(0.22, 0.60) };
+}
+
 /**
  * One pixel. Surfaces use the shaded plate Zebra draws. Chips, rings, edges,
  * mapper icons and LFO labels use the same accent the zip writes. Dashed
@@ -109,22 +116,29 @@ export function recolorRgb(r, g, b, preview, x, y) {
   const role = classifyPixel(r, g, b);
   const [, sourceS, sourceL] = rgbToHsl(r, g, b);
   const placed = typeof x === 'number';
-  if (placed && inside(MORPH, x, y)) {
-    const face = role === 'osc' && sourceL >= 0.45;
-    if (!face && (role === 'osc' || sourceS < 0.2)) return parseHex(preview.morph);
+  if (placed && inside(MORPH, x, y) && g > r && g + 2 >= b && Math.max(r, g, b) < 40 && sourceL < 0.2) {
+    return parseHex(preview.morph);
+  }
+  if (placed && inside(MORPH, x, y) && role === 'label') {
+    return parseHex(preview.morphTitle);
   }
   if (placed && x >= 1020 && x < 1120 && sourceS >= 0.38 && sourceL >= 0.32 && sourceL < 0.9) {
     if (y >= 40 && y < 560) return paintExact('env', preview);
     if (y >= 580 && y < 720) return paintExact('lfo', preview);
   }
   if (placed && inside(CHIPS, x, y)) {
+    const ink = warmInk(preview.ring);
     const noiseLabel = y >= 108 && y < 122 && sourceL >= 0.4;
+    const oscLabel = y >= 140 && y < 156 && sourceL >= 0.36;
     const filterLabel = y >= 204 && y < 218 && sourceL >= 0.32;
-    const greyLabel = sourceS < 0.18 && sourceL >= 0.4;
+    const combLabel = y >= 236 && y < 252 && sourceL >= 0.34;
+    const filter2Label = y >= 300 && y < 316 && sourceL >= 0.34;
     if (noiseLabel) return paintExact('ring', preview);
-    if (filterLabel || greyLabel) return [0xba, 0xb8, 0xb8];
-    if (sourceS >= 0.28 && sourceL >= 0.28) return paintExact('ring', preview);
-    if (sourceL >= 0.16) return parseHex(preview.chip);
+    if (oscLabel) return ink.osc;
+    if (filterLabel) return [0xba, 0xb8, 0xb8];
+    if (combLabel || filter2Label) return ink.comb;
+    if (sourceS < 0.18 && sourceL >= 0.45) return [0xba, 0xb8, 0xb8];
+    if (sourceL >= 0.16) return parseHex(preview.back);
   }
   if (placed && inside(CONSOLE, x, y) && !inside(CHIPS, x, y) && sourceL >= 0.06 && sourceL < 0.16 && sourceS < 0.28) {
     return paintExact('back', preview);

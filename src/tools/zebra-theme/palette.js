@@ -647,14 +647,15 @@ function previewOf(colors) {
     time: six('Grp-TimeFX'),
     knobFace: six('Knob-Volume'),
     top: six('Topbar'),
-    morph: morphGrey(colors['Module Panel']),
+    morph: morphTone(colors['Module Panel'], 0.015, 0.536),
+    morphTitle: morphTone(colors['Module Panel'], 0.02, 0.747),
   };
 }
 
-/** Curve Morph ring dots. Zebra draws a dark grey with a hint of the surface. */
-function morphGrey(panelHex) {
+/** Curve Morph dots sit near #898888. The title sits near #c0bdbe. */
+function morphTone(panelHex, sat, light) {
   const [h, s] = rgbToHsl(...rgba(panelHex).slice(0, 3));
-  return hslToRgb(h, Math.min(0.08, s), 0.275)
+  return hslToRgb(h, Math.min(sat, s), light)
     .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0'))
     .join('');
 }
