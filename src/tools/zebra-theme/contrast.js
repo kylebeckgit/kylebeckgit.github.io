@@ -114,14 +114,49 @@ export function isStockAccentHex(hex, accentHue = 30) {
  * Colors still in the generated script that are Tau Ceti accents.
  * A new orange is fine. An unchanged teal, or a new teal when the accent is not teal, is not.
  */
+/** Near-black, near-white, and grey. A visible hue is not neutral. */
+export function isNeutralHex(hex) {
+  const raw = String(hex).replace('#', '').toLowerCase();
+  if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/.test(raw)) return true;
+  const full = raw.length === 6 ? raw : raw;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max < 22) return true;
+  if (min > 232 && max - min < 18) return true;
+  return max - min < 16;
+}
+
+function namedRgba(text) {
+  const out = {};
+  for (const match of text.matchAll(/(?:COLOUR|COL_ELEMENT) name='([^']*)'(?: parent='[^']*')? rgba='([^']+)'/g)) {
+    out[match[1]] = match[2].toLowerCase();
+  }
+  return out;
+}
+
+/** Every non-neutral Tau Ceti color, including gradient stops, that the theme left untouched. */
+export function unchangedNonNeutrals(beforeText, afterText) {
+  const before = namedRgba(beforeText);
+  const after = namedRgba(afterText);
+  const left = [];
+  for (const [name, rgba] of Object.entries(before)) {
+    const next = after[name] || rgba;
+    if (next === rgba && !isNeutralHex(rgba)) left.push(`${name} ${rgba}`);
+  }
+  return left;
+}
+
 export function survivingStockAccents(beforeText, afterText, accentHue = 30) {
   const before = new Set();
-  for (const hex of beforeText.matchAll(/rgba='([0-9a-fA-F]{6,8})'/g)) {
+  for (const hex of beforeText.matchAll(/rgba='([0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)'/g)) {
     const six = hex[1].toLowerCase().slice(0, 6);
     if (isStockAccentHex(six, 300)) before.add(six);
   }
   const left = new Set();
-  for (const hex of afterText.matchAll(/rgba='([0-9a-fA-F]{6,8})'/g)) {
+  for (const hex of afterText.matchAll(/rgba='([0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)'/g)) {
     const six = hex[1].toLowerCase().slice(0, 6);
     if (before.has(six) || isStockAccentHex(six, accentHue)) left.add(six);
   }

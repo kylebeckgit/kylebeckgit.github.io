@@ -89,10 +89,13 @@ export function retintHex(oldParentHex, newParentHex, elementHex) {
   const [nh, ns, nl] = rgbToHsl(newP[0], newP[1], newP[2]);
   const [eh, es, elL] = rgbToHsl(el[0], el[1], el[2]);
   const hueShift = ((eh - oh + 540) % 360) - 180;
+  const highlight = es < 0.16 && elL > ol + 0.05;
   const newH = (nh + (es < 0.16 ? 0 : hueShift) + 360) % 360;
   const scaled = os > 0.06 ? es * (ns / os) : es;
-  const newS = Math.max(0, Math.min(0.8, es < 0.18 ? Math.max(scaled, ns * 0.55) : scaled));
-  const newL = Math.max(0, Math.min(1, nl + (elL - ol)));
+  const newS = highlight
+    ? Math.min(0.08, ns * 0.15)
+    : Math.max(0, Math.min(0.8, es < 0.18 ? Math.max(scaled, ns * 0.55) : scaled));
+  const newL = highlight ? elL : Math.max(0, Math.min(1, nl + (elL - ol)));
   return hexFromRgb(hslToRgb(newH, newS, newL), el[3]);
 }
 

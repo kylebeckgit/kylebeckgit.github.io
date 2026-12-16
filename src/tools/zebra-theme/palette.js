@@ -402,9 +402,10 @@ function themeMods(accentHue, bottomRgb) {
           const de = Object.keys(set).length < 2 ? 40 : minDe(set);
           if (de < 15.2) continue;
           const dist = hueDist(off, (pref.off + 360) % 360);
-          if (!best || dist < best.dist - 0.5 || (Math.abs(dist - best.dist) <= 6 && de > best.de)) {
-            best = { dist, de, rgb };
-          }
+          const look = Math.abs(sat - pref.s) + Math.abs(light - pref.l);
+          const betterHue = !best || dist < best.dist - 10;
+          const closerLook = best && Math.abs(dist - best.dist) <= 14 && look + 0.04 < best.look;
+          if (betterHue || closerLook) best = { dist, de, rgb, look };
         }
       }
     }
@@ -628,7 +629,8 @@ function previewOf(colors) {
     line: six('Editor Line'),
     osc: six('Grp-Osc-100'),
     filter: six('Grp-Filters-100'),
-    knob: six('Knob-Mid'),
+    knob: over(colors['Knob-Highlight'], rgba(colors['Knob-Dark'] || colors['Knob-Volume']).slice(0, 3))
+      .map((n) => Math.round(n).toString(16).padStart(2, '0')).join(''),
     lfo: six('ModColour_LFO'),
     env: six('ModColour_Envelope'),
     mseg: six('ModColour_MSEG'),

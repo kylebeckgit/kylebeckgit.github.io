@@ -1,5 +1,5 @@
 import { hexFromRgb, hslToRgb, retintHex, rgbToHsl, rgba } from './color.js';
-import { isStockAccentHex } from './contrast.js';
+import { isNeutralHex } from './contrast.js';
 
 /** Apply a palette to a Zebra 3 script. Port of zt_apply.py: color values only. */
 
@@ -67,21 +67,20 @@ export function applyPalette(text, palette) {
     return a + next + q;
   });
   const accent = (palette.colors && (palette.colors['Knob-Mid'] || palette.colors['Editor Grid'])) || 'c08040ff';
-  const [accentHue] = rgbToHsl(...rgba(accent).slice(0, 3));
   const shiftStock = (hex) => {
     const el = rgba(hex);
     const [, , l] = rgbToHsl(el[0], el[1], el[2]);
     const [h, s] = rgbToHsl(...rgba(accent).slice(0, 3));
-    return hexFromRgb(hslToRgb(h, Math.min(0.62, Math.max(0.3, s * 0.8)), l), el[3]);
+    return hexFromRgb(hslToRgb(h, Math.min(0.55, Math.max(0.16, s * 0.45)), l), el[3]);
   };
   out = out.replace(LINE_RE, (match, a, name, value, q) => {
-    if (name in final || !isStockAccentHex(value, accentHue)) return match;
+    if (name in final || !/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) || isNeutralHex(value)) return match;
     const next = shiftStock(value);
     final[name] = next;
     return a + next + q;
   });
   out = out.replace(ELEMENT_RE, (match, a, name, _parent, value, q) => {
-    if (final[`element:${name}`] || !isStockAccentHex(value, accentHue)) return match;
+    if (final[`element:${name}`] || !/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) || isNeutralHex(value)) return match;
     const next = shiftStock(value);
     final[`element:${name}`] = next;
     return a + next + q;

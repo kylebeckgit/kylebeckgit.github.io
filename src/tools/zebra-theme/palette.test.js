@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import test from 'node:test';
 import { applyPalette, readColours } from './apply.js';
 import { de2000, rgba } from './color.js';
-import { checkTheme, isStockAccentHex, survivingStockAccents } from './contrast.js';
+import { checkTheme, isStockAccentHex, survivingStockAccents, unchangedNonNeutrals } from './contrast.js';
 import { recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
@@ -243,6 +243,8 @@ test('generated themes keep no Tau Ceti accent', async () => {
     const applied = applyPalette(script, palette);
     const left = survivingStockAccents(script, applied.text, hue(palette.colors['Editor Grid']));
     assert.deepEqual(left, [], `${description}: ${left.join(' ')}`);
+    const stuck = unchangedNonNeutrals(script, applied.text);
+    assert.deepEqual(stuck, [], `${description} unchanged: ${stuck.join(' ')}`);
     const mapper = palette.colors.ModColour_Mapper.slice(0, 6);
     const [mh, ms] = [hue(mapper), sat(mapper)];
     if (hue(palette.colors['Editor Grid']) < 60 || hue(palette.colors['Editor Grid']) > 300) {
@@ -273,6 +275,18 @@ function rgbToHsl(r, g, b) {
   const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
   return [0, s, l];
 }
+
+test('the preview leaves factory chips and knob rings unthemed', () => {
+  const pal = buildPalette('warm terracotta');
+  const chip = recolorRgb(90, 120, 70, pal.preview, 650, 180);
+  assert.deepEqual(chip, [90, 120, 70]);
+  const ring = recolorRgb(75, 181, 239, pal.preview, 250, 220);
+  const [, ringSat] = rgbToHsl(...ring);
+  assert.ok(ringSat < 0.12, `ring sat ${ringSat}`);
+  const lane = recolorRgb(220, 180, 40, pal.preview, 1300, 1070);
+  const [laneR, laneG] = lane;
+  assert.ok(laneR !== 220 || laneG !== 180, 'lane label should use the LFO color');
+});
 
 test('preview classes stock accents so they can be repainted', () => {
   assert.equal(classifyPixel(0x74, 0xca, 0x92), 'osc');
