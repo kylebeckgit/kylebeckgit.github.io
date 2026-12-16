@@ -159,4 +159,6 @@ test('the panel is sized to the viewport; help, duplicates and the old pitch but
   assert.match(PAGE, /#tool-designer \[data-keys\],\s*#modal-app\.plugin #tool-designer \[data-undo\]|#tool-designer \[data-keys\]/);
   assert.ok(PAGE.includes('<h1>Modal Resonator Suite</h1>'), 'the title words are the ones Kyle chose');
   assert.ok(PAGE.includes('A set of tools to build modal profiles for Zebra 3.'), 'the intro words are the ones Kyle chose');
+  assert.doesNotMatch(PAGE, /#modal-app\.plugin\s*\{[^}]*width:\s*min\(1200px/, 'the panel does not break out wider than the site column');
+  assert.doesNotMatch(PAGE, /#modal-app\.plugin\s*\{[^}]*margin-left:\s*-/, 'the panel is not pulled outside the column');
 });
