@@ -15,7 +15,7 @@ import {
   verifyGrant,
   verifyMemberToken,
 } from '../../../src/tools/zebra-theme/entitlement.js';
-import { buildPalette, LIGHT_THEME_MESSAGE } from '../../../src/tools/zebra-theme/palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
 import { asksForLightBackground, interpretLook, shortThemeName } from './llm.js';
 import { polarFetch } from './polar.js';
@@ -86,7 +86,8 @@ function burstOk(ip) {
   return true;
 }
 
-const LLM_DAILY_LIMIT = 20;
+const LLM_MEMBER_DAILY = 50;
+const LLM_IP_DAILY = 10;
 
 function utcDay() {
   return new Date().toISOString().slice(0, 10);
@@ -96,7 +97,7 @@ function cleanIp(ip) {
   return String(ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
 }
 
-async function design(body, env, fetchImpl, ledger, ip) {
+async function design(body, env, fetchImpl, ledger, ip, cfg = {}) {
   const text = String(body?.description || '').trim().slice(0, 500);
   if (!text) {
     const error = new Error('description');
@@ -118,11 +119,21 @@ async function design(body, env, fetchImpl, ledger, ip) {
       light.code = 'light';
       throw light;
     }
+    const guest = new Error(MEMBER_UNKNOWN_MESSAGE);
+    guest.code = 'unknown';
+    const member = await memberFromToken(body?.memberToken, cfg, fetchImpl);
+    if (!member) throw guest;
     const fallback = error;
     if (!env.LLM_API_KEY || !ledger?.takeLlm) throw fallback;
     let slot = { ok: false };
     try {
-      slot = await ledger.takeLlm({ ip: cleanIp(ip), day: utcDay(), limit: LLM_DAILY_LIMIT });
+      slot = await ledger.takeLlm({
+        ip: cleanIp(ip),
+        day: utcDay(),
+        customerId: member.customerId,
+        limit: LLM_MEMBER_DAILY,
+        ipLimit: LLM_IP_DAILY,
+      });
     } catch {
       slot = { ok: false };
     }
@@ -171,7 +182,7 @@ export async function handle(request, deps) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
     try {
-      return json(await design(body, env, fetchImpl, deps.ledger, ip), 200, origin);
+      return json(await design(body, env, fetchImpl, deps.ledger, ip, cfg), 200, origin);
     } catch (error) {
       const status = error.status || (String(error.message).startsWith('Theme would') ? 422 : 400);
       return json({ error: status === 422 ? 'contrast' : 'description', detail: error.message }, status, origin);
@@ -265,6 +276,23 @@ export async function handle(request, deps) {
   }
 
   return json({ error: 'not_found' }, 404, origin);
+}
+
+async function memberFromToken(token, cfg, fetchImpl) {
+  if (!token || !cfg?.memberTokenSecret || !cfg?.token) return null;
+  const proof = await verifyMemberToken(token, cfg.memberTokenSecret);
+  if (!proof?.sub) return null;
+  try {
+    const state = await polarFetch(cfg, `/customers/${encodeURIComponent(proof.sub)}/state`, {
+      token: cfg.token,
+      fetchImpl,
+    });
+    const access = accessFromState(state, cfg);
+    if (!access.member) return null;
+    return { customerId: access.customerId || proof.sub };
+  } catch {
+    return null;
+  }
 }
 
 async function exchangeMemberToken(token, cfg, deps, fetchImpl) {

@@ -1,6 +1,6 @@
 /** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
 
-import { buildPalette, LIGHT_THEME_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { dominantColors, loadCapture } from './preview.js';
 import { openSlotPack, paintSlotImageData } from './slot-preview.js';
 
@@ -45,7 +45,7 @@ function codedApiError(body) {
   if (!detail || (body.error !== 'description' && body.error !== 'contrast')) return null;
   const error = new Error(detail);
   if (detail === LIGHT_THEME_MESSAGE) error.code = 'light';
-  else if (detail === UNKNOWN_MESSAGE) error.code = 'unknown';
+  else if (detail === UNKNOWN_MESSAGE || detail === MEMBER_UNKNOWN_MESSAGE) error.code = 'unknown';
   else if (/hard to read/i.test(detail)) error.code = 'contrast';
   else return null;
   return error;
@@ -127,10 +127,19 @@ export function boot(doc = document) {
   let config = { paymentsLive: false, devDownload: false };
   let imageColors = [];
   let grant = '';
+  let memberToken = '';
   try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
   const previews = previewRequests();
 
-  const say = (text) => { status.textContent = text; };
+  const say = (text) => {
+    if (text !== MEMBER_UNKNOWN_MESSAGE) { status.textContent = text; return; }
+    const [head, tail] = text.split('Members');
+    const link = doc.createElement('a');
+    link.href = '/members/';
+    link.className = 'link';
+    link.textContent = 'Members';
+    status.replaceChildren(doc.createTextNode(head), link, doc.createTextNode(tail));
+  };
 
   const drawSlots = (target, colors) => {
     if (!slotView || !target) return false;
@@ -183,7 +192,13 @@ export function boot(doc = document) {
   };
 
   async function paletteFor(description, previous, opts = {}) {
-    const payload = { description, previous, imageColors: opts.imageFirst ? imageColors : [], imageFirst: Boolean(opts.imageFirst) };
+    const payload = {
+      description,
+      previous,
+      imageColors: opts.imageFirst ? imageColors : [],
+      imageFirst: Boolean(opts.imageFirst),
+      memberToken: memberToken || undefined,
+    };
     if (api) {
       try {
         const res = await fetch(`${api}/palette`, {
@@ -223,7 +238,8 @@ export function boot(doc = document) {
       return true;
     } catch (error) {
       if (!previews.isLatest(ticket)) return false;
-      say(publicMessage(error, { hasTheme: userTheme }));
+      const message = publicMessage(error, { hasTheme: userTheme });
+      say(error?.code === 'unknown' && !memberToken ? MEMBER_UNKNOWN_MESSAGE : message);
       return false;
     }
   }
@@ -295,10 +311,11 @@ export function boot(doc = document) {
     } catch (error) {
       if (!previews.isLatest(ticket)) return;
       const message = publicMessage(error, { hasTheme: userTheme });
+      const shown = error?.code === 'unknown' && !memberToken ? MEMBER_UNKNOWN_MESSAGE : message;
       if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
-      log.append(turn('you', text), turn('tool', message));
+      log.append(turn('you', text), turn('tool', shown));
       sample = false;
-      say(message);
+      say(shown);
     }
   }
 
@@ -526,6 +543,7 @@ export function boot(doc = document) {
           say("You're a member. Downloads will work once sign-in can confirm it.");
           return;
         }
+        memberToken = json.memberToken;
         return fetch(`${api}/session`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },

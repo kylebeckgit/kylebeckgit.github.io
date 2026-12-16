@@ -18,15 +18,26 @@ export function memoryLedger(initial = new Map()) {
 }
 
 export function takeLlmFrom(map, input) {
-  const limit = Number(input.limit) > 0 ? Number(input.limit) : 20;
   const ip = String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
   const day = String(input.day || '').slice(0, 10);
-  const key = `llm:${ip}:${day}`;
-  const row = map.get(key) || { used: 0 };
-  if (row.used >= limit) return { ok: false, used: row.used };
-  const next = { used: row.used + 1 };
-  map.set(key, next);
-  return { ok: true, used: next.used };
+  const customerId = String(input.customerId || '').replace(/[^\w-]/g, '').slice(0, 80);
+  const memberLimit = Number(input.limit) > 0 ? Number(input.limit) : 50;
+  const ipLimit = Number(input.ipLimit) > 0
+    ? Number(input.ipLimit)
+    : (customerId ? 10 : memberLimit);
+  const ipKey = `llm:ip:${ip}:${day}`;
+  const ipRow = map.get(ipKey) || { used: 0 };
+  if (ipRow.used >= ipLimit) return { ok: false, used: ipRow.used, reason: 'ip' };
+  let used = ipRow.used + 1;
+  if (customerId) {
+    const memberKey = `llm:m:${customerId}:${day}`;
+    const row = map.get(memberKey) || { used: 0 };
+    if (row.used >= memberLimit) return { ok: false, used: row.used, reason: 'member' };
+    used = row.used + 1;
+    map.set(memberKey, { used });
+  }
+  map.set(ipKey, { used: ipRow.used + 1 });
+  return { ok: true, used };
 }
 
 function takeFrom(map, input) {
@@ -53,11 +64,17 @@ export class DownloadLedger {
       const map = new Map();
       const ip = String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
       const day = String(input.day || '').slice(0, 10);
-      const key = `llm:${ip}:${day}`;
-      const existing = await this.storage.get(key);
-      if (existing) map.set(key, existing);
+      const customerId = String(input.customerId || '').replace(/[^\w-]/g, '').slice(0, 80);
+      const keys = [`llm:ip:${ip}:${day}`];
+      if (customerId) keys.push(`llm:m:${customerId}:${day}`);
+      for (const key of keys) {
+        const existing = await this.storage.get(key);
+        if (existing) map.set(key, existing);
+      }
       const decision = takeLlmFrom(map, input);
-      if (decision.ok) await this.storage.put(key, map.get(key));
+      if (decision.ok) {
+        for (const key of keys) if (map.has(key)) await this.storage.put(key, map.get(key));
+      }
       return Response.json(decision);
     }
     const map = new Map();

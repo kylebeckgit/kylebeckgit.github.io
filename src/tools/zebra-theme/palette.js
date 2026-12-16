@@ -123,6 +123,40 @@ highlight accent accents colored coloured dont cant wont im thats`.split(/\s+/))
 
 export const LIGHT_THEME_MESSAGE = "Light themes aren't available yet. Try a darker take, like warm stone or sand.";
 export const UNKNOWN_MESSAGE = "I can't read that one yet. Try colors and materials, like dark blue-grey with cyan knobs.";
+export const MEMBER_UNKNOWN_MESSAGE = `${UNKNOWN_MESSAGE} Members can describe it in their own words.`;
+
+const FINISH = {
+  gloss: 'gloss', glossy: 'gloss', shiny: 'gloss', metal: 'gloss',
+  matte: 'matte', chalk: 'matte', flat: 'matte',
+};
+
+function colorLabel(name) {
+  for (const [phrase, word] of PHRASES) if (word === name) return phrase;
+  return name;
+}
+
+/** The words the page may list. Every one is recognized by this parser. */
+export const PARSER_GUIDE = {
+  parts: [
+    ['Panels', ['panel', 'panels']],
+    ['Knobs', ['knob', 'knobs']],
+    ['Lettering', ['lettering', 'labels', 'text', 'letters']],
+    ['Grid', ['grid', 'editor']],
+  ],
+  colors: Object.keys(DESIGN).filter((name) => !DESIGN[name][3]).map(colorLabel).sort(),
+  lightColors: ['white', 'ivory', 'cream', 'paper'],
+  modifiers: ['deep', 'dark', 'pale', 'bright', 'warm', 'cool', 'icy', 'midnight', 'dusty', 'rich', 'soft', 'muted'],
+  finishes: Object.keys(FINISH),
+  finishOf: FINISH,
+  nudges: ['warmer', 'cooler', 'colder', 'darker', 'lighter', 'brighter', 'dimmer', 'instead'],
+  examples: [
+    'cool charcoal with a copper grid in the editor',
+    'warm terracotta',
+    'dark purple',
+    'navy with cyan knobs',
+    'matte charcoal',
+  ],
+};
 
 const FAMILY_TIERS = {
   LFO: [['ModColour_LFO', null]],

@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import membership from '../data/membership.json';
+import { PARSER_GUIDE } from '../tools/zebra-theme/palette.js';
 import '../styles/design-zebra-theme.css';
 
 const gal = '/packs/zebra3-themes-vol1/gallery';
@@ -37,6 +38,24 @@ const cards = [
             <button type="button" class="btn" data-show>Show preview</button>
           </div>
         </div>
+        <section class="how" aria-labelledby="how-title">
+          <h2 id="how-title">How it works</h2>
+          <p>You can name the panels, the knobs, the lettering, and the grid.</p>
+          <ul>
+            {PARSER_GUIDE.parts.map(([label, words]) => (
+              <li>{label}: {words.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="role">{word}</span></>)}</li>
+            ))}
+          </ul>
+          <p>A color on its own sets the panels. A second color sets the accent. The words accent and highlights do that too. The LFO, envelope, MSEG, mapper, and math colors stay close to the accent.</p>
+          <p>Colors: {PARSER_GUIDE.colors.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="color">{word}</span></>)}.</p>
+          <p>Also known, but only as lettering or knobs: {PARSER_GUIDE.lightColors.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="light">{word}</span></>)}. Light panels are refused.</p>
+          <p>Modifiers: {PARSER_GUIDE.modifiers.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="modifier">{word}</span></>)}.</p>
+          <p>Finishes: {PARSER_GUIDE.finishes.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="finish">{word}</span></>)}. Gloss, glossy, shiny, and metal are a gloss finish. Matte, chalk, and flat are matte. Brass, copper, steel, bronze, and gold are colors in the list above.</p>
+          <p>Examples: {PARSER_GUIDE.examples.map((phrase, i) => <>{i ? ', ' : ''}<span data-example={phrase}>{phrase}</span></>)}.</p>
+          <p>Lines in Change it by talking edit the theme you already have: {PARSER_GUIDE.nudges.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="nudge">{word}</span></>)}, <span data-follow="more red">more red</span>, or <span data-follow="less blue">less blue</span>.</p>
+          <p>Dark themes only. Colors and materials only. Not the layout, the sizes, or the fonts.</p>
+          <p><a class="link" href="/members/">Members</a> can describe a look in their own words, such as a synth's look. Everyone else uses the words above.</p>
+        </section>
         <button type="button" class="drop" data-drop>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
           <span><b>Or drop an image.</b><br>A photo of a synth, an album cover, your studio.</span>

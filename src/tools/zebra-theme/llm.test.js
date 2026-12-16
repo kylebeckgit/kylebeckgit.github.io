@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildPalette, LIGHT_THEME_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
+import { signMemberToken, SITE_MEMBER_PRODUCT_IDS } from './entitlement.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { handle } from '../../../workers/zebra-theme/src/index.js';
 import { DownloadLedger, durableLedger, memoryLedger } from '../../../workers/zebra-theme/src/ledger.js';
 import { acceptThemeName, asksForLightBackground, phraseFromPlan, shortThemeName, validatePlan } from '../../../workers/zebra-theme/src/llm.js';
@@ -18,7 +19,34 @@ function modelJson(plan, status = 200) {
   }), { status, headers: { 'content-type': 'application/json' } });
 }
 
-async function postPalette(description, { env = {}, fetchImpl, ledger, ip = '203.0.113.8', previous = null } = {}) {
+const CFG = {
+  server: 'sandbox',
+  memberProductIds: SITE_MEMBER_PRODUCT_IDS,
+  token: 'polar-token',
+  grantSecret: 'grant-secret',
+  memberTokenSecret: 'member-secret',
+  allowDev: false,
+};
+
+function memberState(active = true) {
+  return Response.json({
+    id: 'cus_9',
+    active_subscriptions: active ? [{ id: 'sub_1', product_id: SITE_MEMBER_PRODUCT_IDS[0], status: 'active' }] : [],
+  });
+}
+
+async function postPalette(description, {
+  env = {}, fetchImpl, ledger, ip = '203.0.113.8', previous = null, member, memberToken, active = true,
+} = {}) {
+  const asMember = member ?? Boolean(env.LLM_API_KEY);
+  const token = memberToken !== undefined
+    ? memberToken
+    : (asMember ? await signMemberToken({ sub: 'cus_9', exp: new Date(Date.now() + 5 * 60 * 1000).toISOString() }, CFG.memberTokenSecret) : '');
+  const impl = async (url, init) => {
+    if (String(url).includes('polar.sh')) return memberState(active);
+    if (!fetchImpl) throw new Error(`unexpected ${url}`);
+    return fetchImpl(url, init);
+  };
   return handle(new Request('https://zebra-theme.example/palette', {
     method: 'POST',
     headers: {
@@ -26,8 +54,8 @@ async function postPalette(description, { env = {}, fetchImpl, ledger, ip = '203
       'content-type': 'application/json',
       'cf-connecting-ip': ip,
     },
-    body: JSON.stringify({ description, previous }),
-  }), { env, ledger: ledger || memoryLedger(), fetchImpl });
+    body: JSON.stringify({ description, previous, memberToken: token || undefined }),
+  }), { env, ledger: ledger || memoryLedger(), fetchImpl: token ? impl : fetchImpl, cfg: CFG });
 }
 
 test('a known color never calls the model', async () => {
@@ -72,7 +100,7 @@ test('a missing key, a 429, a timeout, and bad JSON use the helpful message', as
     fetchImpl: async () => { throw new Error('should not be called'); },
   });
   assert.equal(missing.status, 400);
-  assert.equal((await missing.json()).detail, UNKNOWN_MESSAGE);
+  assert.equal((await missing.json()).detail, MEMBER_UNKNOWN_MESSAGE);
 
   const limited = await postPalette('like Vital', {
     env: GEMINI,
@@ -278,25 +306,61 @@ test('a follow-up keeps the colors the model leaves empty', async () => {
   assert.equal(BRAND.test(body.theme_name), false);
 });
 
-test('each visitor gets 20 model calls per day', async () => {
+test('a member gets 50 model calls a day, and one IP gets 10', async () => {
   const ledger = memoryLedger();
   let calls = 0;
   const fetchImpl = async () => {
     calls += 1;
     return modelJson({ surface: 'navy', accent: 'cyan' });
   };
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     const res = await postPalette('serum', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.10' });
     assert.equal(res.status, 200);
   }
   const blocked = await postPalette('like Vital', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.10' });
   assert.equal(blocked.status, 400);
   assert.equal((await blocked.json()).detail, UNKNOWN_MESSAGE);
-  assert.equal(calls, 20);
+  assert.equal(calls, 10);
 
   const other = await postPalette('serum', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.11' });
   assert.equal(other.status, 200);
-  assert.equal(calls, 21);
+  assert.equal(calls, 11);
+});
+
+test('a non-member never calls the model', async () => {
+  let calls = 0;
+  const guest = await postPalette('serum', {
+    env: GEMINI,
+    member: false,
+    fetchImpl: async () => { calls += 1; return modelJson({ surface: 'navy' }); },
+  });
+  assert.equal((await guest.json()).detail, MEMBER_UNKNOWN_MESSAGE);
+  assert.equal(calls, 0);
+
+  const expired = await signMemberToken({ sub: 'cus_9', exp: '2020-01-01T00:00:00Z' }, CFG.memberTokenSecret);
+  const old = await postPalette('serum', {
+    env: GEMINI,
+    member: false,
+    memberToken: expired,
+    fetchImpl: async () => { calls += 1; return modelJson({ surface: 'navy' }); },
+  });
+  assert.equal((await old.json()).detail, MEMBER_UNKNOWN_MESSAGE);
+
+  const bad = await postPalette('like Vital', {
+    env: GEMINI,
+    member: false,
+    memberToken: 'not-a-token',
+    fetchImpl: async () => { calls += 1; return modelJson({ surface: 'navy' }); },
+  });
+  assert.equal((await bad.json()).detail, MEMBER_UNKNOWN_MESSAGE);
+
+  const idle = await postPalette('my old Juno', {
+    env: GEMINI,
+    active: false,
+    fetchImpl: async () => { calls += 1; return modelJson({ surface: 'navy' }); },
+  });
+  assert.equal((await idle.json()).detail, MEMBER_UNKNOWN_MESSAGE);
+  assert.equal(calls, 0);
 });
 
 test('the durable object stores the same daily cap', async () => {
@@ -312,9 +376,10 @@ test('the durable object stores the same daily cap', async () => {
     },
   };
   const ledger = durableLedger(stub);
-  const first = await ledger.takeLlm({ ip: '203.0.113.9', day: '2026-12-16', limit: 1 });
-  const second = await ledger.takeLlm({ ip: '203.0.113.9', day: '2026-12-16', limit: 1 });
+  const first = await ledger.takeLlm({ ip: '203.0.113.9', customerId: 'cus_9', day: '2026-12-16', limit: 50, ipLimit: 1 });
+  const second = await ledger.takeLlm({ ip: '203.0.113.9', customerId: 'cus_9', day: '2026-12-16', limit: 50, ipLimit: 1 });
   assert.equal(first.ok, true);
   assert.equal(second.ok, false);
-  assert.equal(map.get('llm:203.0.113.9:2026-12-16').used, 1);
+  assert.equal(map.get('llm:ip:203.0.113.9:2026-12-16').used, 1);
+  assert.equal(map.get('llm:m:cus_9:2026-12-16').used, 1);
 });
