@@ -1,0 +1,8 @@
+# Copy to .dev.vars for wrangler dev. Do not commit real secrets.
+# Leave the product ids as placeholders until Kyle creates sandbox products.
+POLAR_ACCESS_TOKEN=
+GRANT_SECRET=
+MEMBER_TOKEN_SECRET=
+LLM_API_KEY=
+LLM_API_URL=https://api.openai.com/v1/chat/completions
+LLM_MODEL=gpt-4o-mini

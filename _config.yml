@@ -27,6 +27,10 @@ defaults:
       path: "local/index.html"
     values:
       sitemap: false
+  - scope:
+      path: "design-zebra-theme/index.html"
+    values:
+      sitemap: false
 
 exclude:
   - art

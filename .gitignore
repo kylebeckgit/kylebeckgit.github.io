@@ -9,3 +9,5 @@ _site/
 .wrangler/
 workers/**/node_modules/
 workers/**/.wrangler/
+workers/**/.dev.vars
+workers/**/.quota-dev.json

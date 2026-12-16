@@ -1,0 +1,516 @@
+/** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
+
+import { buildPalette } from './palette.js';
+import { dominantColors, loadCapture } from './preview.js';
+import { openSlotPack, paintSlotImageData } from './slot-preview.js';
+
+const GRANT_KEY = 'zebra-theme-grant';
+const SLOT_ERROR = 'The Zebra slot masks did not load, so the preview cannot be drawn.';
+const SAMPLE_PREVIEWS = new Map([
+  ['cool charcoal with a copper grid in the editor', '/design-zebra-theme/samples/charcoal.png'],
+  ['warm terracotta', '/design-zebra-theme/samples/terracotta.png'],
+  ['dark purple', '/design-zebra-theme/samples/purple.png'],
+]);
+const SLOT_BASELINE = '/design-zebra-theme/slotmask/baseline.png';
+const SLOT_PACK = '/design-zebra-theme/slotmask/slots.bin.gz';
+export const REDRAW_MESSAGE = "That change didn't work. Your last theme is still here.";
+export const PREVIEW_FAILED_MESSAGE = "That preview didn't work.";
+export const READABILITY_MESSAGE = "That theme would be hard to read. Try a different colour.";
+export const PICTURE_FAILED_MESSAGE = "That picture did not load.";
+export const SIGN_IN_AGAIN_MESSAGE = "Sign in again to download.";
+
+/** Later preview requests win. An older response must not paint over a newer one. */
+export function previewRequests() {
+  let ticket = 0;
+  return {
+    start() { ticket += 1; return ticket; },
+    isLatest(id) { return id === ticket; },
+  };
+}
+
+/** Plain status text. Technical errors stay in the console. */
+export function publicMessage(error, { hasTheme = false } = {}) {
+  if (error?.detail) console.error(error.detail);
+  if (error?.code === 'light' || error?.code === 'unknown') return error.message;
+  if (error?.code === 'redraw') return hasTheme ? REDRAW_MESSAGE : PREVIEW_FAILED_MESSAGE;
+  console.error(error);
+  const raw = String(error?.message || '');
+  if (/hard to read/i.test(raw)) return READABILITY_MESSAGE;
+  if (/failed to load|did not load/i.test(raw)) return PICTURE_FAILED_MESSAGE;
+  return hasTheme ? "That didn't work. Your last theme is still here." : PREVIEW_FAILED_MESSAGE;
+}
+
+function redrawError() {
+  const error = new Error(REDRAW_MESSAGE);
+  error.code = 'redraw';
+  return error;
+}
+
+/** Draw the themed window on a scratch canvas, then copy it across. The visible canvas stays put if this throws. */
+export function drawTheme(canvas, view, colors, doc = globalThis.document) {
+  const scratch = doc.createElement('canvas');
+  scratch.width = view.width;
+  scratch.height = view.height;
+  const prep = scratch.getContext('2d', { willReadFrequently: true });
+  if (!prep) throw redrawError();
+  try {
+    prep.drawImage(view.image, 0, 0);
+    const frame = prep.getImageData(0, 0, view.width, view.height);
+    paintSlotImageData(frame.data, view.width, view.height, view.rgb, view.slots, colors);
+    prep.putImageData(frame, 0, 0);
+  } catch (error) {
+    if (error?.code === 'redraw') throw error;
+    console.error(error);
+    throw redrawError();
+  }
+  const live = canvas.getContext('2d');
+  if (!live) throw redrawError();
+  canvas.width = view.width;
+  canvas.height = view.height;
+  live.drawImage(scratch, 0, 0);
+}
+
+function drawPhoto(canvas, photo, doc) {
+  const width = photo.naturalWidth || photo.width;
+  const height = photo.naturalHeight || photo.height;
+  const scratch = doc.createElement('canvas');
+  scratch.width = width;
+  scratch.height = height;
+  const prep = scratch.getContext('2d');
+  if (!prep) throw redrawError();
+  prep.drawImage(photo, 0, 0);
+  const live = canvas.getContext('2d');
+  if (!live) throw redrawError();
+  canvas.width = width;
+  canvas.height = height;
+  live.drawImage(scratch, 0, 0);
+}
+
+export function boot(doc = document) {
+  const root = doc.querySelector('[data-zebra-theme]');
+  if (!root || root.dataset.ready === 'true') return;
+  root.dataset.ready = 'true';
+
+  const host = location.hostname;
+  const local = host === 'localhost' || host === '127.0.0.1';
+  const api = root.dataset.api || (local ? 'http://127.0.0.1:8788' : '');
+  const membersApi = (root.dataset.members || 'https://members.kyle-beck.com').replace(/\/$/, '');
+  const prompt = root.querySelector('[data-prompt]');
+  const status = root.querySelector('[data-status]');
+  const quote = root.querySelector('[data-quote]');
+  const swatches = root.querySelector('[data-swatches]');
+  const canvas = root.querySelector('[data-preview]');
+  const fallback = root.querySelector('[data-fallback]');
+  const log = root.querySelector('[data-log]');
+  const folder = root.querySelector('[data-folder]');
+  const downloadNote = root.querySelector('[data-download-note]');
+  const before = root.querySelector('[data-before]');
+  const after = root.querySelector('[data-after]');
+  const steps = root.querySelector('[data-steps]');
+  let slotView = null;
+  let slotError = '';
+  let painted = false;
+  let current = null;
+  let sample = true;
+  let userTheme = false;
+  let config = { paymentsLive: false, devDownload: false };
+  let imageColors = [];
+  let grant = '';
+  try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
+  const previews = previewRequests();
+
+  const say = (text) => { status.textContent = text; };
+
+  const drawSlots = (target, colors) => {
+    if (!slotView || !target) return false;
+    try {
+      drawTheme(target, slotView, colors, doc);
+      return true;
+    } catch (error) {
+      console.error(error);
+      return false;
+    }
+  };
+
+  const reveal = (palette) => {
+    current = palette;
+    quote.textContent = `“${palette.description}”`;
+    folder.textContent = palette.theme_name;
+    swatches.replaceChildren(...palette.swatches.map((color) => {
+      const chip = doc.createElement('i');
+      chip.style.background = color;
+      return chip;
+    }));
+    canvas.hidden = false;
+    if (fallback) fallback.hidden = true;
+    painted = true;
+  };
+
+  const paint = (palette, photo) => {
+    if (!canvas) return false;
+    if (photo) drawPhoto(canvas, photo, doc);
+    else if (!slotView) return false;
+    else drawTheme(canvas, slotView, palette.colors, doc);
+    reveal(palette);
+    return true;
+  };
+
+
+  const turn = (who, text) => {
+    const row = doc.createElement('div');
+    row.className = who === 'you' ? 'turn' : 'turn tool';
+    const label = doc.createElement('span');
+    label.className = 'who';
+    label.textContent = who === 'you' ? 'YOU' : '';
+    const bubble = doc.createElement('span');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    row.append(label, bubble);
+    return row;
+  };
+
+  const setLog = (items) => {
+    sample = false;
+    log.replaceChildren(...items.map(([who, text]) => turn(who, text)));
+  };
+
+  async function paletteFor(description, previous, opts = {}) {
+    const payload = { description, previous, imageColors: opts.imageFirst ? imageColors : [], imageFirst: Boolean(opts.imageFirst) };
+    if (api) {
+      try {
+        const res = await fetch(`${api}/palette`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) return res.json();
+      } catch { /* the browser engine still previews */ }
+    }
+    return buildPalette(description, payload);
+  }
+
+  async function show(description, opts = {}) {
+    const text = description.trim();
+    if (!text) { say('Type what you want it to look like.'); return false; }
+    const ticket = previews.start();
+    say('Making the preview.');
+    try {
+      await slotsReady;
+      const palette = await paletteFor(text, null, opts);
+      const sampleUrl = !opts.imageFirst && SAMPLE_PREVIEWS.get(text.toLowerCase());
+      const photo = sampleUrl ? await loadCapture(sampleUrl) : null;
+      if (!previews.isLatest(ticket)) return false;
+      if (!paint({ ...palette, description: text }, photo)) {
+        say(slotError || SLOT_ERROR);
+        return false;
+      }
+      setLog([['you', text], ['tool', 'Preview ready.']]);
+      say(api ? 'Preview ready.' : 'Preview ready in this browser.');
+      if (!opts.opening) userTheme = true;
+      return true;
+    } catch (error) {
+      if (!previews.isLatest(ticket)) return false;
+      say(publicMessage(error, { hasTheme: userTheme }));
+      return false;
+    }
+  }
+
+  async function change(note) {
+    const text = note.trim();
+    if (!text || !current) { say('Make a preview first.'); return; }
+    const ticket = previews.start();
+    say('Updating the preview.');
+    try {
+      await slotsReady;
+      if (!previews.isLatest(ticket)) return;
+      const previous = current;
+      const shown = painted && canvas && canvas.width > 300 ? (() => {
+        const copy = doc.createElement('canvas');
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        copy.getContext('2d').drawImage(canvas, 0, 0);
+        return copy;
+      })() : null;
+      const palette = await paletteFor(text, previous.intent);
+      if (!previews.isLatest(ticket)) return;
+      if (sample) setLog([['you', previous.description], ['tool', 'Preview ready.']]);
+      if (!paint({ ...palette, description: text })) {
+        sample = false;
+        log.append(turn('you', text), turn('tool', slotError || SLOT_ERROR));
+        say(slotError || SLOT_ERROR);
+        return;
+      }
+      sample = false;
+      log.append(turn('you', text), turn('tool', 'Updated.'));
+      if (before && after && shown) {
+        before.width = shown.width;
+        before.height = shown.height;
+        before.getContext('2d').drawImage(shown, 0, 0);
+        if (drawSlots(after, palette.colors)) {
+          before.hidden = false;
+          after.hidden = false;
+          root.querySelectorAll('[data-still]').forEach((node) => { node.hidden = true; });
+          const caps = root.querySelectorAll('[data-cap]');
+          if (caps[0]) caps[0].textContent = `after “${previous.description}”`;
+          if (caps[1]) caps[1].textContent = `after “${text}”`;
+        }
+      }
+      if (steps) {
+        const figures = [...steps.querySelectorAll('figure')];
+        const last = figures[figures.length - 1];
+        if (last) {
+          let shot = last.querySelector('canvas');
+          if (!shot) {
+            shot = doc.createElement('canvas');
+            const img = last.querySelector('img');
+            if (img) img.replaceWith(shot);
+            else last.prepend(shot);
+          }
+          if (drawSlots(shot, palette.colors)) {
+            const caption = last.querySelector('figcaption');
+            if (caption) {
+              caption.replaceChildren();
+              const strong = doc.createElement('b');
+              strong.textContent = text;
+              caption.append(strong);
+            }
+          }
+        }
+      }
+      userTheme = true;
+      say('Updated.');
+    } catch (error) {
+      if (!previews.isLatest(ticket)) return;
+      const message = publicMessage(error, { hasTheme: userTheme });
+      if (sample && current) setLog([['you', current.description], ['tool', 'Preview ready.']]);
+      log.append(turn('you', text), turn('tool', message));
+      sample = false;
+      say(message);
+    }
+  }
+
+  async function renewGrant() {
+    if (!api || !grant) return 'no';
+    let res;
+    try {
+      res = await fetch(`${api}/session`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ grant }),
+      });
+    } catch {
+      return 'no';
+    }
+    const body = await res.json().catch(() => ({}));
+    if (body.grant) {
+      grant = body.grant;
+      try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
+      return 'ok';
+    }
+    if (body.reason === 'membership_ended') {
+      grant = '';
+      try { localStorage.removeItem(GRANT_KEY); } catch { /* private mode */ }
+      return 'ended';
+    }
+    return 'no';
+  }
+
+  async function download(kind, renewed = false) {
+    if (!current && kind !== 'monthly') { say('Make a preview first.'); return; }
+    if (!api) {
+      downloadNote.textContent = 'The download service is not running. From workers/zebra-theme, run node dev-server.mjs.';
+      return;
+    }
+    downloadNote.textContent = 'Preparing the zip.';
+    const headers = { 'content-type': 'application/json' };
+    if (grant) headers.authorization = `Bearer ${grant}`;
+    let res;
+    try {
+      res = await fetch(`${api}/download`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          kind,
+          palette: kind === 'monthly' ? undefined : {
+            theme_name: current.theme_name,
+            description: current.description,
+            colors: current.colors,
+            mod_families: current.mod_families,
+          },
+        }),
+      });
+    } catch {
+      downloadNote.textContent = 'The download service is not running. From workers/zebra-theme, run node dev-server.mjs.';
+      return;
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      if (body.error === 'grant' && !renewed) {
+        const next = await renewGrant();
+        if (next === 'ok') return download(kind, true);
+        downloadNote.textContent = next === 'ended'
+          ? 'That membership has ended.'
+          : SIGN_IN_AGAIN_MESSAGE;
+        return;
+      }
+      const messages = {
+        free: 'Previews are free. A download needs a membership.',
+        limit: 'That is 5 themes this month. Unused downloads do not carry over.',
+        used: 'That purchase has already been downloaded.',
+        monthly_taken: 'The member theme for this month is already downloaded.',
+        member: 'The monthly theme is for members.',
+        membership_ended: 'That membership has ended.',
+        payments_not_configured: 'Payments are not turned on yet.',
+      };
+      downloadNote.textContent = messages[body.error] || 'The download did not start.';
+      return;
+    }
+    const blob = await res.blob();
+    const name = (res.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1]
+      || `${(current && current.theme_name) || 'Zebra-theme'}.zip`;
+    const link = doc.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    downloadNote.textContent = config.devDownload
+      ? 'Downloaded. Payments are not live. This computer can download while the local service is running.'
+      : 'Downloaded. Unzip it, run the installer, then pick the theme in Zebra.';
+  }
+
+  function listen(button, onText) {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    button.addEventListener('click', () => {
+      if (!Rec) { say("This browser can't take dictation. Type it instead."); return; }
+      const rec = new Rec();
+      rec.lang = 'en-US';
+      button.classList.add('on');
+      rec.onresult = (event) => onText(event.results[0][0].transcript);
+      rec.onerror = () => say("Didn't catch that. Type it instead.");
+      rec.onend = () => button.classList.remove('on');
+      try { rec.start(); say('Listening.'); } catch { say("Didn't catch that. Type it instead."); }
+    });
+  }
+
+  root.querySelector('[data-show]').addEventListener('click', () => {
+    imageColors = [];
+    show(prompt.value);
+  });
+  prompt.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); show(prompt.value); }
+  });
+  listen(root.querySelector('[data-mic]'), (text) => { prompt.value = text; show(text); });
+
+  const changeForm = root.querySelector('[data-change-form]');
+  changeForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const field = changeForm.elements.note;
+    change(field.value);
+    field.value = '';
+  });
+  listen(root.querySelector('[data-change-mic]'), (text) => change(text));
+
+  const drop = root.querySelector('[data-drop]');
+  const file = root.querySelector('[data-file]');
+  const takeFile = async (picked) => {
+    if (!picked || !picked.type.startsWith('image/')) { say('Drop a picture.'); return; }
+    const url = URL.createObjectURL(picked);
+    try {
+      const image = await loadCapture(url);
+      imageColors = dominantColors(image);
+      say('Using colors from that picture.');
+      show(prompt.value.trim() || 'colors from this picture', { imageFirst: true });
+    } catch {
+      say('That picture did not load.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+  drop.addEventListener('click', () => file.click());
+  file.addEventListener('change', () => takeFile(file.files[0]));
+  drop.addEventListener('dragover', (event) => { event.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (event) => {
+    event.preventDefault();
+    drop.classList.remove('over');
+    takeFile(event.dataTransfer.files[0]);
+  });
+
+  root.querySelectorAll('[data-download]').forEach((button) => {
+    button.addEventListener('click', () => download('custom'));
+  });
+  root.querySelector('[data-monthly]')?.addEventListener('click', () => download('monthly'));
+  root.querySelector('[data-try]')?.addEventListener('click', () => {
+    location.hash = 'hero';
+    prompt.focus();
+  });
+
+  root.querySelectorAll('[data-remix]').forEach((button) => {
+    button.addEventListener('click', () => {
+      prompt.value = button.dataset.remix;
+      show(button.dataset.remix);
+      location.hash = 'hero';
+    });
+  });
+
+  const slotsReady = Promise.all([
+    loadCapture(SLOT_BASELINE),
+    fetch(SLOT_PACK).then((res) => {
+      if (!res.ok) throw new Error(SLOT_ERROR);
+      return res.arrayBuffer();
+    }),
+  ]).then(async ([image, packed]) => {
+    const decoded = await openSlotPack(packed);
+    const scratch = doc.createElement('canvas');
+    scratch.width = decoded.width;
+    scratch.height = decoded.height;
+    const ctx = scratch.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    const frame = ctx.getImageData(0, 0, decoded.width, decoded.height);
+    const rgb = new Uint8Array(decoded.width * decoded.height * 3);
+    for (let p = 0, i = 0; p < frame.data.length; p += 4, i += 3) {
+      rgb[i] = frame.data[p];
+      rgb[i + 1] = frame.data[p + 1];
+      rgb[i + 2] = frame.data[p + 2];
+    }
+    slotView = { image, rgb, slots: decoded.slots, width: decoded.width, height: decoded.height };
+  }).catch(() => {
+    slotError = SLOT_ERROR;
+  });
+
+  const requested = new URLSearchParams(location.search).get('prompt');
+  const thenChange = new URLSearchParams(location.search).get('then');
+  if (requested) prompt.value = requested;
+  if (fallback) fallback.hidden = true;
+  say('Loading the preview.');
+  slotsReady.then(async () => {
+    const kept = await show(prompt.value, { opening: true });
+    if (thenChange && kept) await change(thenChange);
+  }).catch(() => say(SLOT_ERROR));
+
+  if (api) {
+    fetch(`${api}/config`).then((res) => res.json()).then((body) => { config = body; }).catch(() => {});
+    const keepGrant = (body) => {
+      if (!body?.grant) return;
+      grant = body.grant;
+      try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
+      const left = `${body.downloadsRemaining} downloads left this month.`;
+      say(body.isMember ? `Signed in. ${left}` : left);
+    };
+    fetch(`${membersApi}/session`, { method: 'GET', credentials: 'include', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!json || json.isMember !== true) return;
+        if (!json.memberToken) {
+          say("You're a member. Downloads will work once sign-in can confirm it.");
+          return;
+        }
+        return fetch(`${api}/session`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ memberToken: json.memberToken }),
+        }).then((res) => res.json()).then(keepGrant);
+      })
+      .catch(() => {});
+  }
+}

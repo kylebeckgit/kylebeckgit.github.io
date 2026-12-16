@@ -27,7 +27,7 @@ jobs:
       - name: Launch checks
         run: |
           set -euo pipefail
-          if grep -R -l -n "noindex" dist --include='*.html' | grep -v -e '/z3-describe-preview.html$' -e '/z3-webgpu.html$' -e '/making-lovesac-stealthtech-smart/index.html$' -e '/modal-stream-preview.html$' -e '/jam-room-preview.html$' -e '/jam-room-admin.html$' -e '/local/index.html$'; then
+          if grep -R -l -n "noindex" dist --include='*.html' | grep -v -e '/z3-describe-preview.html$' -e '/z3-webgpu.html$' -e '/making-lovesac-stealthtech-smart/index.html$' -e '/modal-stream-preview.html$' -e '/jam-room-preview.html$' -e '/jam-room-admin.html$' -e '/local/index.html$' -e '/design-zebra-theme/index.html$'; then
             echo "noindex is on a public page"
             exit 1
           fi
@@ -38,6 +38,7 @@ jobs:
           grep -q 'name="robots" content="noindex, nofollow"' dist/jam-room-preview.html
           grep -q 'name="robots" content="noindex, nofollow"' dist/jam-room-admin.html
           grep -q 'name="robots" content="noindex, nofollow"' dist/local/index.html
+          grep -q 'name="robots" content="noindex, nofollow"' dist/design-zebra-theme/index.html
           if grep -R -n 'z3-describe-preview' dist --include='*.html' | grep -v 'z3-describe-preview.html:'; then
             echo "the describe preview is linked from another page"
             exit 1
@@ -60,6 +61,10 @@ jobs:
           fi
           if grep -R -n 'making-lovesac-stealthtech-smart' dist --include='*.html' | grep -v 'making-lovesac-stealthtech-smart/index.html:'; then
             echo "the lovesac article is linked from another page"
+            exit 1
+          fi
+          if grep -R -n 'design-zebra-theme' dist --include='*.html' | grep -v 'design-zebra-theme/index.html:'; then
+            echo "the theme designer is linked from another page"
             exit 1
           fi
           if find dist -iname '*.zip' | grep -E 'Zebra3-Theme-|KyleBeck-Zebra3-Themes'; then
@@ -147,6 +152,11 @@ jobs:
             echo "the jam room preview is in the sitemap"
             exit 1
           fi
+          if test -f _site/sitemap.xml && grep -q design-zebra-theme _site/sitemap.xml; then
+            echo "the theme designer is in the sitemap"
+            exit 1
+          fi
+          test -f _site/design-zebra-theme/index.html
           if test -f _site/sitemap.xml && ! grep -q '/tonverk/' _site/sitemap.xml; then
             echo "the Tonverk page is missing from the sitemap"
             exit 1
