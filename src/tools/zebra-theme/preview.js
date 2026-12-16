@@ -41,8 +41,9 @@ function paintRole(role, sourceL, preview) {
   const hex = preview[role] || preview.panel;
   const [h, s, l] = rgbToHsl(...parseHex(hex));
   const neutral = role === 'back' || role === 'well' || role === 'panel' || role === 'rack' || role === 'top';
+  const lettering = role === 'label' || role === 'max';
   const outL = clamp(l * (neutral ? 0.5 : 0.62) + sourceL * (neutral ? 0.5 : 0.38), 0, 1);
-  const outS = neutral ? s : Math.max(s, 0.4);
+  const outS = neutral || lettering ? s : Math.max(s, 0.4);
   return hslToRgb(h, outS, outL).map((channel) => clamp(Math.round(channel), 0, 255));
 }
 

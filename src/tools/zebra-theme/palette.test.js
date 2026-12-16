@@ -9,6 +9,7 @@ import { applyPalette, readColours } from './apply.js';
 import { de2000, rgba } from './color.js';
 import { checkTheme } from './contrast.js';
 import { recolorSvg } from './graphics.js';
+import { macInstaller, windowsInstaller } from './pack.js';
 import { buildPalette } from './palette.js';
 import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
@@ -126,6 +127,25 @@ test('short changes nudge the current theme', () => {
   assert.equal(warmer.report.ok, true);
   assert.equal(redder.report.ok, true);
   assert.equal(purple.report.ok, true);
+  const greener = buildPalette('more green', { previous: start.intent });
+  const lessBlue = buildPalette('less blue', { previous: start.intent });
+  assert.ok(hueDist(hue(greener.colors['Module Panel']), 130) < hueDist(hue(start.colors['Module Panel']), 130));
+  assert.ok(hueDist(hue(lessBlue.colors['Module Panel']), 210) > hueDist(hue(start.colors['Module Panel']), 210));
+  assert.equal(greener.theme_name, 'Charcoal Copper');
+  const lettering = recolorRgb(190, 188, 184, start.preview);
+  assert.ok(rgbToHsl(...lettering)[1] < 0.25, 'lettering stays soft');
+});
+
+function hueDist(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+test('installers keep the old theme if the copy fails', () => {
+  const mac = macInstaller('Charcoal Copper');
+  const win = windowsInstaller('Charcoal Copper');
+  assert.ok(mac.indexOf('cp -R') < mac.indexOf('rm -rf "$DEST/'));
+  assert.ok(win.indexOf('xcopy') < win.indexOf('rmdir /s /q "%DEST%\\'));
 });
 
 test('a dropped picture sets the palette', () => {

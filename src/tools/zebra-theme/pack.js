@@ -38,9 +38,12 @@ export function macInstaller(themeName) {
 set -euo pipefail
 cd "$(dirname "$0")"
 DEST="/Library/Application Support/u-he/Themes"
+STAGE="$DEST/${folder}.new"
 mkdir -p "$DEST"
+rm -rf "$STAGE"
+cp -R "Themes/${folder}" "$STAGE"
 rm -rf "$DEST/${folder}"
-cp -R "Themes/${folder}" "$DEST/"
+mv "$STAGE" "$DEST/${folder}"
 echo "Copied ${folder} to $DEST"
 echo "Open Zebra 3, click the cog, then the wrench, and choose it under Default Skin."
 echo "Close the Zebra window and open it again."
@@ -54,12 +57,16 @@ export function windowsInstaller(themeName) {
     'cd /d "%~dp0"',
     'set "DEST=%USERPROFILE%\\Documents\\u-he\\Zebra3.data\\Support\\Themes"',
     'if not exist "%DEST%" mkdir "%DEST%"',
-    `if exist "%DEST%\\${folder}" rmdir /s /q "%DEST%\\${folder}"`,
-    `xcopy /E /I /Y "Themes\\${folder}" "%DEST%\\${folder}\\"`,
+    `set "STAGE=%DEST%\\${folder}.new"`,
+    'if exist "%STAGE%" rmdir /s /q "%STAGE%"',
+    `xcopy /E /I /Y "Themes\\${folder}" "%STAGE%\\"`,
     'if errorlevel 1 (',
     '  echo Copy failed.',
+    '  if exist "%STAGE%" rmdir /s /q "%STAGE%"',
     '  exit /b 1',
     ')',
+    `if exist "%DEST%\\${folder}" rmdir /s /q "%DEST%\\${folder}"`,
+    `ren "%STAGE%" "${folder}"`,
     `echo Copied ${folder} to %DEST%`,
     'echo Open Zebra 3, click the cog, then the wrench, and choose it under Default Skin.',
     'echo Close the Zebra window and open it again.',

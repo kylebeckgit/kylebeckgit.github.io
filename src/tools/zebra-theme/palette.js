@@ -139,19 +139,12 @@ export function readIntent(text, previous) {
     if (/\blighter\b/.test(raw) || /\bbrighter\b/.test(raw)) base.lightBias += 6;
     for (const word of [...raw.matchAll(/\bmore ([a-z]+)/g)].map((m) => m[1])) {
       if (!(word in HUES)) continue;
-      const pull = word === 'red' ? [62, -28, -22] : word === 'blue' ? [-16, 0, 32] : [28, -10, -12];
-      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, pull[0], pull[1], pull[2]);
-      base.surfaceHue = next.hue;
-      base.surfaceSat = next.sat;
-      const grid = nudgeChannels(base.gridHue, base.gridSat || 0.3, pull[0] * 0.7, pull[1] * 0.7, pull[2] * 0.7);
-      base.gridHue = grid.hue;
-      base.gridSat = grid.sat;
+      shiftHue(base, HUES[word], 0.55, NEUTRAL.has(word) ? 0 : 0.08);
     }
     for (const word of [...raw.matchAll(/\bless ([a-z]+)/g)].map((m) => m[1])) {
       if (!(word in HUES)) continue;
-      const next = nudgeChannels(base.surfaceHue, base.surfaceSat, -12, 6, 10);
-      base.surfaceHue = next.hue;
-      base.surfaceSat = clamp(next.sat - 0.03, 0.04, 0.55);
+      const away = (HUES[word] + 180) % 360;
+      shiftHue(base, away, 0.4, NEUTRAL.has(word) ? -0.04 : 0);
     }
   } else {
     base.surfaceWord = surfaceWord || 'charcoal';
@@ -194,6 +187,14 @@ export function readIntent(text, previous) {
   base.lightBias = clamp(base.lightBias || 0, -10, 18);
   if (!base.letterHue) base.letterHue = base.light ? base.surfaceHue : (base.surfaceSat > 0.2 ? base.surfaceHue : 206);
   return base;
+}
+
+/** Move the surface and the grid toward a hue. A small saturation change keeps it the same theme. */
+function shiftHue(base, target, amount, satStep) {
+  base.surfaceHue = moveHue(base.surfaceHue, target, amount);
+  base.gridHue = moveHue(base.gridHue, target, amount * 0.65);
+  base.surfaceSat = clamp(base.surfaceSat + satStep, 0.05, 0.45);
+  base.gridSat = clamp((base.gridSat || 0.3) + satStep, 0.12, 0.72);
 }
 
 /** A small RGB push. Saturation stays close, so the theme is nudged rather than replaced. */
