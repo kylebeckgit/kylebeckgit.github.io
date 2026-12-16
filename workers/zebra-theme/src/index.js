@@ -185,7 +185,8 @@ export async function handle(request, deps) {
       return json(await design(body, env, fetchImpl, deps.ledger, ip, cfg), 200, origin);
     } catch (error) {
       const status = error.status || (String(error.message).startsWith('Theme would') ? 422 : 400);
-      return json({ error: status === 422 ? 'contrast' : 'description', detail: error.message }, status, origin);
+      const kind = error.code === 'polar' ? 'polar' : (status === 422 ? 'contrast' : 'description');
+      return json({ error: kind, detail: error.message }, status, origin);
     }
   }
 
@@ -290,8 +291,12 @@ async function memberFromToken(token, cfg, fetchImpl) {
     const access = accessFromState(state, cfg);
     if (!access.member) return null;
     return { customerId: access.customerId || proof.sub };
-  } catch {
-    return null;
+  } catch (error) {
+    if (error.status === 404) return null;
+    const polar = new Error('The membership check did not answer. Try again.');
+    polar.code = 'polar';
+    polar.status = 502;
+    throw polar;
   }
 }
 

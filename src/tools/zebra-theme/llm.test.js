@@ -36,14 +36,17 @@ function memberState(active = true) {
 }
 
 async function postPalette(description, {
-  env = {}, fetchImpl, ledger, ip = '203.0.113.8', previous = null, member, memberToken, active = true,
+  env = {}, fetchImpl, ledger, ip = '203.0.113.8', previous = null, member, memberToken, active = true, polarStatus = 0,
 } = {}) {
   const asMember = member ?? Boolean(env.LLM_API_KEY);
   const token = memberToken !== undefined
     ? memberToken
     : (asMember ? await signMemberToken({ sub: 'cus_9', exp: new Date(Date.now() + 5 * 60 * 1000).toISOString() }, CFG.memberTokenSecret) : '');
   const impl = async (url, init) => {
-    if (String(url).includes('polar.sh')) return memberState(active);
+    if (String(url).includes('polar.sh')) {
+      if (polarStatus) return new Response('down', { status: polarStatus });
+      return memberState(active);
+    }
     if (!fetchImpl) throw new Error(`unexpected ${url}`);
     return fetchImpl(url, init);
   };
@@ -360,6 +363,16 @@ test('a non-member never calls the model', async () => {
     fetchImpl: async () => { calls += 1; return modelJson({ surface: 'navy' }); },
   });
   assert.equal((await idle.json()).detail, MEMBER_UNKNOWN_MESSAGE);
+  assert.equal(calls, 0);
+
+  const outage = await postPalette('serum', {
+    env: GEMINI,
+    polarStatus: 503,
+    fetchImpl: async () => { calls += 1; return modelJson({ surface: 'navy' }); },
+  });
+  const outageBody = await outage.json();
+  assert.equal(outage.status, 502);
+  assert.equal(outageBody.detail, 'The membership check did not answer. Try again.');
   assert.equal(calls, 0);
 });
 

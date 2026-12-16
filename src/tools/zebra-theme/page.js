@@ -31,7 +31,7 @@ export function previewRequests() {
 /** Plain status text. Technical errors stay in the console. */
 export function publicMessage(error, { hasTheme = false } = {}) {
   if (error?.detail) console.error(error.detail);
-  if (error?.code === 'light' || error?.code === 'unknown') return error.message;
+  if (error?.code === 'light' || error?.code === 'unknown' || error?.code === 'polar') return error.message;
   if (error?.code === 'redraw') return hasTheme ? REDRAW_MESSAGE : PREVIEW_FAILED_MESSAGE;
   console.error(error);
   const raw = String(error?.message || '');
@@ -46,6 +46,7 @@ function codedApiError(body) {
   const error = new Error(detail);
   if (detail === LIGHT_THEME_MESSAGE) error.code = 'light';
   else if (detail === UNKNOWN_MESSAGE || detail === MEMBER_UNKNOWN_MESSAGE) error.code = 'unknown';
+  else if (body.error === 'polar') error.code = 'polar';
   else if (/hard to read/i.test(detail)) error.code = 'contrast';
   else return null;
   return error;
@@ -191,7 +192,19 @@ export function boot(doc = document) {
     log.replaceChildren(...items.map(([who, text]) => turn(who, text)));
   };
 
+  async function refreshMemberToken() {
+    if (!api) return memberToken;
+    try {
+      const res = await fetch(`${membersApi}/session`, { method: 'GET', credentials: 'include', cache: 'no-store' });
+      if (!res.ok) return memberToken;
+      const json = await res.json();
+      memberToken = json?.isMember === true && json.memberToken ? json.memberToken : '';
+    } catch { /* keep the token already in hand */ }
+    return memberToken;
+  }
+
   async function paletteFor(description, previous, opts = {}) {
+    await refreshMemberToken();
     const payload = {
       description,
       previous,
