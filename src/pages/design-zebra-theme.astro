@@ -41,14 +41,17 @@ const cards = [
         <section class="how" aria-labelledby="how-title">
           <h2 id="how-title">How it works</h2>
           <p>Name a color for the panels. Add a second color and it goes on the knobs and accents. Or name the part.</p>
-          <p>{PARSER_GUIDE.examples.slice(0, 4).map((phrase, i) => <>{i ? ' ' : ''}<span data-example={phrase}>{phrase}.</span></>)}</p>
-          <p>Parts you can name: {PARSER_GUIDE.shownParts.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="part">{word}</span></>)}.</p>
-          <p>Colors: {PARSER_GUIDE.colorSample.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="color">{word}</span></>)}, and most other CSS color names.</p>
-          <p>Materials: {PARSER_GUIDE.materials.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="material">{word}</span></>)}.</p>
-          <p>Finishes: {PARSER_GUIDE.finishes.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="finish">{word}</span></>)}.</p>
-          <p>Change it by talking: {PARSER_GUIDE.nudges.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="nudge">{word}</span></>)}, <span data-follow="more red">more red</span>, <span data-follow="less blue">less blue</span>, and so on.</p>
+          <div class="how-examples">
+            {PARSER_GUIDE.examples.slice(0, 4).map((phrase) => (
+              <button type="button" data-example={phrase}>{phrase}</button>
+            ))}
+          </div>
+          <p><span class="how-label">Parts.</span> {PARSER_GUIDE.shownParts.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="part">{word}</span></>)}.</p>
+          <p><span class="how-label">Colors.</span> {PARSER_GUIDE.colorSample.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="color">{word}</span></>)}, and most other color names.</p>
+          <p><span class="how-label">Finishes.</span> {PARSER_GUIDE.shownFinishes.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="finish">{word}</span></>)}.</p>
+          <p><span class="how-label">Change it by talking.</span> {PARSER_GUIDE.nudges.map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="nudge">{word}</span></>)}, <span data-follow="more red">more red</span>, <span data-follow="less blue">less blue</span>, and so on.</p>
           <p>Dark themes only. Colors and materials only. Not the layout, the sizes, or the fonts.</p>
-          <p><a class="link" href="/members/">Members</a> can type it in their own words, like "looks like my old Juno", and AI reads it.</p>
+          <p><a class="link" href="/members/">Members</a> can type it in their own words, like "an old analog synth", and AI turns it into a theme.</p>
           <details>
             <summary>All the words it knows</summary>
             <p>Parts: {PARSER_GUIDE.parts.flatMap(([, words]) => words).map((word, i) => <>{i ? ', ' : ''}<span data-word={word} data-kind="role">{word}</span></>)}.</p>

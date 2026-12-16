@@ -330,6 +330,41 @@ test('a member gets 50 model calls a day, and one IP gets 10', async () => {
   assert.equal(calls, 11);
 });
 
+test('an unusable model reply is tried once more, as one call', async () => {
+  let calls = 0;
+  let takes = 0;
+  const ledger = memoryLedger();
+  const take = ledger.takeLlm.bind(ledger);
+  ledger.takeLlm = async (input) => { takes += 1; return take(input); };
+  const errors = [];
+  const write = console.error;
+  console.error = (...args) => { errors.push(args.join(' ')); };
+  try {
+    const res = await postPalette('serum', {
+      env: GEMINI,
+      ledger,
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(JSON.stringify({ choices: [{ message: { content: 'not json' } }] }), {
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return modelJson({ surface: 'grey', knobs: 'cyan' });
+      },
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.model, true);
+    assert.match(body.theme_name, /cyan/i);
+  } finally {
+    console.error = write;
+  }
+  assert.equal(calls, 2);
+  assert.equal(takes, 1);
+  assert.match(errors.join('\n'), /bad json/);
+});
+
 test('a non-member never calls the model', async () => {
   let calls = 0;
   const guest = await postPalette('serum', {

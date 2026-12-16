@@ -38,12 +38,14 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .drop svg { width:22px; height:22px; flex:none; }
 .zebra-theme .drop b { color:var(--fg); font-weight:600; }
 .zebra-theme .fine { margin:1.1rem 0 0; color:var(--muted); font-size:.92rem; max-width:34em; }
-.zebra-theme .how { margin-top:1.1rem; font-size:.95rem; max-width:40em; }
-.zebra-theme .how h2 { font-size:1.15rem; margin:0 0 .35rem; }
-.zebra-theme .how p, .zebra-theme .how ul { margin:.4rem 0; }
-.zebra-theme .how ul { padding-left:1.15rem; }
+.zebra-theme .how { margin-top:1.1rem; background:var(--card); border:1px solid #cfc6b6; border-radius:6px; box-shadow:0 1px 0 #fff inset, 0 10px 30px -22px rgba(31,29,26,.45); padding:1rem 1rem 1.1rem; font-size:.95rem; }
+.zebra-theme .how h2 { font-size:1.05rem; font-weight:500; margin:0 0 .45rem; }
+.zebra-theme .how p { margin:.45rem 0; }
+.zebra-theme .how-label { font-weight:600; }
+.zebra-theme .how-examples { display:flex; flex-wrap:wrap; gap:.5rem; margin:.55rem 0 .7rem; }
+.zebra-theme .how-examples button { font-family:inherit; font-size:.92rem; text-align:left; background:#fffdf8; border:1px solid #cfc6b6; border-radius:999px; padding:.4rem .85rem; cursor:pointer; min-height:44px; color:inherit; }
 .zebra-theme .how details { margin-top:.35rem; }
-.zebra-theme .how summary { cursor:pointer; font-weight:600; }
+.zebra-theme .how summary { cursor:pointer; font-weight:500; }
 .zebra-theme .block { padding:3.2rem 0; border-top:1px solid var(--line); }
 .zebra-theme .shead { display:flex; justify-content:space-between; align-items:flex-end; gap:2rem; margin-bottom:1.4rem; }
 .zebra-theme .shead p { margin:.35rem 0 0; color:var(--muted); }

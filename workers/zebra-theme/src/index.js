@@ -138,14 +138,32 @@ async function design(body, env, fetchImpl, ledger, ip, cfg = {}) {
       slot = { ok: false };
     }
     if (!slot?.ok) throw fallback;
-    try {
+    const attempt = async () => {
       const look = await interpretLook(text, env, fetchImpl, previous);
-      if (!look?.sentence) throw fallback;
-      const palette = buildPalette(look.sentence, { previous: null });
-      const theme_name = look.name || shortThemeName(palette.intent);
-      return { ...palette, theme_name, model: true, description: text };
+      if (!look?.sentence) return { reason: look?.reason || 'unusable' };
+      try {
+        const palette = buildPalette(look.sentence, { previous: null });
+        return { palette, name: look.name };
+      } catch (next) {
+        if (next.code === 'light' && asksForLightBackground(text)) throw next;
+        return { reason: next.message || 'palette' };
+      }
+    };
+    try {
+      let result = await attempt();
+      if (!result.palette) {
+        console.error('zebra theme model', result.reason);
+        result = await attempt();
+        if (!result.palette) {
+          console.error('zebra theme model retry', result.reason);
+          throw fallback;
+        }
+      }
+      const theme_name = result.name || shortThemeName(result.palette.intent);
+      return { ...result.palette, theme_name, model: true, description: text };
     } catch (next) {
       if (next.code === 'light' && asksForLightBackground(text)) throw next;
+      if (next === fallback) throw fallback;
       if (String(next.message || '').startsWith('Theme would')) throw next;
       throw fallback;
     }

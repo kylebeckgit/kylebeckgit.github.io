@@ -447,6 +447,12 @@ export function boot(doc = document) {
     });
   }
 
+  root.querySelector('.how')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-example]');
+    if (!chip || !prompt) return;
+    prompt.value = chip.dataset.example;
+    prompt.focus();
+  });
   root.querySelector('[data-show]').addEventListener('click', () => {
     imageColors = [];
     show(prompt.value);

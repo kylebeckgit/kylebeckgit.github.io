@@ -11,7 +11,7 @@ import { de2000, retintHex, rgbToHsl, rgba } from './color.js';
 import { checkTheme, isStockAccentHex, isStockSourceHex, survivingStockAccents, unchangedNonNeutrals } from './contrast.js';
 import { bindChipGraphics, recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
-import { buildPalette, LIGHT_THEME_MESSAGE, PARSER_GUIDE } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, PARSER_GUIDE, UNKNOWN_MESSAGE } from './palette.js';
 import { openSlotPack, renderSlotPreview } from './slot-preview.js';
 import { classifyPixel, recolorRgb } from './preview.js';
 import { buildThemeZip } from './build-theme.js';
@@ -297,8 +297,8 @@ test('the how it works list is the parser vocabulary', async () => {
   assert.match(page, /PARSER_GUIDE\.colors\.map/);
   assert.match(page, /PARSER_GUIDE\.lightColors\.map/);
   assert.match(page, /PARSER_GUIDE\.modifiers\.map/);
-  assert.match(page, /PARSER_GUIDE\.finishes\.map/);
-  assert.match(page, /PARSER_GUIDE\.materials\.map/);
+  assert.match(page, /PARSER_GUIDE\.shownFinishes\.map/);
+  assert.doesNotMatch(page, /Materials:/);
   assert.match(page, /PARSER_GUIDE\.nudges\.map/);
   assert.match(page, /PARSER_GUIDE\.examples\.slice/);
   assert.match(page, /PARSER_GUIDE\.parts\.flatMap/);
@@ -306,9 +306,17 @@ test('the how it works list is the parser vocabulary', async () => {
   assert.equal(PARSER_GUIDE.nudges.includes('instead'), false);
   assert.equal(PARSER_GUIDE.colorSample.includes('gray'), false);
   assert.equal(PARSER_GUIDE.colorSample.includes('grey'), true);
+  assert.equal(PARSER_GUIDE.colors.some((word) => /\bgray\b/.test(word)), false);
+  assert.match(UNKNOWN_MESSAGE, /grey/);
+  assert.doesNotMatch(UNKNOWN_MESSAGE, /\bgray\b/);
+  assert.equal(buildPalette('grey').report.ok, true);
+  assert.equal(buildPalette('gray').report.ok, true);
   for (const word of PARSER_GUIDE.colorSample) assert.equal(buildPalette(word).report.ok, true, word);
-  for (const word of PARSER_GUIDE.materials) assert.equal(buildPalette(word).report.ok, true, word);
   assert.equal(PARSER_GUIDE.shownParts.includes('accents'), false);
+  assert.deepEqual(PARSER_GUIDE.shownFinishes, ['gloss', 'metal', 'matte', 'chalk', 'flat']);
+  for (const word of ['glossy', 'shiny']) {
+    assert.equal(buildPalette(`${word} charcoal`).intent.material, 'gloss', word);
+  }
   const follows = [...page.matchAll(/data-follow="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(follows, ['more red', 'less blue']);
   const previous = buildPalette('teal').intent;

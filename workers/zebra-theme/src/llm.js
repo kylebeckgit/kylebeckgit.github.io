@@ -203,9 +203,13 @@ export function phraseFromPlan(plan) {
  * Ask the model for a color plan. Returns a sentence the built-in parser understands,
  * null when the call cannot be used, or throws when the plan is a light theme.
  */
+function unusable(reason) {
+  return { reason };
+}
+
 export async function interpretLook(text, env, fetchImpl = fetch, previous = null) {
   const key = env.LLM_API_KEY;
-  if (!key) return null;
+  if (!key) return unusable('missing key');
   const url = env.LLM_API_URL || DEFAULT_LLM_URL;
   const model = env.LLM_MODEL || DEFAULT_LLM_MODEL;
   const timeoutMs = Number(env.LLM_TIMEOUT_MS) > 0 ? Number(env.LLM_TIMEOUT_MS) : 8000;
@@ -229,16 +233,16 @@ export async function interpretLook(text, env, fetchImpl = fetch, previous = nul
         ],
       }),
     });
-  } catch {
-    return null;
+  } catch (error) {
+    return unusable(error?.name === 'AbortError' ? 'timeout' : 'request failed');
   }
-  if (!response?.ok) return null;
+  if (!response?.ok) return unusable(`http ${response.status}`);
   let payload;
-  try { payload = await response.json(); } catch { return null; }
+  try { payload = await response.json(); } catch { return unusable('bad json'); }
   let parsed;
-  try { parsed = parseJson(messageText(payload)); } catch { return null; }
+  try { parsed = parseJson(messageText(payload)); } catch { return unusable('bad json'); }
   const checked = validatePlan(parsed);
-  if (!checked.ok) return null;
+  if (!checked.ok) return unusable('invalid plan');
   const plan = carryTheme(checked.plan, previous);
   if (asksForLightBackground(text)) {
     const error = new Error(LIGHT_THEME_MESSAGE);
@@ -246,11 +250,11 @@ export async function interpretLook(text, env, fetchImpl = fetch, previous = nul
     throw error;
   }
   if (classifyColor(plan.surface) === 'light') plan.surface = 'grey';
-  for (const key of ['accent', 'grid', 'knobs', 'lettering']) {
-    if (plan[key] === 'paper') plan[key] = 'ivory';
+  for (const field of ['accent', 'grid', 'knobs', 'lettering']) {
+    if (plan[field] === 'paper') plan[field] = 'ivory';
   }
-  if (!plan.surface) return null;
+  if (!plan.surface) return unusable('no surface');
   const sentence = phraseFromPlan(plan);
-  if (!themeNameAllowed(sentence)) return null;
+  if (!themeNameAllowed(sentence)) return unusable('brand name');
   return { sentence, name: plan.name || '' };
 }

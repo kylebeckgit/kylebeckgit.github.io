@@ -131,8 +131,12 @@ const FINISH = {
 };
 
 function colorLabel(name) {
-  for (const [phrase, word] of PHRASES) if (word === name) return phrase;
-  return name;
+  if (name === 'gray') return 'grey';
+  const phrases = [...PHRASES.entries()].filter(([, word]) => word === name).map(([phrase]) => phrase);
+  const grey = phrases.find((phrase) => phrase.includes('grey') && !phrase.includes('gray'));
+  if (grey) return grey;
+  const plain = phrases.find((phrase) => !phrase.includes('gray'));
+  return plain || name;
 }
 
 /** The words the page may list. Every one is recognized by this parser. */
@@ -143,15 +147,15 @@ export const PARSER_GUIDE = {
     ['Lettering', ['lettering', 'labels', 'text', 'letters']],
     ['Grid', ['grid', 'editor']],
   ],
-  colors: Object.keys(DESIGN).filter((name) => !DESIGN[name][3]).map(colorLabel).sort(),
+  colors: [...new Set(Object.keys(DESIGN).filter((name) => !DESIGN[name][3]).map(colorLabel))].sort(),
   lightColors: ['white', 'ivory', 'cream', 'paper'],
   modifiers: ['deep', 'dark', 'pale', 'bright', 'warm', 'cool', 'icy', 'midnight', 'dusty', 'rich', 'soft', 'muted'],
   finishes: Object.keys(FINISH),
+  shownFinishes: ['gloss', 'metal', 'matte', 'chalk', 'flat'],
   finishOf: FINISH,
   nudges: ['warmer', 'cooler', 'colder', 'darker', 'lighter', 'brighter', 'dimmer'],
   shownParts: ['panels', 'knobs', 'lettering', 'grid'],
   colorSample: ['charcoal', 'grey', 'navy', 'blue', 'teal', 'green', 'red', 'copper', 'brass', 'purple', 'sand', 'gold'],
-  materials: ['brass', 'copper', 'steel', 'bronze', 'gold'],
   examples: [
     'cool charcoal with a copper grid in the editor',
     'warm terracotta',
