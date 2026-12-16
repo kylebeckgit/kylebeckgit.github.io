@@ -33,11 +33,9 @@ Plain vars in `wrangler.jsonc` (not secrets):
 | --- | --- | --- |
 | `POLAR_SERVER` | `sandbox` | `production` only after the sandbox path is right |
 | `POLAR_MEMBER_PRODUCT_IDS` | `404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36` | those two, comma-separated |
-| `POLAR_SINGLE_PRODUCT_ID` | `placeholder_sandbox_zebra_theme_single` | Polar UUID, when the $3 product exists |
-| `POLAR_SINGLE_CHECKOUT_URL` | empty | `https://buy.polar.sh/...` or leave empty and let the worker create the single-theme checkout |
 | `ALLOW_DEV_DOWNLOAD` | `false` | leave `false` |
 
-A product id counts as a placeholder unless it is a UUID and does not contain `placeholder` or `todo`. The two membership ids are already real. The single-theme id is still a placeholder, so `POST /checkout` with `kind: "single"` returns 409 until it is a UUID. `kind: "member"` never creates a checkout. It returns `https://kyle-beck.com/members/`.
+A product id counts as a placeholder unless it is a UUID and does not contain `placeholder` or `todo`. The two membership ids are already real. There is no single-theme product and no checkout route.
 
 ## Secrets
 
@@ -57,15 +55,11 @@ There is no allowed-origin env var. Allowed browser origins are fixed in `src/in
 The worker does not read the price. There is no separate theme membership.
 
 - Member: the site membership that is already live. Monthly is $6 (`404f0f0a-b563-412a-b4d3-042bb7ef2c07`). Yearly is $48 (`f92799dc-4fef-4192-998a-21a00c175f36`). The worker treats a subscription as a member when `product_id` is one of `POLAR_MEMBER_PRODUCT_IDS` and the status is `active` or `trialing`, and `current_period_end` has not passed. Members get 5 custom theme downloads per calendar month. Unused downloads do not roll over. Moss Brass (`deep green with a brass grid`, download kind `monthly`) does not use one of the five. Join and sign-in stay at `/members/`.
-- Single: $3 once, its own product, not created yet. The worker treats an order as that purchase when `product_id` matches `POLAR_SINGLE_PRODUCT_ID`, `status` is `paid`, and there is no `subscription_id`. That purchase downloads once.
-
 API base is `https://sandbox-api.polar.sh/v1` until `POLAR_SERVER=production`, then `https://api.polar.sh/v1`. Requests send `polar-version: 2026-10`.
 
-## Return URL
+The only Polar call is `GET /v1/customers/{id}/state`. It runs when a member token is exchanged, when a download grant is renewed, and again on every download. The access token needs `customers:read`. Customer state includes `active_subscriptions`, so there is no separate subscriptions call. The worker does not call checkouts, orders, or the customer portal. There is no Polar webhook, and no customer-session token on this worker. Members sign in on `/members/`.
 
-The page posts `successUrl` as `{origin}{pathname}?checkout_id={CHECKOUT_ID}`. If the page omits it, the worker uses `https://kyle-beck.com/design-zebra-theme/?checkout_id={CHECKOUT_ID}`.
-
-On return, `src/tools/zebra-theme/page.js` reads `checkout_id` from the query, or `customer_session_token` from the query or hash, and posts it to `POST /session`. A signed-in member is read from `GET https://members.kyle-beck.com/session` with credentials. If that JSON includes `memberToken`, the page posts it to `POST /session`. The worker checks the signature, then `GET /v1/customers/{id}/state`. A client `isMember` flag is ignored. There is no Polar webhook. Membership is re-checked on download with the same Polar state call. A single purchase is remembered by order id and checkout id in the ledger.
+A signed-in member is read from `GET https://members.kyle-beck.com/session` with credentials. If that JSON includes `memberToken`, the page posts it to `POST /session`. The worker checks the signature, then reads that customer's state. A client `isMember` flag is ignored. Download checks the state again.
 
 ### What members.kyle-beck.com must add
 
@@ -99,4 +93,4 @@ Sign with HMAC-SHA256 over the base64url payload, using `MEMBER_TOKEN_SECRET`, a
 
 `boot()` in `src/tools/zebra-theme/page.js` reads `root.dataset.api` and `root.dataset.members`. On localhost the API falls back to `http://127.0.0.1:8788`. On kyle-beck.com an empty `data-api` means previews only.
 
-The membership product ids are `POLAR_MEMBER_PRODUCT_IDS` in `workers/zebra-theme/wrangler.jsonc`, and `SITE_MEMBER_PRODUCT_IDS` in `src/tools/zebra-theme/entitlement.js`. The single-theme placeholder is `POLAR_SINGLE_PRODUCT_ID` in wrangler and `PLACEHOLDER_SINGLE_PRODUCT_ID` in that same file. They are not attributes on the page. Become a member links to `/members/`.
+The membership product ids are `POLAR_MEMBER_PRODUCT_IDS` in `workers/zebra-theme/wrangler.jsonc`, and `SITE_MEMBER_PRODUCT_IDS` in `src/tools/zebra-theme/entitlement.js`. They are not attributes on the page. Become a member links to `/members/`.

@@ -99,7 +99,7 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .gcard .gb { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; padding:.6rem .8rem .65rem; font-size:.92rem; }
 .zebra-theme .gcard .gb b { font-weight:600; }
 .zebra-theme .gcard .gb button { background:none; border:0; padding:0; color:var(--muted); font-size:.86rem; font-family:inherit; cursor:pointer; text-decoration:underline; text-underline-offset:3px; min-height:44px; }
-.zebra-theme .price { display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; }
+.zebra-theme .price { display:grid; grid-template-columns:repeat(2,1fr); gap:1.1rem; }
 .zebra-theme .pcard { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:1.4rem 1.4rem 1.5rem; display:flex; flex-direction:column; }
 .zebra-theme .pcard.main { border-color:var(--fg); box-shadow:0 0 0 1px var(--fg) inset; }
 .zebra-theme .pcard h3 { font-size:1.25rem; }

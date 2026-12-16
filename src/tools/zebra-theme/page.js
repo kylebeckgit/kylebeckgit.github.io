@@ -104,7 +104,6 @@ export function boot(doc = document) {
   const log = root.querySelector('[data-log]');
   const folder = root.querySelector('[data-folder]');
   const downloadNote = root.querySelector('[data-download-note]');
-  const payNote = root.querySelector('[data-pay-note]');
   const before = root.querySelector('[data-before]');
   const after = root.querySelector('[data-after]');
   const steps = root.querySelector('[data-steps]');
@@ -114,7 +113,7 @@ export function boot(doc = document) {
   let current = null;
   let sample = true;
   let userTheme = false;
-  let config = { paymentsLive: false, devDownload: false, memberCheckoutUrl: '', singleCheckoutUrl: '' };
+  let config = { paymentsLive: false, devDownload: false };
   let imageColors = [];
   let grant = '';
   try { grant = localStorage.getItem(GRANT_KEY) || ''; } catch { grant = ''; }
@@ -355,7 +354,7 @@ export function boot(doc = document) {
         return;
       }
       const messages = {
-        free: 'Previews are free. A download is included with membership, or $3 for this theme.',
+        free: 'Previews are free. A download needs a membership.',
         limit: 'That is 5 themes this month. Unused downloads do not carry over.',
         used: 'That purchase has already been downloaded.',
         monthly_taken: 'The member theme for this month is already downloaded.',
@@ -446,23 +445,6 @@ export function boot(doc = document) {
     prompt.focus();
   });
 
-  async function openCheckout(kind) {
-    if (kind !== 'single') { location.href = '/members/'; return; }
-    const direct = config.singleCheckoutUrl;
-    if (direct) { location.href = direct; return; }
-    if (api && config.singleLive) {
-      const res = await fetch(`${api}/checkout`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind, successUrl: `${location.origin}${location.pathname}?checkout_id={CHECKOUT_ID}` }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (body.url) { location.href = body.url; return; }
-    }
-    payNote.textContent = "A single theme isn't for sale yet. Membership is on the members page.";
-  }
-  root.querySelector('[data-buy]')?.addEventListener('click', () => openCheckout('single'));
-
   root.querySelectorAll('[data-remix]').forEach((button) => {
     button.addEventListener('click', () => {
       prompt.value = button.dataset.remix;
@@ -508,25 +490,13 @@ export function boot(doc = document) {
 
   if (api) {
     fetch(`${api}/config`).then((res) => res.json()).then((body) => { config = body; }).catch(() => {});
-    const params = new URLSearchParams(location.search);
-    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-    const token = params.get('customer_session_token') || hash.get('customer_session_token');
-    const checkoutId = params.get('checkout_id');
     const keepGrant = (body) => {
-      if (!body.grant) return;
+      if (!body?.grant) return;
       grant = body.grant;
       try { localStorage.setItem(GRANT_KEY, grant); } catch { /* private mode */ }
-      const left = body.plan === 'member' ? `${body.downloadsRemaining} downloads left this month.` : 'This purchase can be downloaded once.';
+      const left = `${body.downloadsRemaining} downloads left this month.`;
       say(body.isMember ? `Signed in. ${left}` : left);
     };
-    if (token || checkoutId) {
-      history.replaceState(null, '', location.pathname);
-      fetch(`${api}/session`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token, checkoutId }),
-      }).then((res) => res.json()).then(keepGrant).catch(() => {});
-    }
     fetch(`${membersApi}/session`, { method: 'GET', credentials: 'include', cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {

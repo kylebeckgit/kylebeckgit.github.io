@@ -18,20 +18,7 @@ function takeFrom(map, input) {
   const month = input.month;
   const memberKey = input.customerId ? `m:${input.customerId}:${month}` : '';
   const record = memberKey && map.has(memberKey) ? map.get(memberKey) : null;
-  const consumed = new Set();
-  const orderIds = input.orderIds || (input.orderId ? [input.orderId] : []);
-  for (const orderId of orderIds) {
-    if (map.has(`o:${orderId}`)) consumed.add(orderId);
-  }
-  if (input.plan === 'single') {
-    if (!orderIds.length) return { ok: false, reason: 'order' };
-    if (orderIds.some((orderId) => consumed.has(orderId))) return { ok: false, reason: 'used' };
-    const decision = decideDownload({ ...input, orderId: orderIds[0], record, consumedOrders: consumed });
-    if (!decision.ok) return decision;
-    for (const orderId of orderIds) map.set(`o:${orderId}`, { used: 1 });
-    return { ...decision, orderId: orderIds[0] };
-  }
-  const decision = decideDownload({ ...input, record, consumedOrders: consumed });
+  const decision = decideDownload({ ...input, record });
   if (decision.ok && memberKey && decision.record) map.set(memberKey, decision.record);
   return decision;
 }
@@ -50,8 +37,6 @@ export class DownloadLedger {
     const map = new Map();
     const keys = [];
     if (input.customerId) keys.push(`m:${input.customerId}:${input.month}`);
-    for (const orderId of input.orderIds || []) keys.push(`o:${orderId}`);
-    if (input.orderId) keys.push(`o:${input.orderId}`);
     for (const key of keys) {
       const value = await this.storage.get(key);
       if (value) map.set(key, value);

@@ -1,23 +1,16 @@
 /**
  * Design your Zebra theme.
- * Previews are free. Downloads need a Polar membership (5 a month, no rollover)
- * or a paid single theme. Product ids ship as sandbox placeholders.
+ * Previews are free. Downloads need the site membership (5 a month, no rollover).
  */
 
 import { buildThemeZip } from '../../../src/tools/zebra-theme/build-theme.js';
 import {
   MEMBER_DOWNLOADS_PER_MONTH,
-  PLACEHOLDER_SINGLE_PRODUCT_ID,
   SITE_MEMBER_PRODUCT_IDS,
-  accessFromCheckout,
   accessFromState,
   downloadsLeft,
-  isPlaceholderProductId,
-  isPolarCheckoutUrl,
   memberProductIds,
   monthKey,
-  keysForPaidSingles,
-  sessionToken,
   signGrant,
   verifyGrant,
   verifyMemberToken,
@@ -25,7 +18,7 @@ import {
 import { buildPalette } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
 import { rewriteDescription } from './llm.js';
-import { listItems, polarFetch } from './polar.js';
+import { polarFetch } from './polar.js';
 
 const MEMBERS_URL = 'https://kyle-beck.com/members/';
 
@@ -51,8 +44,6 @@ export function configFromEnv(env = {}) {
   return {
     server: env.POLAR_SERVER === 'production' ? 'production' : 'sandbox',
     memberProductIds,
-    singleProductId: env.POLAR_SINGLE_PRODUCT_ID || PLACEHOLDER_SINGLE_PRODUCT_ID,
-    singleCheckoutUrl: env.POLAR_SINGLE_CHECKOUT_URL || '',
     token: env.POLAR_ACCESS_TOKEN || '',
     grantSecret: env.GRANT_SECRET || '',
     memberTokenSecret: env.MEMBER_TOKEN_SECRET || '',
@@ -62,10 +53,6 @@ export function configFromEnv(env = {}) {
 
 export function paymentsReady(cfg) {
   return Boolean(cfg.token) && memberProductIds(cfg).length > 0;
-}
-
-export function singleReady(cfg) {
-  return Boolean(cfg.token) && !isPlaceholderProductId(cfg.singleProductId);
 }
 
 function localOrigin(origin) {
@@ -137,22 +124,6 @@ function monthlyPalette() {
   return palette;
 }
 
-async function customerAccess(cfg, token, fetchImpl) {
-  const me = await polarFetch(cfg, '/customer-portal/customers/me', { token, fetchImpl }).catch(() => null);
-  const subsPayload = await polarFetch(cfg, '/customer-portal/subscriptions/?active=true&limit=50', { token, fetchImpl });
-  const ordersPayload = await polarFetch(cfg, '/customer-portal/orders/?limit=50', { token, fetchImpl });
-  const subs = listItems(subsPayload);
-  const orders = listItems(ordersPayload);
-  const customerId = String(me?.id || subs[0]?.customer_id || orders[0]?.customer_id || '');
-  const state = accessFromState({
-    id: customerId,
-    email: me?.email || '',
-    active_subscriptions: subs,
-  }, cfg);
-  const singleOrderIds = keysForPaidSingles(orders, cfg.singleProductId);
-  return { ...state, customerId, singleOrderIds };
-}
-
 export async function handle(request, deps) {
   const origin = request.headers.get('Origin') || '';
   if (origin && !ORIGINS.has(origin)) return new Response('Forbidden', { status: 403 });
@@ -166,12 +137,9 @@ export async function handle(request, deps) {
   if (request.method === 'GET' && url.pathname === '/config') {
     return json({
       paymentsLive: paymentsReady(cfg),
-      singleLive: singleReady(cfg),
       devDownload: cfg.allowDev === true,
       server: cfg.server,
       membersUrl: MEMBERS_URL,
-      memberCheckoutUrl: '',
-      singleCheckoutUrl: isPolarCheckoutUrl(cfg.singleCheckoutUrl) ? cfg.singleCheckoutUrl : '',
       downloadsPerMonth: MEMBER_DOWNLOADS_PER_MONTH,
       monthlyTheme: 'Moss Brass',
     }, 200, origin);
@@ -190,68 +158,20 @@ export async function handle(request, deps) {
     }
   }
 
-  if (request.method === 'POST' && url.pathname === '/checkout') {
-    let body;
-    try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
-    const kind = body.kind === 'single' ? 'single' : 'member';
-    if (kind === 'member') return json({ live: false, url: MEMBERS_URL }, 200, origin);
-    if (!singleReady(cfg)) return json({ live: false, error: 'placeholder' }, 409, origin);
-    const productId = cfg.singleProductId;
-    const staticUrl = cfg.singleCheckoutUrl;
-    if (isPolarCheckoutUrl(staticUrl)) return json({ live: true, url: staticUrl }, 200, origin);
-    try {
-      const session = await polarFetch(cfg, '/checkouts/', {
-        token: cfg.token,
-        method: 'POST',
-        fetchImpl,
-        body: {
-          products: [productId],
-          success_url: body.successUrl || 'https://kyle-beck.com/design-zebra-theme/?checkout_id={CHECKOUT_ID}',
-        },
-      });
-      return json({ live: true, url: session.url, id: session.id }, 200, origin);
-    } catch {
-      return json({ live: false, error: 'polar' }, 502, origin);
-    }
-  }
-
   if (request.method === 'POST' && url.pathname === '/session') {
     if (!cfg.token || !cfg.grantSecret) return json({ error: 'payments_not_configured' }, 503, origin);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json' }, 400, origin); }
     try {
-      if (body.memberToken && !body.token && !body.checkoutId && !body.grant) {
+      if (body.memberToken && !body.grant) {
         const exchanged = await exchangeMemberToken(body.memberToken, cfg, deps, fetchImpl);
         return json(exchanged.body, exchanged.status, origin);
       }
-      if (body.grant && !body.token && !body.checkoutId) {
+      if (body.grant) {
         const renewed = await renewGrant(body.grant, cfg, deps, fetchImpl);
         return json(renewed.body, renewed.status, origin);
       }
-      const access = body.checkoutId
-        ? await accessFromCheckoutId(cfg, body.checkoutId, fetchImpl)
-        : await customerAccess(cfg, sessionToken(body.token), fetchImpl);
-      if (!access?.customerId || (!access.member && !access.singleOrderIds?.length && access.plan !== 'single')) {
-        return json({ isMember: false, reason: 'no_active_membership' }, 200, origin);
-      }
-      const plan = access.member ? 'member' : 'single';
-      const grant = await signGrant({
-        plan,
-        sub: access.customerId,
-        orderIds: access.singleOrderIds || (access.orderId ? [access.orderId] : []),
-        exp: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
-        periodEnd: access.currentPeriodEnd || null,
-      }, cfg.grantSecret);
-      const record = plan === 'member' ? await deps.ledger.get(`m:${access.customerId}:${monthKey(new Date())}`) : null;
-      return json({
-        isMember: plan === 'member',
-        plan,
-        grant,
-        downloadsRemaining: plan === 'member' ? downloadsLeft(record, monthKey(new Date())) : access.singleOrderIds?.length || 1,
-        monthlyTheme: plan === 'member',
-        currentPeriodEnd: access.currentPeriodEnd || null,
-        cancelAtPeriodEnd: Boolean(access.cancelAtPeriodEnd),
-      }, 200, origin);
+      return json({ isMember: false, reason: 'no_active_membership' }, 200, origin);
     } catch {
       return json({ error: 'polar' }, 502, origin);
     }
@@ -279,7 +199,6 @@ export async function handle(request, deps) {
       kind,
       month,
       customerId: auth.customerId || '',
-      orderIds: auth.orderIds || [],
     });
     if (!decision.ok) {
       const status = decision.reason === 'limit' || decision.reason === 'used' || decision.reason === 'monthly_taken' ? 402 : 403;
@@ -338,19 +257,10 @@ async function exchangeMemberToken(token, cfg, deps, fetchImpl) {
 
 async function renewGrant(token, cfg, deps, fetchImpl) {
   const payload = await verifyGrant(token, cfg.grantSecret, Date.now(), { ignoreExpiry: true });
-  if (!payload?.sub || (payload.plan !== 'member' && payload.plan !== 'single')) {
+  if (!payload?.sub || payload.plan !== 'member') {
     return { status: 401, body: { error: 'grant' } };
   }
   const exp = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
-  if (payload.plan === 'single') {
-    const grant = await signGrant({
-      plan: 'single',
-      sub: payload.sub,
-      orderIds: payload.orderIds || [],
-      exp,
-    }, cfg.grantSecret);
-    return { status: 200, body: { isMember: false, plan: 'single', grant, downloadsRemaining: 1 } };
-  }
   if (!cfg.token) return { status: 503, body: { error: 'payments_not_configured' } };
   const state = await polarFetch(cfg, `/customers/${encodeURIComponent(payload.sub)}/state`, {
     token: cfg.token,
@@ -379,19 +289,6 @@ async function renewGrant(token, cfg, deps, fetchImpl) {
   };
 }
 
-async function accessFromCheckoutId(cfg, checkoutId, fetchImpl) {
-  if (!/^[A-Za-z0-9_-]{8,}$/.test(String(checkoutId))) return null;
-  const checkout = await polarFetch(cfg, `/checkouts/${encodeURIComponent(checkoutId)}`, { token: cfg.token, fetchImpl });
-  const single = accessFromCheckout(checkout, cfg);
-  if (single) return { ...single, member: false, singleOrderIds: single.orderIds?.length ? single.orderIds : [single.orderId] };
-  if (checkout?.status === 'succeeded' && checkout.customer_id && !isPlaceholderProductId(cfg.memberProductId)) {
-    const state = await polarFetch(cfg, `/customers/${checkout.customer_id}/state`, { token: cfg.token, fetchImpl });
-    const access = accessFromState(state, cfg);
-    return { ...access, singleOrderIds: [] };
-  }
-  return null;
-}
-
 async function authorize(request, cfg, origin, deps) {
   if (cfg.allowDev && localOrigin(origin)) return { ok: true, plan: 'dev' };
   const header = request.headers.get('authorization') || '';
@@ -412,9 +309,6 @@ async function authorize(request, cfg, origin, deps) {
     } catch {
       return { ok: false, status: 502, reason: 'polar' };
     }
-  }
-  if (grant.plan === 'single') {
-    return { ok: true, plan: 'single', customerId: grant.sub || '', orderIds: grant.orderIds || [] };
   }
   return { ok: false, status: 402, reason: 'free' };
 }
