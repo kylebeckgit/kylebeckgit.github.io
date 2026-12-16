@@ -95,7 +95,7 @@ export function retintHex(oldParentHex, newParentHex, elementHex) {
   const newS = highlight
     ? Math.min(0.08, ns * 0.15)
     : Math.max(0, Math.min(0.8, es < 0.18 ? Math.max(scaled, ns * 0.55) : scaled));
-  const newL = highlight ? elL : Math.max(0, Math.min(1, nl + (elL - ol)));
+  const newL = Math.max(0, Math.min(1, nl + (elL - ol)));
   return hexFromRgb(hslToRgb(newH, newS, newL), el[3]);
 }
 

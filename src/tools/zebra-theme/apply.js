@@ -50,6 +50,7 @@ export function applyPalette(text, palette) {
     if (!HEX_RE.test(value)) throw new Error(`Bad color for ${name}: ${value}`);
   }
 
+  const requested = new Set(Object.keys(wanted));
   const final = {};
   for (const [name, value] of Object.entries(wanted)) {
     const v = value.toLowerCase();
@@ -74,13 +75,13 @@ export function applyPalette(text, palette) {
     return hexFromRgb(hslToRgb(h, Math.min(0.55, Math.max(0.16, s * 0.45)), l), el[3]);
   };
   out = out.replace(LINE_RE, (match, a, name, value, q) => {
-    if (name in final || !/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) || isNeutralHex(value)) return match;
+    if (name in final || requested.has(name) || !/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) || isNeutralHex(value)) return match;
     const next = shiftStock(value);
     final[name] = next;
     return a + next + q;
   });
   out = out.replace(ELEMENT_RE, (match, a, name, _parent, value, q) => {
-    if (final[`element:${name}`] || !/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) || isNeutralHex(value)) return match;
+    if (final[`element:${name}`] || requested.has(_parent) || !/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) || isNeutralHex(value)) return match;
     const next = shiftStock(value);
     final[`element:${name}`] = next;
     return a + next + q;

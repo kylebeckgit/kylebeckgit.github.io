@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { applyPalette, readColours } from './apply.js';
-import { de2000, rgba } from './color.js';
+import { de2000, retintHex, rgbToHsl, rgba } from './color.js';
 import { checkTheme, isStockAccentHex, survivingStockAccents, unchangedNonNeutrals } from './contrast.js';
 import { recolorSvg } from './graphics.js';
 import { macInstaller, windowsInstaller } from './pack.js';
@@ -224,6 +224,19 @@ test('a generated zip unpacks as a Zebra theme folder', async () => {
   assert.ok(names.some((name) => name.endsWith('/README.txt')));
 });
 
+test('a requested stock color is not rewritten', () => {
+  const text = "COLOUR name='CC unset' rgba='5eb8d0ff'\n";
+  const applied = applyPalette(text, { colors: { 'CC unset': '5eb8d0ff' } });
+  assert.match(applied.text, /name='CC unset' rgba='5eb8d0ff'/);
+});
+
+test('a light theme keeps highlight stops lighter than the surface', () => {
+  const stop = retintHex('27333cff', 'f4efe6ff', '41474990');
+  const [, , stopL] = rgbToHsl(...rgba(stop).slice(0, 3));
+  const [, , surfaceL] = rgbToHsl(...rgba('f4efe6ff').slice(0, 3));
+  assert.ok(stopL > surfaceL - 0.02, `stop ${stopL} surface ${surfaceL}`);
+});
+
 test('palette colors stay put when they match a Tau Ceti hex', () => {
   const text = "COLOUR name='Filter Red' rgba='111111ff'\nCOLOUR name='CC unset' rgba='5eb8d0ff'\nCOLOUR name='Knob-Mid' rgba='737c84ff'\n";
   const applied = applyPalette(text, { colors: { 'Filter Red': 'e08830ff', 'Knob-Mid': 'c45a28ff' } });
@@ -264,17 +277,6 @@ test('the editor grid is clean lines, not speckle', () => {
   const [lr, lg, lb] = line;
   assert.ok(lr > lb, `grid line should be warm, got ${lr},${lg},${lb}`);
 });
-
-function rgbToHsl(r, g, b) {
-  r /= 255; g /= 255; b /= 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  return [0, s, l];
-}
 
 test('the preview leaves factory chips and knob rings unthemed', () => {
   const pal = buildPalette('warm terracotta');
