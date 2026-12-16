@@ -365,18 +365,19 @@ const modCache = new Map();
 function themeMods(accentHue, bottomRgb, accentRgb) {
   const key = `${Math.round(accentHue)}:${bottomRgb.map((n) => Math.round(n)).join(',')}:${accentRgb.map((n) => Math.round(n)).join(',')}`;
   if (modCache.has(key)) return modCache.get(key);
-  const order = ['Env', 'MSEG', 'ModMath'];
-  const prefs = {
-    Env: { off: 18, s: 0.55, l: 0.6 },
-    MSEG: { off: -20, s: 0.6, l: 0.46 },
-    ModMath: { off: 36, s: 0.48, l: 0.74 },
-  };
+  // Same hue as the accent. Lightness and saturation are the only differences.
+  const steps = [
+    ['LFO', 0.78, 0.66],
+    ['Env', 0.62, 0.52],
+    ['Mapper', 0.32, 0.66],
+    ['MSEG', 0.48, 0.5],
+    ['ModMath', 0.32, 0.82],
+  ];
   const minDe = (set) => {
     const names = Object.keys(set);
     let low = 99;
     for (let i = 0; i < names.length; i++) {
       for (let j = i + 1; j < names.length; j++) {
-        if (names[i] === 'LFO' && names[j] === 'Mapper') continue;
         for (const mode of ['normal', 'protan', 'deutan', 'tritan']) {
           const a = mode === 'normal' ? set[names[i]] : simulate(set[names[i]], mode);
           const b = mode === 'normal' ? set[names[j]] : simulate(set[names[j]], mode);
@@ -386,39 +387,21 @@ function themeMods(accentHue, bottomRgb, accentRgb) {
     }
     return low;
   };
-  const placed = { LFO: accentRgb, Mapper: accentRgb };
-  for (const name of order) {
-    const pref = prefs[name];
-    let best = null;
-    for (let off = 0; off < 360; off += 4) {
-      for (const sat of [pref.s, 0.32, 0.55, 0.72]) {
-        for (const light of [pref.l, 0.46, 0.54, 0.66, 0.76]) {
-          const hue = (accentHue + off) % 360;
-          const rgb = hslToRgb(hue, sat, light);
-          const hex = hexFromRgb(rgb);
-          if (isStockAccentHex(hex, accentHue) || isStockSourceHex(hex, accentHue)) continue;
-          if (wcag(rgb, bottomRgb) < 3.05) continue;
-          const set = { ...placed, [name]: rgb };
-          const de = Object.keys(set).length < 2 ? 40 : minDe(set);
-          if (de < 11.5) continue;
-          const dist = hueDist(off, (pref.off + 360) % 360);
-          const look = Math.abs(sat - pref.s) + Math.abs(light - pref.l);
-          const betterHue = !best || dist < best.dist - 10;
-          const closerLook = best && Math.abs(dist - best.dist) <= 14 && look + 0.04 < best.look;
-          if (betterHue || closerLook) best = { dist, de, rgb, look };
-        }
+  const placed = {};
+  for (const [name, sat, light] of steps) {
+    let chosen = null;
+    for (let lift = 0; lift <= 0.24 && !chosen; lift += 0.02) {
+      for (const sign of [1, -1]) {
+        const l = clamp(light + sign * lift, 0.48, 0.84);
+        const rgb = hslToRgb(accentHue, sat, l);
+        if (wcag(rgb, bottomRgb) < 3.05) continue;
+        const set = { ...placed, [name]: rgb };
+        if (Object.keys(set).length > 1 && minDe(set) < 8) continue;
+        chosen = rgb;
+        break;
       }
     }
-    if (!best) {
-      let hue = (accentHue + pref.off + 360) % 360;
-      let rgb = hslToRgb(hue, pref.s, pref.l);
-      for (let step = 0; step < 24 && (isStockAccentHex(hexFromRgb(rgb), accentHue) || isStockSourceHex(hexFromRgb(rgb), accentHue)); step++) {
-        hue = (hue + 8) % 360;
-        rgb = hslToRgb(hue, pref.s, pref.l);
-      }
-      best = { rgb };
-    }
-    placed[name] = best.rgb;
+    placed[name] = chosen || hslToRgb(accentHue, sat, Math.max(light, 0.62));
   }
   modCache.set(key, placed);
   return placed;
@@ -426,7 +409,7 @@ function themeMods(accentHue, bottomRgb, accentRgb) {
 
 function wireColors(accentHue) {
   const names = ['WireC1', 'WireC2', 'WireC3', 'WireC4', 'WireC5', 'WireC6'];
-  const offsets = [16, 42, 70, 104, 138, 250];
+  const offsets = [-12, -8, -4, 4, 8, 12];
   return names.map((name, index) => {
     let hue = (accentHue + offsets[index]) % 360;
     let rgb = hslToRgb(hue, 0.42, 0.58);
@@ -521,14 +504,13 @@ export function buildPalette(description, options = {}) {
   const oscTrace = fitTrace(accentHue, accentSat, well, Math.max(alphaOf('Grp-Osc-25'), 180));
   paint(colors, 'Grp-Osc-25', oscTrace.rgb, oscTrace.alpha);
 
-  paint(colors, 'LFO Text', knob, 255);
-  paint(colors, 'LFO Accent', knob, 255);
   const mods = themeMods(accentHue, bottom, knob);
+  paint(colors, 'LFO Text', mods.LFO, 255);
+  paint(colors, 'LFO Accent', mods.LFO, 255);
   for (const [family, tiers] of Object.entries(FAMILY_TIERS)) {
     for (const [name] of tiers) paint(colors, name, mods[family], alphaOf(name));
   }
-  const msegHue = hueOutsideStock(hexHue(hexFromRgb(mods.MSEG))[0], accentHue);
-  const msegTrace = fitTrace(msegHue, 0.55, well, Math.max(alphaOf('ModColour_MS25'), 190));
+  const msegTrace = fitTrace(accentHue, 0.55, well, Math.max(alphaOf('ModColour_MS25'), 190));
   paint(colors, 'ModColour_MS25', msegTrace.rgb, msegTrace.alpha);
 
   const highlightAlpha = intent.material === 'gloss' ? 0xe0 : intent.material === 'matte' ? 0x90 : 0xc8;

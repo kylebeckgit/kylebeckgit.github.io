@@ -101,14 +101,6 @@ export function chipPlate(color) {
   return `<?xml version="1.0" encoding="UTF-8"?><svg id="a" xmlns="http://www.w3.org/2000/svg" width="68" height="26" viewBox="0 0 68 26"><rect id="b" x="0.5" y="0.5" width="67" height="25" rx="3" style="fill:#${fill};fill-opacity:${opacity}"/></svg>`;
 }
 
-/** The FX grid and the main-grid background are what the empty slots show through. */
-export function bindLiveSurfaces(text) {
-  return text
-    .replaceAll("graphic='TFXout-bg.svg' name='colour' id='3' value='Bottom Dark Panel'", "graphic='TFXout-bg.svg' name='colour' id='3' value='Module Panel'")
-    .replaceAll("graphic='TFXout-bg.svg' name='colour' id='27' value='Bottom Dark Panel'", "graphic='TFXout-bg.svg' name='colour' id='27' value='Module Panel'")
-    .replaceAll("graphic='grd-console-bg.svg' name='colour' id='3' value='Grid Console Bg'", "graphic='grd-console-bg.svg' name='colour' id='3' value='Module Panel'");
-}
-
 export function recolorSvg(_path, text, colors) {
   const map = new Map();
   for (const [from, name] of FILL_SLOTS) {

@@ -38,6 +38,10 @@ export function classifyPixel(r, g, b) {
   return 'back';
 }
 
+function paintExact(role, preview) {
+  return parseHex(preview[role] || preview.panel);
+}
+
 function paintRole(role, sourceL, preview) {
   const hex = preview[role] || preview.panel;
   const [h, s, l] = rgbToHsl(...parseHex(hex));
@@ -102,7 +106,21 @@ export function recolorRgb(r, g, b, preview, x, y) {
   const role = classifyPixel(r, g, b);
   const [, sourceS, sourceL] = rgbToHsl(r, g, b);
   const placed = typeof x === 'number';
-  if (placed && inside(MORPH, x, y) && role !== 'osc') return paintRole('well', sourceL, preview);
+  if (placed && inside(MORPH, x, y) && role !== 'osc' && sourceL >= 0.45 && sourceS < 0.16) {
+    const v = clamp(Math.round(sourceL * 170), 90, 170);
+    return [v, v, v];
+  }
+  if (placed && y >= 1040 && y < 1118 && (sourceS >= 0.12 || sourceL >= 0.3)) {
+    if (x >= 860 && x < 1035) return paintExact('env', preview);
+    if (x >= 1040 && x < 1210) return paintExact('lfo', preview);
+    if (x >= 1220 && x < 1390) return paintExact('mseg', preview);
+    if (x >= 1390 && x < 1480) return paintExact('math', preview);
+    if (x >= 1480 && x < 1580) return paintExact('mapper', preview);
+  }
+  if (placed && x >= 1070 && x < 1130 && sourceS >= 0.15) {
+    if (y >= 40 && y < 560) return paintExact('env', preview);
+    if (y >= 580 && y < 720) return paintExact('lfo', preview);
+  }
   if (placed && inside(CHIPS, x, y)) {
     const ink = sourceL >= 0.32 || sourceS >= 0.22;
     if (sourceL >= 0.16 && ink) return paintRole('ring', sourceL, preview);

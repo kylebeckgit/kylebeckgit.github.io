@@ -282,8 +282,8 @@ test('the editor grid is clean lines, not speckle', () => {
 test('the preview paints chips, rings and the curve morph knob from the zip', () => {
   const pal = buildPalette('warm terracotta');
   const accent = pal.colors['Knob-Mid'].slice(0, 6);
-  assert.equal(pal.colors.ModColour_LFO.slice(0, 6), accent);
-  assert.equal(pal.colors.ModColour_Mapper.slice(0, 6), accent);
+  assert.ok(hueDist(hue(pal.colors.ModColour_LFO), hue(accent)) <= 12);
+  assert.ok(hueDist(hue(pal.colors.ModColour_Mapper), hue(accent)) <= 12);
   assert.ok(parseInt(pal.colors['Knob-Highlight'].slice(6), 16) >= 0x90);
   const chip = recolorRgb(0x3a, 0x3f, 0x33, pal.preview, 650, 180);
   assert.ok(de2000(chip, rgba(`${pal.preview.chip}ff`).slice(0, 3)) < 12, `chip ${chip} vs ${pal.preview.chip}`);
@@ -299,14 +299,18 @@ test('the preview paints chips, rings and the curve morph knob from the zip', ()
   assert.ok(gap[0] + gap[1] + gap[2] + 24 < plateSum, `chip gap ${gap} matches the plate ${chip}`);
   const cyanLabel = recolorRgb(140, 210, 230, pal.preview, 120, 820);
   assert.ok(de2000(cyanLabel, rgba(`${pal.preview.panel}ff`).slice(0, 3)) > 12, `cyan label sank into the panel ${cyanLabel}`);
-  const lane = recolorRgb(220, 180, 40, pal.preview, 1300, 1070);
-  assert.ok(de2000(lane, rgba(`${accent}ff`).slice(0, 3)) < 16, `LFO lane ${lane}`);
+  const lane = recolorRgb(140, 180, 70, pal.preview, 1100, 1104);
+  assert.deepEqual(lane, rgba(`${pal.preview.lfo}ff`).slice(0, 3));
+  const msegIcon = recolorRgb(220, 120, 40, pal.preview, 1300, 1104);
+  assert.deepEqual(msegIcon, rgba(`${pal.preview.mseg}ff`).slice(0, 3));
   const inkA = recolorRgb(190, 160, 120, pal.preview, 650, 160);
   const inkB = recolorRgb(150, 120, 90, pal.preview, 652, 160);
   assert.ok(de2000(inkA, rgba(`${accent}ff`).slice(0, 3)) < 20, `chip label ${inkA}`);
   assert.ok(de2000(inkA, inkB) < 14, `chip label broke into ${inkA} and ${inkB}`);
   const morphRing = recolorRgb(0xa2, 0xab, 0xb1, pal.preview, 36, 988);
-  assert.ok(de2000(morphRing, rgba(`${pal.preview.well}ff`).slice(0, 3)) < 14, `curve morph ring ${morphRing}`);
+  const [, morphSat] = rgbToHsl(...morphRing);
+  assert.ok(morphSat < 0.08, `curve morph ring sat ${morphSat}`);
+  assert.ok(Math.max(...morphRing) - Math.min(...morphRing) < 4, `curve morph ring ${morphRing}`);
 });
 
 test('modulator sources sit off the stock hues', () => {
@@ -317,10 +321,8 @@ test('modulator sources sit off the stock hues', () => {
     for (const name of names) {
       const hex = pal.colors[name].slice(0, 6);
       assert.equal(isStockSourceHex(hex, accent), false, `${description} ${name} ${hex}`);
+      assert.ok(hueDist(hue(hex), accent) <= 12, `${description} ${name} ${hex} is ${hueDist(hue(hex), accent).toFixed(1)}° from the accent`);
     }
-    assert.ok(hueDist(hue(pal.colors.ModColour_Envelope), accent) < 50, `${description} envelope`);
-    assert.ok(hueDist(hue(pal.colors.ModColour_MSEG), accent) < 110, `${description} mseg`);
-    assert.ok(hueDist(hue(pal.colors.ModColour_ModMath), accent) < 110, `${description} math`);
   }
 });
 
@@ -385,8 +387,8 @@ test('generated images do not keep stock chip or accent colors', async () => {
   assert.notEqual(onFill, emptyFill);
   assert.notEqual(offFill, emptyFill);
   assert.equal(entries.some((entry) => entry.name.endsWith('/grd-modu-onsel.svg')), false);
-  assert.match(bound.text, /graphic='TFXout-bg.svg' name='colour' id='3' value='Module Panel'/);
-  assert.match(bound.text, /graphic='grd-console-bg.svg' name='colour' id='3' value='Module Panel'/);
+  assert.match(bound.text, /graphic='grd-console-bg.svg' name='colour' id='3' value='Grid Console Bg'/);
+  assert.match(bound.text, /graphic='TFXout-bg.svg' name='colour' id='3' value='Bottom Dark Panel'/);
   assert.match(empty.text, /fill-opacity:0\.25/);
   const banned = ['3a3f33', '333f3e', '3c3a4c', '383c30', '9bd538', '81c494', '33ffd8', '91cc39', '33c1ff', '2eb0e8', 'de680e', 'e59a4f', '5eb8d0', '2ab0e9'];
   for (const entry of entries) {
