@@ -225,7 +225,29 @@ test('grey names stay grey and gallery phrases build', () => {
   const pictured = buildPalette('white', { imageFirst: true, imageColors: ['#2a241c', '#c45a28', '#e8d7c4'] });
   const picturedGrid = buildPalette('navy blue grid', { previous: pictured.intent });
   assert.match(picturedGrid.theme_name, /Navy Grid/);
-  assert.notEqual(picturedGrid.theme_name, pictured.theme_name);
+  assert.match(picturedGrid.theme_name, new RegExp(pictured.theme_name));
+  assert.ok(hueDist(hue(picturedGrid.colors['Knob-Mid']), hue(pictured.colors['Knob-Mid'])) < 8);
+  assert.ok(hueDist(hue(picturedGrid.colors['Editor Grid']), 222) < 18);
+  const picturedKnobs = buildPalette('gold knobs', { previous: pictured.intent });
+  assert.match(picturedKnobs.theme_name, /Gold/);
+  assert.notEqual(picturedKnobs.theme_name, 'White');
+  assert.match(picturedKnobs.theme_name, new RegExp(pictured.theme_name.split(' ')[0]));
+  assert.ok(hueDist(hue(picturedKnobs.colors['Knob-Mid']), 46) < 18);
+  assert.ok(hueDist(hue(picturedKnobs.colors['Module Panel']), hue(pictured.colors['Module Panel'])) < 3);
+  const split = buildPalette('teal with mustard and a navy blue grid');
+  assert.equal(split.theme_name, 'Teal Mustard Navy Grid');
+  assert.ok(hueDist(hue(split.colors['Knob-Mid']), hue(teal.colors['Knob-Mid'])) < 12);
+  assert.ok(hueDist(hue(split.colors['Editor Grid']), 222) < 18);
+  assert.ok(hueDist(hue(split.colors['Module Panel']), hue(teal.colors['Module Panel'])) < 8);
+  const swapped = buildPalette('copper grid instead', { previous: gridded.intent });
+  assert.equal(swapped.theme_name, 'Teal Mustard Copper Grid');
+  assert.ok(hueDist(hue(swapped.colors['Knob-Mid']), hue(gridded.colors['Knob-Mid'])) < 8);
+  assert.ok(hueDist(hue(swapped.colors['Editor Grid']), 22) < 18);
+  const goldKnobs = buildPalette('gold knobs', { previous: teal.intent });
+  const goldThenGrid = buildPalette('navy blue grid instead', { previous: goldKnobs.intent });
+  assert.equal(goldThenGrid.theme_name, 'Teal Gold Navy Grid');
+  assert.ok(hueDist(hue(goldThenGrid.colors['Knob-Mid']), 46) < 18);
+  assert.ok(hueDist(hue(goldThenGrid.colors['Editor Grid']), 222) < 18);
 });
 
 test('light themes stay off with a plain message', () => {

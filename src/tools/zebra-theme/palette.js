@@ -256,9 +256,10 @@ export function readIntent(text, previous) {
   const usedByRole = new Set(Object.values(roles));
   const surfaceWord = roles.panel || named.find((word) => !usedByRole.has(word)) || '';
   const accentWord = named.find((word) => word !== surfaceWord && !usedByRole.has(word));
-  const roleOnly = Boolean(previous) && !relative && !surfaceWord && named.length > 0
+  const gridOnly = Boolean(previous) && !surfaceWord && named.length > 0
     && named.every((word) => usedByRole.has(word));
-  const base = previous && (relative || roleOnly) ? { ...previous } : freshIntent();
+  const roleOnly = gridOnly && !relative;
+  const base = previous && (relative || gridOnly) ? { ...previous } : freshIntent();
   base.unknown = described.unknown;
 
   if (relative && previous) {
@@ -325,13 +326,24 @@ export function readIntent(text, previous) {
     base.gridSat = roles.grid ? 0.5 : 0.22;
   }
 
-  if (roleOnly && roles.grid && base.gridWord && base.gridWord !== roles.grid) {
-    base.accentWord = !base.accentWord || base.accentWord === base.gridWord ? base.gridWord : base.accentWord;
-    if (base.knobHue == null) base.knobHue = base.gridHue;
-  } else if (roles.grid && !roleOnly) {
-    base.knobHue = null;
-    base.accentWord = accentWord && accentWord !== roles.grid ? accentWord : '';
-    base.fromImage = false;
+  if (gridOnly && roles.grid) {
+    const carried = base.accentWord && base.accentWord !== roles.grid && base.accentWord !== base.surfaceWord
+      ? base.accentWord
+      : (base.gridWord && base.gridWord !== roles.grid ? base.gridWord : '');
+    const pictureAccent = base.fromImage && base.imageAccent && base.imageAccent !== roles.grid ? base.imageAccent : '';
+    const accent = carried || pictureAccent;
+    if (accent) {
+      base.accentWord = accent;
+      if (base.knobHue == null) base.knobHue = base.gridHue;
+    }
+  } else if (roles.grid && !roles.knob) {
+    if (accentWord && accentWord !== roles.grid) {
+      base.accentWord = accentWord;
+      base.knobHue = HUES[accentWord];
+    } else {
+      base.knobHue = null;
+      base.accentWord = '';
+    }
   }
   if (roles.grid) {
     base.gridExplicit = true;
@@ -349,7 +361,6 @@ export function readIntent(text, previous) {
   if (roles.knob) {
     base.knobHue = HUES[roles.knob];
     base.knobWord = roles.knob;
-    base.fromImage = false;
   }
   if (/\bcool\b/.test(raw) && !relative) {
     base.surfaceHue = moveHue(base.surfaceHue, 208, isNeutral(base.surfaceWord) ? 0.8 : 0.35);
@@ -437,14 +448,23 @@ function nearestWord(hue, sat) {
 export function themeNameFrom(intent, text) {
   const raw = String(text || '').toLowerCase();
   const word = intent.surfaceWord || wordsOf(raw).slice(0, 2).join(' ') || 'Custom';
-  if (intent.fromImage && intent.imageSurface && !intent.gridWord) {
-    const accent = intent.imageAccent && intent.imageAccent !== intent.imageSurface ? ` ${titleCase(intent.imageAccent)}` : '';
-    return `${titleCase(intent.imageSurface)}${accent}`;
+  if (intent.fromImage && intent.imageSurface) {
+    const parts = [titleCase(intent.imageSurface)];
+    if (intent.imageAccent && intent.imageAccent !== intent.imageSurface) parts.push(titleCase(intent.imageAccent));
+    if (intent.knobWord && intent.knobWord !== intent.imageAccent && intent.knobWord !== intent.imageSurface) {
+      parts.push(titleCase(intent.knobWord));
+    }
+    if (intent.gridWord && intent.gridWord !== intent.imageSurface && intent.gridWord !== intent.imageAccent && intent.gridWord !== intent.knobWord) {
+      parts.push(`${titleCase(intent.gridWord)} Grid`);
+    }
+    return parts.join(' ');
   }
-  if (intent.fromImage && intent.imageSurface && intent.gridWord
-    && intent.gridWord !== intent.imageSurface && intent.gridWord !== intent.imageAccent) {
-    const accent = intent.imageAccent && intent.imageAccent !== intent.imageSurface ? `${titleCase(intent.imageAccent)} ` : '';
-    return `${titleCase(intent.imageSurface)} ${accent}${titleCase(intent.gridWord)} Grid`;
+  if (intent.knobWord && intent.gridWord && intent.surfaceWord
+    && intent.knobWord !== intent.gridWord && intent.gridWord !== intent.accentWord) {
+    return titleCase(`${intent.surfaceWord} ${intent.knobWord} ${intent.gridWord} Grid`);
+  }
+  if (intent.knobWord && intent.surfaceWord && intent.knobWord !== intent.surfaceWord) {
+    return titleCase(`${intent.surfaceWord} ${intent.knobWord}`);
   }
   if (intent.accentWord && intent.gridWord && intent.surfaceWord
     && intent.accentWord !== intent.gridWord && intent.accentWord !== intent.surfaceWord) {
