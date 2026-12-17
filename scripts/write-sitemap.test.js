@@ -70,7 +70,7 @@ test('built sitemap.xml has no /labs/style-room/ and keeps the expected pages', 
   const { readFile } = await import('node:fs/promises');
   const xml = await readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(xml, /\/labs\/style-room\//);
-  for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/labs/modal-generator/', '/tools/', '/library/', '/tonverk/', '/contact/']) {
+  for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/tools/modal-resonator-suite/', '/tools/', '/library/', '/tonverk/', '/contact/']) {
     assert.ok(xml.includes(`<loc>https://kyle-beck.com${p}</loc>`), p);
   }
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, renamePreset, deletePreset, keyVelocity, touchIntent, PRESET_KEY } from './plugin-shell.js';
 
-const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
+const PAGE = readFileSync(new URL('../../pages/tools/modal-resonator-suite/index.astro', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const data = new Map();

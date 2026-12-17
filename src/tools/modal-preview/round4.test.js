@@ -8,7 +8,7 @@ import { cutoffNote, exportMovesRow, leftOutNote, partialsLeftOut } from './expo
 import { shapePartials } from './shape.js';
 import { designerLeftOut } from './ui.js';
 
-const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
+const PAGE = readFileSync(new URL('../../pages/tools/modal-resonator-suite/index.astro', import.meta.url), 'utf8');
 const UI = readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
 
 test('String at Tune +48: the note says the file keeps one row moved down to 6 kHz', () => {

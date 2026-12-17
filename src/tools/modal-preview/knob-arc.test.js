@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { knobArc } from './plugin-shell.js';
 
-const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
+const PAGE = readFileSync(new URL('../../pages/tools/modal-resonator-suite/index.astro', import.meta.url), 'utf8');
 const UI = readFileSync(new URL('./plugin-ui.js', import.meta.url), 'utf8');
 
 test('knob arc: a two-way knob at 0 draws nothing and fills outward from the middle', () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { countExport, countPayload } from './export-file.js';
 
-const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
+const PAGE = readFileSync(new URL('../../pages/tools/modal-resonator-suite/index.astro', import.meta.url), 'utf8');
 const COUNT_URL = 'https://modal-count.kbsound.workers.dev/count';
 
 const exported = { filename: 'gong-decay88-20261210-0a3bd3.csv', limitHz: 14000, csv: 'x' };
