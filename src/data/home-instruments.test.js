@@ -79,7 +79,7 @@ test('Labs lists Unusual instruments with the external kyle-instruments link', (
     /<a href="https:\/\/kyle-instruments\.kbsound\.workers\.dev\/" rel="noopener"><h2>Unusual instruments<\/h2><\/a><p>Browser based instruments for you to tinker around with\.<\/p>/,
   );
   assert.match(labs, /<a href="\/labs\/style-room\/"><h2>Style room<\/h2><\/a>/);
-  assert.match(labs, /<a href="\/labs\/modal-generator\/"><h2>Modal generator<\/h2><\/a>/);
+  assert.doesNotMatch(labs, /modal-generator|Modal generator/);
   assert.doesNotMatch(tonverk, /h-unusual|instrumentsSite|They live on a separate site/);
   assert.equal(home.includes('<a href="([^"]+)"[^>]*>'), true);
   assert.equal(home.includes("item.href !== '/labs/'"), true);

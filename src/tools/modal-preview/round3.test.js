@@ -16,7 +16,7 @@ import { describePrompt, STARTERS } from './recipes.js';
 import { shapePartials } from './shape.js';
 import { designerLeftOut } from './ui.js';
 
-const PAGE = readFileSync(new URL('../../pages/labs/modal-generator/index.astro', import.meta.url), 'utf8');
+const PAGE = readFileSync(new URL('../../pages/tools/modal-resonator-suite/index.astro', import.meta.url), 'utf8');
 const NOTE = /^(\d+) partials? above 6 kHz that (?:are|is) louder than -90 dB (are|is) left out, so this will sound darker than the real object\.$/;
 const MOVED = 'Nothing here is under 6 kHz, so the file keeps only the lowest partial, moved down to 6 kHz.';
 
