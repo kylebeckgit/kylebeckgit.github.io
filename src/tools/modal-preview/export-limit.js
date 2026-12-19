@@ -48,7 +48,7 @@ function defaultStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-export function createExportLimit({ fetchImpl, storage, url = SESSION_URL, timeoutMs = SESSION_TIMEOUT_MS } = {}) {
+export function createExportLimit({ fetchImpl, storage, url = SESSION_URL, timeoutMs = SESSION_TIMEOUT_MS, storageKey = STORAGE_KEY } = {}) {
   // Without a page there is nothing to check, so tests and tools stay offline.
   const doFetch = fetchImpl || (typeof window !== 'undefined' && typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
   const store = storage === undefined ? defaultStorage() : storage;
@@ -57,13 +57,13 @@ export function createExportLimit({ fetchImpl, storage, url = SESSION_URL, timeo
 
   function read() {
     let saved = null;
-    try { saved = JSON.parse(store?.getItem(STORAGE_KEY) || 'null'); } catch { saved = null; }
+    try { saved = JSON.parse(store?.getItem(storageKey) || 'null'); } catch { saved = null; }
     const list = Array.isArray(saved) ? saved : memory;
     return list.filter((key) => typeof key === 'string');
   }
   function write(list) {
     memory = list;
-    try { store?.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* private mode: the in-memory list still holds */ }
+    try { store?.setItem(storageKey, JSON.stringify(list)); } catch { /* private mode: the in-memory list still holds */ }
   }
 
   // True once the session check has finished, or immediately when there is no check.

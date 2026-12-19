@@ -1,0 +1,96 @@
+---
+import Base from '../../../layouts/Base.astro';
+import '../../../tools/uhm-generator/uhm.css';
+import { MODES, CONTROLS, DEFAULTS } from '../../../tools/uhm-generator/engine.js';
+
+const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
+---
+<Base title="Hive 2 wavetable generator" path="/tools/uhm-generator/" description="Design a Hive 2 wavetable in the browser, hear it, and download the .uhm script.">
+  <p class="eyebrow"><a href="/tools/">Tools</a></p>
+  <h1>Hive 2 wavetable generator</h1>
+  <p class="lede">Build a wavetable for u-he Hive 2, hear it, and download the .uhm script Hive reads.</p>
+
+  <div id="uhm-app" class="uhm-panel">
+    <div class="uhm-head">
+      <span class="uhm-head-title">Wavetable generator</span>
+      <span class="uhm-status" data-status role="status" aria-live="polite"></span>
+    </div>
+
+    <div class="uhm-bar" role="toolbar" aria-label="Preset">
+      <div class="uhm-modes" role="group" aria-label="Generator mode">
+        {MODES.map((m) => (
+          <button type="button" class="btn" data-mode={m.id} aria-pressed={m.id === DEFAULTS.mode ? 'true' : 'false'}>{m.name}</button>
+        ))}
+      </div>
+      <span class="uhm-spacer"></span>
+      <span class="uhm-seed">Seed <output data-seed>{DEFAULTS.seed}</output></span>
+      <button type="button" class="btn" data-random>Randomize</button>
+      <button type="button" class="btn" data-reset>Reset</button>
+    </div>
+
+    <div class="uhm-body">
+      <section class="uhm-controls" aria-labelledby="uhm-controls-h">
+        <h2 id="uhm-controls-h" class="uhm-h">Controls</h2>
+        <div class="uhm-knobs">
+          {CONTROLS.map((c) => (
+            <label class="uhm-knob" for={`uhm-${c.id}`}>
+              <span class="uhm-knob-name">{c.name}</span>
+              <output data-out={c.id}>{fmt(c, DEFAULTS[c.id])}</output>
+              <input id={`uhm-${c.id}`} data-ctl={c.id} type="range" min={c.min} max={c.max} step={c.step} value={DEFAULTS[c.id]} />
+            </label>
+          ))}
+        </div>
+        <p class="uhm-note" data-mode-note></p>
+      </section>
+
+      <section class="uhm-views" aria-labelledby="uhm-views-h">
+        <h2 id="uhm-views-h" class="uhm-h">Wavetable</h2>
+        <div class="uhm-canvases">
+          <figure>
+            <canvas data-view-2d width="640" height="300" role="img" aria-label="Waveform of the current frame"></canvas>
+            <figcaption>Current frame <output data-frame-out>1</output></figcaption>
+          </figure>
+          <figure>
+            <canvas data-view-3d width="640" height="300" role="img" aria-label="Stacked view of every frame in the wavetable"></canvas>
+            <figcaption>All frames</figcaption>
+          </figure>
+        </div>
+        <label class="uhm-morph" for="uhm-position"><span>Morph position</span>
+          <input id="uhm-position" data-position type="range" min="0" max="100" step="0.1" value="0" />
+          <output data-pos-out>0%</output>
+        </label>
+      </section>
+    </div>
+
+    <section class="uhm-play" aria-labelledby="uhm-play-h">
+      <div class="uhm-play-head">
+        <h2 id="uhm-play-h" class="uhm-h">Play</h2>
+        <p class="uhm-note">Click a key, or use computer keys A to ;. Z and X change octave.</p>
+        <label class="uhm-vol">Volume <output data-vol-out>70%</output>
+          <input data-volume type="range" min="0" max="100" step="1" value="70" aria-label="Volume" />
+        </label>
+        <button type="button" class="btn" data-oct="-1" aria-label="Octave down">Octave down</button>
+        <output class="uhm-oct" data-oct-out>C3 to C5</output>
+        <button type="button" class="btn" data-oct="1" aria-label="Octave up">Octave up</button>
+        <button type="button" class="btn" data-stop>Stop</button>
+      </div>
+      <div class="uhm-keys" data-keys role="group" aria-label="Piano keys"></div>
+    </section>
+
+    <section class="uhm-script" aria-labelledby="uhm-script-h">
+      <div class="uhm-script-head">
+        <h2 id="uhm-script-h" class="uhm-h">.uhm script</h2>
+        <span class="uhm-spacer"></span>
+        <button type="button" class="btn" data-copy>Copy script</button>
+        <button type="button" class="btn solid" data-download>Download .uhm</button>
+      </div>
+      <textarea data-script readonly spellcheck="false" aria-label=".uhm script" rows="12"></textarea>
+      <p class="uhm-note">Save the file in Hive's wavetable folder, then load it from a wavetable slot.</p>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { mount } from '../../../tools/uhm-generator/ui.js';
+  mount(document.getElementById('uhm-app'));
+</script>
