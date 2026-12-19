@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { MODES, DEFAULTS, generateScript, renderFrames, normalizeParams, randomize, fileName, harmonics } from './engine.js';
 import { validateScript, renderScript, parseFormula, COMMANDS } from './validate.js';
 
@@ -262,4 +263,11 @@ test('the locked script view shows the header but no Wave formulas', () => {
   assert.ok(locked.includes(LOCKED_NOTICE));
   assert.ok(!/^Wave/m.test(locked));
   assert.ok(!locked.includes('sin('));
+});
+
+test('the generator UI hides the free-export message after a member unlock, disconnects stopped voices, and keeps a shared key highlight', () => {
+  const ui = readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /else hideExportLimitMessage\(downloadBtn\)/);
+  assert.match(ui, /v\.oscA\.disconnect\(\)/);
+  assert.match(ui, /stillHeld/);
 });

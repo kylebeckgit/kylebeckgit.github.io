@@ -207,6 +207,7 @@ export function mount(root) {
     scriptBox.value = locked ? lockedPreview(currentScript) : currentScript;
     scriptBox.classList.toggle('locked', locked);
     if (locked) showUhmLimit();
+    else hideExportLimitMessage(downloadBtn);
   }
   function showUhmLimit() {
     const note = showExportLimitMessage(downloadBtn);
@@ -337,7 +338,16 @@ export function mount(root) {
     v.gain.gain.setTargetAtTime(0, now, 0.03);
     v.oscA.stop(now + 0.3);
     v.oscB.stop(now + 0.3);
-    markKey(v.midi, false);
+    const release = () => {
+      try { v.oscA.disconnect(); } catch { /* already gone */ }
+      try { v.oscB.disconnect(); } catch { /* already gone */ }
+      try { v.mixA.disconnect(); } catch { /* already gone */ }
+      try { v.mixB.disconnect(); } catch { /* already gone */ }
+      try { v.gain.disconnect(); } catch { /* already gone */ }
+    };
+    v.oscA.addEventListener('ended', release, { once: true });
+    const stillHeld = [...voices.values()].some((other) => other.midi === v.midi);
+    markKey(v.midi, stillHeld);
   }
   function stopAll() { for (const k of [...voices.keys()]) noteOff(k); }
   $('[data-stop]').addEventListener('click', stopAll);
