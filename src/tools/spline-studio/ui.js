@@ -2,12 +2,12 @@
 //   Tab 1: MSEG & Curve Generator (Euclidean, Bouncing ball, Polyrhythm, Pump & ratchet, Audio envelope)
 //   Tab 2: .uhm <-> Zebra 3 Oscillator Spline (SVG) two-way converter + 32-bit float WAV export
 
-import { MSEG_DEFAULTS, MSEG_MODES, extractAudioEnvelope, generateMseg } from './mseg.js';
+import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS, extractAudioEnvelope, generateMseg } from './mseg.js';
 import { sampleSegments } from './svg.js';
 import {
-  UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, encodeWav32Float, evaluateUhmScript,
-  extractKeyframesForZebra, framesToUhm, parseWavToFrames, resampleFrameCount,
-  uhmFrameToZebraSvg, zebraSvgToUhm,
+  UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
+  encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra, framesToUhm,
+  parseWavToFrames, resampleFrameCount, uhmFrameToZebraSvg, zebraSvgToUhm,
 } from './uhm-bridge.js';
 
 function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
@@ -389,7 +389,37 @@ export function mountSplineStudio(app) {
     }
   }
 
-  // Bind MSEG mode buttons & inputs
+  // Bind MSEG mode buttons, starter chips & inputs
+  function syncAllMsegInputs() {
+    qa('[data-mseg-ctl]').forEach((el) => {
+      const k = el.dataset.msegCtl;
+      if (msegState[k] !== undefined) {
+        el.value = String(msegState[k]);
+        const out = q(`[data-mseg-out="${k}"]`);
+        if (out) out.textContent = el.step && el.step.includes('.') ? Number(msegState[k]).toFixed(2) : String(msegState[k]);
+      }
+    });
+    const bpmEl = q('[data-mseg-bpm]');
+    const bpmOut = q('[data-mseg-bpm-out]');
+    if (bpmEl) bpmEl.value = String(msegState.bpm);
+    if (bpmOut) bpmOut.textContent = `${msegState.bpm} BPM`;
+    const targetEl = q('[data-mseg-target]');
+    if (targetEl) targetEl.value = msegState.target;
+  }
+
+  qa('[data-mseg-starter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const starter = MSEG_STARTERS.find((s) => s.id === btn.dataset.msegStarter);
+      if (!starter) return;
+      Object.assign(msegState, starter.params);
+      syncModeVisibility();
+      syncAllMsegInputs();
+      recomputeMseg();
+      if (msegStatus) msegStatus.textContent = `Loaded "${starter.label}" — click Copy SVG and paste into Zebra 3's MSEG.`;
+      startMsegAudition();
+    });
+  });
+
   msegModeButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       msegState.mode = btn.dataset.msegMode;
@@ -555,7 +585,7 @@ export function mountSplineStudio(app) {
   // TAB 2: FULL MOVEMENT .UHM / .WAV <-> ZEBRA 3 SPLINE CONVERTER
   // =========================================================================
   const bridgeState = {
-    dir: 'uhm-to-svg', // uhm-to-svg | svg-to-uhm
+    dir: 'svg-to-uhm', // default to 1-step Zebra 3 export -> .uhm & Tonverk .wav
     uhmScript: UHM_SAMPLES[0].script,
     uhmSourceName: UHM_SAMPLES[0].label,
     uhmFrames: [], // from .uhm eval OR dropped .wav
@@ -572,8 +602,8 @@ export function mountSplineStudio(app) {
     // Direction B: Zebra 3 Spline(s) or 101-frame Zebra 3 WAV -> .uhm + .wav
     curveStack: [{ label: 'Curve 1', text: ZEBRA_SVG_EXAMPLE }],
     activeCurveIdx: 0,
-    loadedWavFrames: null,
-    loadedWavName: '',
+    loadedWavFrames: buildDemoZebraWavFrames('saw-folded-bell'),
+    loadedWavName: 'Demo: Saw → Folded Bell',
     harmonics: 28,
     numFrames: 64,
     wavKeyframes: 8,
@@ -581,6 +611,7 @@ export function mountSplineStudio(app) {
     svgOut: null,
 
     oscNodes: [],
+    sweepRaf: 0,
   };
 
   const bridgeCanvas = q('[data-bridge-canvas]');
@@ -894,6 +925,8 @@ export function mountSplineStudio(app) {
   }
 
   function stopOscAudition() {
+    cancelAnimationFrame(bridgeState.sweepRaf);
+    bridgeState.sweepRaf = 0;
     for (const node of bridgeState.oscNodes) {
       try { node.stop?.(); } catch { /* ignore */ }
       try { node.disconnect?.(); } catch { /* ignore */ }
@@ -962,8 +995,28 @@ export function mountSplineStudio(app) {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(ctx.destination);
-      src.start();
+      const startAt = ctx.currentTime;
+      src.start(startAt);
       bridgeState.oscNodes.push(src);
+
+      // Visually animate the morph preview slider along with the audio sweep
+      const animateSweep = () => {
+        if (!bridgeState.oscNodes.length) return;
+        const frac = (ctx.currentTime - startAt) / durSec;
+        if (frac >= 1) {
+          bridgeState.sweepRaf = 0;
+          return;
+        }
+        if (bridgeState.dir === 'svg-to-uhm' && bridgeState.svgOut) {
+          const idx = Math.min(bridgeState.svgOut.renderedFrames.length - 1, Math.max(0, Math.round(frac * (bridgeState.svgOut.renderedFrames.length - 1))));
+          bridgeState.previewFrameIdx = idx;
+          if (svgPreviewSlider) svgPreviewSlider.value = String(idx);
+          if (svgPreviewOut) svgPreviewOut.textContent = `${idx + 1} / ${bridgeState.svgOut.renderedFrames.length}`;
+          drawBridgeCanvas();
+        }
+        bridgeState.sweepRaf = requestAnimationFrame(animateSweep);
+      };
+      bridgeState.sweepRaf = requestAnimationFrame(animateSweep);
     } catch (err) {
       if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not play morph sweep.';
     }
@@ -1119,6 +1172,20 @@ export function mountSplineStudio(app) {
     bridgeState.loadedWavName = '';
     runSvgToUhm();
   });
+  qa('[data-zebra-demo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const demo = ZEBRA_WAV_DEMOS.find((d) => d.id === btn.dataset.zebraDemo);
+      if (!demo) return;
+      bridgeState.dir = 'svg-to-uhm';
+      bridgeState.loadedWavFrames = buildDemoZebraWavFrames(demo.id);
+      bridgeState.loadedWavName = demo.label.replace(/\s*\(101f\)$/, '');
+      bridgeState.previewFrameIdx = 0;
+      syncBridgeDir();
+      if (bridgeState.svgOut?.renderedFrames?.length) {
+        auditionMorphSweep(bridgeState.svgOut.renderedFrames);
+      }
+    });
+  });
   q('[data-svg-harmonics]')?.addEventListener('input', (e) => {
     bridgeState.harmonics = Number(e.target.value);
     const out = q('[data-svg-harmonics-out]');
@@ -1189,7 +1256,7 @@ export function mountSplineStudio(app) {
   // Boot initial state
   syncModeVisibility();
   recomputeMseg();
-  runUhmToSvg();
+  syncBridgeDir();
   window.addEventListener('resize', () => {
     if (!panels.mseg?.hidden) drawMsegCanvas();
     else drawBridgeCanvas();

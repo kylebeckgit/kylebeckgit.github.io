@@ -27,10 +27,10 @@ astro/export-limit.CGIEOdej.js
 astro/index.B6eI4h6t.css
 astro/index.BnTFzYCI.css
 astro/index.DIhSkPxI.css
-astro/index.astro_astro_type_script_index_0_lang.9TmwPfYy.js
 astro/index.astro_astro_type_script_index_0_lang.B5xGb7di.js
 astro/index.astro_astro_type_script_index_0_lang.BxmT59X_.js
 astro/index.astro_astro_type_script_index_0_lang.C9vywyco.js
+astro/index.astro_astro_type_script_index_0_lang.CVjPjZL9.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.CuXPPXza.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.D6ZnzK4r.js
 astro/mode-solve-worker-B-VFC4jz.js

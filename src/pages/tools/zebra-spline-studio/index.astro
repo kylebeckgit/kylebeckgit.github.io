@@ -1,9 +1,9 @@
 ---
 import Base from '../../../layouts/Base.astro';
 import '../../../tools/spline-studio/spline.css';
-import { MSEG_DEFAULTS, MSEG_MODES } from '../../../tools/spline-studio/mseg.js';
+import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-studio/mseg.js';
 import { UHE_MORPH_TYPES } from '../../../tools/spline-studio/svg.js';
-import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
+import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-bridge.js';
 ---
 <Base
   title="Zebra 3 Spline Studio (MSEG Generator & .uhm Converter)"
@@ -26,6 +26,12 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
     <div class="sp-body">
       <!-- TAB 1: MSEG GENERATOR -->
       <section id="panel-mseg" role="tabpanel" aria-labelledby="tab-mseg">
+        <div class="sp-row" style="margin-bottom:.65rem">
+          <span class="sp-note" style="margin:0;font-weight:600;color:var(--fg)">Try a starter:</span>
+          {MSEG_STARTERS.map((s) => (
+            <button type="button" class="sp-btn" data-mseg-starter={s.id}>{s.label}</button>
+          ))}
+        </div>
         <div class="sp-modes" role="group" aria-label="MSEG generator mode">
           {MSEG_MODES.map((m) => (
             <button type="button" class="sp-btn" data-mseg-mode={m.id} aria-pressed={m.id === MSEG_DEFAULTS.mode ? 'true' : 'false'}>{m.name}</button>
@@ -178,8 +184,8 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
       <section id="panel-bridge" role="tabpanel" aria-labelledby="tab-bridge" hidden>
         <div class="sp-row">
           <div class="sp-modes" role="group" aria-label="Conversion direction" style="margin-bottom:0">
-            <button type="button" class="sp-btn" data-bridge-dir="uhm-to-svg" aria-pressed="true">.uhm / .wav → Zebra 3 spline keyframes</button>
-            <button type="button" class="sp-btn" data-bridge-dir="svg-to-uhm" aria-pressed="false">Zebra 3 export / curves → .uhm &amp; Tonverk .wav</button>
+            <button type="button" class="sp-btn" data-bridge-dir="svg-to-uhm" aria-pressed="true">Zebra 3 export / curves → .uhm &amp; Tonverk .wav</button>
+            <button type="button" class="sp-btn" data-bridge-dir="uhm-to-svg" aria-pressed="false">.uhm / .wav → Zebra 3 spline keyframes</button>
           </div>
           <span class="sp-badge" data-bridge-match></span>
         </div>
@@ -200,7 +206,7 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
         </div>
 
         <!-- Direction A: .uhm or .wav -> Zebra 3 Curve(s) -->
-        <div class="sp-bridge-panes" data-bridge-pane="uhm-to-svg">
+        <div class="sp-bridge-panes" data-bridge-pane="uhm-to-svg" hidden>
           <div class="sp-pane">
             <div class="sp-row">
               <strong>Wavetable input (.uhm or .wav)</strong>
@@ -264,12 +270,17 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
         </div>
 
         <!-- Direction B: Zebra 3 Spline(s) or 101-frame WAV -> .uhm + .wav -->
-        <div class="sp-bridge-panes" data-bridge-pane="svg-to-uhm" hidden>
+        <div class="sp-bridge-panes" data-bridge-pane="svg-to-uhm">
           <div class="sp-pane">
             <div class="sp-row">
-              <strong>Zebra 3 input (Copy, CopySVG, or 101-frame .wav)</strong>
-              <button type="button" class="sp-btn" data-svg-example>Load example</button>
+              <strong>Zebra 3 input (101-frame .wav, Copy, or CopySVG)</strong>
               <label class="sp-btn solid">Load .wav / .svg<input type="file" accept=".wav,.svg,.txt,audio/wav,image/svg+xml,text/plain" multiple data-svg-files hidden></label>
+            </div>
+            <div class="sp-row">
+              {ZEBRA_WAV_DEMOS.map((d) => (
+                <button type="button" class="sp-btn" data-zebra-demo={d.id}>{d.label}</button>
+              ))}
+              <button type="button" class="sp-btn" data-svg-example>Single SVG example</button>
             </div>
             <div class="sp-wav-banner" data-svg-wav-banner hidden>
               <span data-svg-wav-label></span>

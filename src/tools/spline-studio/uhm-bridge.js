@@ -55,6 +55,60 @@ export const ZEBRA_SVG_EXAMPLE = `<?xml version="1.0" encoding="utf-8"?>
 </g>
 </svg>`;
 
+export const ZEBRA_WAV_DEMOS = [
+  { id: 'saw-folded-bell', label: 'Demo: Saw → Folded Bell (101f)' },
+  { id: 'cosine-vocal-sweep', label: 'Demo: Cosine → Vocal Sweep (101f)' },
+];
+
+/**
+ * Generate a musical 101-frame Zebra 3-style wavetable (matching Zebra 3's
+ * 101-frame .wav export) for instant zero-upload demoing.
+ */
+export function buildDemoZebraWavFrames(demoId = 'saw-folded-bell') {
+  const numFrames = 101;
+  const frames = [];
+  for (let f = 0; f < numFrames; f += 1) {
+    const t = f / (numFrames - 1);
+    const arr = new Float32Array(FRAME_SIZE);
+    let peak = 0;
+    for (let i = 0; i < FRAME_SIZE; i += 1) {
+      const ph = (2 * Math.PI * i) / FRAME_SIZE;
+      let v = 0;
+      if (demoId === 'cosine-vocal-sweep') {
+        // Warm cosine evolving into shifting vowel formant clusters (oo -> ah -> ee)
+        const f1 = 2 + 4 * t;
+        const f2 = 6 + 10 * t * t;
+        const base = -Math.cos(ph);
+        const vowel = 0.55 * Math.sin(Math.round(f1) * ph) * (1 - 0.3 * Math.cos(ph))
+          + 0.42 * Math.sin(Math.round(f2) * ph + 0.7 * t)
+          + 0.25 * Math.sin((Math.round(f1) + 1) * ph);
+        v = (1 - t * 0.72) * base + t * vowel;
+      } else {
+        // Bandlimited warm sawtooth -> asymmetric wavefold -> metallic bell harmonics
+        let saw = 0;
+        for (let k = 1; k <= 12; k += 1) saw += Math.sin(k * ph) / k;
+        const folded = Math.sin(saw * (1.2 + 2.4 * t) + 0.6 * t * Math.sin(2 * ph));
+        const bell = 0.75 * Math.sin(ph)
+          + 0.45 * Math.sin(3 * ph + 0.4)
+          + 0.38 * Math.sin(5 * ph)
+          + 0.28 * Math.sin(7 * ph - 0.5)
+          + 0.18 * Math.sin(11 * ph);
+        const wSaw = Math.max(0, 1 - t * 1.6);
+        const wFold = Math.sin(Math.PI * t);
+        const wBell = Math.max(0, (t - 0.35) / 0.65);
+        v = wSaw * saw * 0.65 + wFold * folded * 0.85 + wBell * bell * 0.7;
+      }
+      arr[i] = v;
+      peak = Math.max(peak, Math.abs(v));
+    }
+    if (peak > 1e-8) {
+      for (let i = 0; i < FRAME_SIZE; i += 1) arr[i] /= peak;
+    }
+    frames.push(arr);
+  }
+  return frames;
+}
+
 // --- Self-contained radix-2 FFT ---
 const fftCache = new Map();
 function fftPlan(n) {
