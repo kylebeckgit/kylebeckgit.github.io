@@ -14,8 +14,8 @@ import {
 import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
 import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
 import {
-  PAINTER_HARMONICS, appendModifiersToScript, buildPaintedScript,
-  harmonicMacro, hasActiveModifiers, normalizeModifiers,
+  BODY_IMPRINTS, PAINTER_HARMONICS, appendModifiersToScript, buildHybridMorphScript,
+  buildPaintedScript, harmonicMacro, hasActiveModifiers, normalizeModifiers,
 } from './sculpt.js';
 import { packHandoffFrames, unpackHandoffFrames } from '../wavetable-shared/handoff.js';
 import { framesToUhm } from '../spline-studio/uhm-bridge.js';
@@ -495,4 +495,40 @@ test('Handoff binary pack/unpack preserves frames and Bridge framesToUhm passes 
   const checked = validateAndRender(bridgeUhm.script);
   assert.ok(checked.ok, `Bridge -> Generator .uhm must pass strict validator: ${checked.errors.join('; ')}`);
   assert.equal(checked.frames.length, 16);
+});
+
+test('Phase Dispersion, Vowel Formant, Comb Phaser, and Spectral Hybrid Morph A->B pass strict .uhm validation', () => {
+  const base = generateScript({ ...DEFAULTS, mode: 'harmonic-morph', frames: 16 });
+  const baseRes = validateAndRender(base);
+
+  const dispScript = appendModifiersToScript(base, { disperse: 0.8 });
+  assert.match(dispScript, /Phase lowest=2 highest=64 Blend=add/);
+  const dispRes = validateAndRender(dispScript);
+  assert.ok(dispRes.ok, dispRes.errors.join('; '));
+  let dispDiff = 0;
+  for (let i = 0; i < 2048; i += 1) dispDiff = Math.max(dispDiff, Math.abs(baseRes.frames[15][i] - dispRes.frames[15][i]));
+  assert.ok(dispDiff > 0.15, `phase dispersion should visibly smear the cycle, diff=${dispDiff}`);
+
+  const vowelRes = validateAndRender(appendModifiersToScript(base, { comb: -0.85 }));
+  assert.ok(vowelRes.ok, vowelRes.errors.join('; '));
+  const combRes = validateAndRender(appendModifiersToScript(base, { comb: 0.85 }));
+  assert.ok(combRes.ok, combRes.errors.join('; '));
+
+  const framesA = renderFrames({ ...DEFAULTS, mode: 'harmonic-morph', frames: 16 });
+  const framesB = renderFrames({ ...DEFAULTS, mode: 'fm-bell', frames: 16, fold: 0.8 });
+  const hybrid = buildHybridMorphScript(framesA, framesB, { numFrames: 32, keyframes: 8, harmonics: 24, name: 'Saw to FM Bell' });
+  const hybRes = validateAndRender(hybrid.script);
+  assert.ok(hybRes.ok, hybRes.errors.join('; '));
+  assert.equal(hybRes.frames.length, 32);
+  assert.ok(hybrid.match >= 90, `hybrid morph match ${hybrid.match}%`);
+
+  for (const body of BODY_IMPRINTS.filter((b) => b.id !== 'none')) {
+    const bScript = appendModifiersToScript(base, { body: body.id });
+    for (const line of bScript.split('\n')) {
+      assert.ok(line.length <= STRICT_MAX_LINE_LENGTH, `${body.id} line too long: ${line.length}`);
+    }
+    const bRes = validateAndRender(bScript);
+    assert.ok(bRes.ok, `${body.id}: ${bRes.errors.join('; ')}`);
+    assert.equal(bRes.frames.length, 16);
+  }
 });

@@ -2,18 +2,36 @@
 // (Wavefold, Spectral tilt, Sub lock, Grit) emitting 100% valid native Hive 2 .uhm commands.
 // Pure, deterministic, zero DOM.
 
+import { frameSpectrum, fromSpectrum } from './dsp.js';
+import { framesToUhm } from '../spline-studio/uhm-bridge.js';
+
 export const PAINTER_HARMONICS = 32;
 export const MAX_LINE = 760;
 
+export const BODY_IMPRINTS = [
+  { id: 'none', name: 'None (pure synth)' },
+  // Mode peaks [harmonicCenter, weight, widthSq] derived from real modal body spectra
+  { id: 'bronze-plate', name: 'Struck bronze plate', peaks: [[1, 0.55, 1.5], [3.2, 0.9, 2.2], [7.4, 1.15, 3.8], [13.8, 1.0, 6.5], [23.5, 0.75, 11]] },
+  { id: 'marimba-wood', name: 'Hollow marimba wood', peaks: [[1, 1.1, 1.4], [4.0, 1.15, 2.0], [9.8, 0.65, 4.2], [18.5, 0.35, 8]] },
+  { id: 'glass-bowl', name: 'Bowed glass bowl', peaks: [[1, 0.75, 1.2], [2.8, 0.95, 1.8], [6.2, 1.15, 2.8], [11.6, 1.0, 4.5], [19.4, 0.85, 8]] },
+  { id: 'brass-pipe', name: 'Resonant brass pipe', peaks: [[1, 0.85, 1.8], [2.5, 1.05, 2.5], [5.2, 1.15, 3.5], [9.5, 0.85, 5.5], [15.5, 0.5, 9]] },
+  { id: 'string-body', name: 'Acoustic string body', peaks: [[1, 0.9, 1.6], [2.2, 1.1, 2.2], [4.6, 0.95, 3.2], [8.8, 0.75, 5.0], [16.2, 0.45, 9]] },
+];
+
 export const MODIFIER_DEFAULTS = Object.freeze({
-  fold: 0,    // 0..1 West Coast wavefold ramping across morph
-  tilt: 0,    // -1..1 spectral brightness tilt across morph
-  sub: 0,     // 0..1 fundamental sine lock
-  grit: 0,    // 0..1 progressive bit/level crush across morph
+  fold: 0,      // 0..1 West Coast wavefold ramping across morph
+  disperse: 0,  // 0..1 nonlinear allpass phase dispersion (laser/liquid smear)
+  comb: 0,      // -1..1 negative = sweeping vowel formant, positive = spectral comb phaser
+  tilt: 0,      // -1..1 spectral brightness tilt across morph
+  sub: 0,       // 0..1 fundamental sine lock
+  grit: 0,      // 0..1 progressive bit/level crush across morph
+  body: 'none', // physical modal resonance imprint
 });
 
 export const MODIFIER_CONTROLS = [
   { id: 'fold', name: 'Wavefold', min: 0, max: 1, step: 0.01 },
+  { id: 'disperse', name: 'Phase disperse', min: 0, max: 1, step: 0.01 },
+  { id: 'comb', name: 'Vowel / Comb', min: -1, max: 1, step: 0.02 },
   { id: 'tilt', name: 'Spectral tilt', min: -1, max: 1, step: 0.02 },
   { id: 'sub', name: 'Sub lock', min: 0, max: 1, step: 0.01 },
   { id: 'grit', name: 'Grit / crush', min: 0, max: 1, step: 0.01 },
@@ -30,17 +48,29 @@ const num = (v) => {
 };
 
 export function normalizeModifiers(input = {}) {
+  const bodyId = BODY_IMPRINTS.some((b) => b.id === input.body) ? input.body : 'none';
   return {
     fold: r3(clamp(Number(input.fold) || 0, 0, 1)),
+    disperse: r3(clamp(Number(input.disperse) || 0, 0, 1)),
+    comb: r3(clamp(Number(input.comb) || 0, -1, 1)),
     tilt: r3(clamp(Number(input.tilt) || 0, -1, 1)),
     sub: r3(clamp(Number(input.sub) || 0, 0, 1)),
     grit: r3(clamp(Number(input.grit) || 0, 0, 1)),
+    body: bodyId,
   };
 }
 
 export function hasActiveModifiers(mods) {
   const m = normalizeModifiers(mods);
-  return m.fold > 0.001 || Math.abs(m.tilt) > 0.005 || m.sub > 0.001 || m.grit > 0.001;
+  return (
+    m.fold > 0.001
+    || m.disperse > 0.001
+    || Math.abs(m.comb) > 0.005
+    || Math.abs(m.tilt) > 0.005
+    || m.sub > 0.001
+    || m.grit > 0.001
+    || m.body !== 'none'
+  );
 }
 
 /** Generate 32-harmonic preset macro arrays for the Harmonic Painter. */
@@ -149,10 +179,37 @@ export function appendModifiersToScript(script, mods) {
   if (m.fold > 0.001 || m.grit > 0.001 || m.sub > 0.001) {
     extra.push('Normalize metric=Peak db=0 base=each');
   }
+  if (m.body && m.body !== 'none') {
+    const bodyDef = BODY_IMPRINTS.find((b) => b.id === m.body);
+    if (bodyDef?.peaks?.length) {
+      // Imprint physical body resonance modes progressively across table (0.25 -> 1.0)
+      const peakExpr = bodyDef.peaks
+        .map(([c, w, w2]) => `${num(w)}*exp(0-(index-${num(c)})^2/${num(w2)})`)
+        .join('+');
+      extra.push(`Spectrum lowest=1 highest=48 Blend=multiply "(1-(0.25+0.75*table))+(0.25+0.75*table)*(0.12+${peakExpr})"`);
+    }
+  }
   if (Math.abs(m.tilt) > 0.005) {
     // Tilt upper harmonics across the morph: positive brightens, negative warms/darkens
     const expScale = r3(m.tilt * 0.85);
     extra.push(`Spectrum lowest=2 highest=64 Blend=multiply "pow(index,${num(expScale)}*(0.3+0.7*table))"`);
+  }
+  if (m.comb > 0.005) {
+    // Sweeping spectral comb / phaser notches across harmonics 2..64
+    const amt = r3(m.comb * 0.92);
+    const dry = r3(1 - amt);
+    extra.push(`Spectrum lowest=2 highest=64 Blend=multiply "${num(dry)}+${num(amt)}*(0.5+0.5*cos(index*(0.45+0.95*table)))"`);
+  } else if (m.comb < -0.005) {
+    // Sweeping talking vowel formant peak (oo -> ah -> ee, harmonic ~3 -> 16)
+    const amt = r3(Math.abs(m.comb));
+    const dry = r3(1 - amt * 0.86);
+    const boost = r3(amt * 1.65);
+    extra.push(`Spectrum lowest=2 highest=64 Blend=multiply "${num(dry)}+${num(boost)}*exp(0-(index-(3+13*table))^2/9)"`);
+  }
+  if (m.disperse > 0.001) {
+    // Nonlinear allpass phase dispersion (liquid/laser/neuro smear across upper partials)
+    const dAmt = r3(m.disperse * 0.55);
+    extra.push(`Phase lowest=2 highest=64 Blend=add "${num(dAmt)}*pow(index,1.45)*(0.2+0.8*table)"`);
   }
   if (m.fold > 0.001) {
     const drive = r3(m.fold * 3.4);
@@ -173,4 +230,61 @@ export function appendModifiersToScript(script, mods) {
 
   const trimmed = String(script || '').trimEnd();
   return `${trimmed}\n\n// Sculpted modifiers\n${extra.join('\n')}\n`;
+}
+
+function wrapAngleDiff(a, b) {
+  let d = b - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+
+/**
+ * Spectrally morph two completely independent wavetables (Slot A -> Slot B) across
+ * frame position 0..1 using magnitude + shortest-path phase interpolation, and emit
+ * a strict Hive 2 .uhm script so the hybrid works across Hive 2, Tonverk, Bitwig, and Zebra 3.
+ */
+export function buildHybridMorphScript(framesA, framesB, {
+  numFrames = 64,
+  keyframes = 8,
+  harmonics = 28,
+  name = 'Hybrid Morph A to B',
+} = {}) {
+  if (!framesA?.length || !framesB?.length) {
+    throw new Error('Both Slot A and Slot B need a wavetable before morphing.');
+  }
+  const count = Math.max(2, Math.min(256, Math.round(numFrames)));
+  const n = framesA[0].length;
+  const half = n >>> 1;
+  const morphed = [];
+
+  for (let f = 0; f < count; f += 1) {
+    const t = count > 1 ? f / (count - 1) : 0;
+    const idxA = Math.min(framesA.length - 1, Math.round(t * (framesA.length - 1)));
+    const idxB = Math.min(framesB.length - 1, Math.round(t * (framesB.length - 1)));
+    const specA = frameSpectrum(framesA[idxA]);
+    const specB = frameSpectrum(framesB[idxB]);
+    const mag = new Float64Array(half + 1);
+    const phase = new Float64Array(half + 1);
+    mag[0] = 0;
+    for (let k = 1; k < half; k += 1) {
+      mag[k] = specA.mag[k] * (1 - t) + specB.mag[k] * t;
+      phase[k] = specA.phase[k] + wrapAngleDiff(specA.phase[k], specB.phase[k]) * t;
+    }
+    const wave = fromSpectrum(mag, phase, n);
+    let peak = 0;
+    for (let i = 0; i < n; i += 1) peak = Math.max(peak, Math.abs(wave[i]));
+    const out = new Float32Array(n);
+    const inv = peak > 1e-8 ? 1 / peak : 1;
+    for (let i = 0; i < n; i += 1) out[i] = wave[i] * inv;
+    morphed.push(out);
+  }
+
+  const res = framesToUhm(morphed, {
+    keyframes,
+    harmonics,
+    numFrames: count,
+    name,
+  });
+  return { script: res.script, frames: morphed, match: res.match };
 }

@@ -17,8 +17,8 @@ import { extractWavetableFromAudio } from '../audio-source/resynth.js';
 import { encodeWavetableWav } from './dsp.js';
 import {
   MODIFIER_CONTROLS, MODIFIER_DEFAULTS, PAINTER_HARMONICS,
-  appendModifiersToScript, buildPaintedScript, harmonicMacro,
-  hasActiveModifiers, normalizeModifiers,
+  appendModifiersToScript, buildHybridMorphScript, buildPaintedScript,
+  harmonicMacro, hasActiveModifiers, normalizeModifiers,
 } from './sculpt.js';
 import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
@@ -138,6 +138,8 @@ export function mount(root) {
       const out = root.querySelector(`[data-mod-out="${c.id}"]`);
       if (out) out.textContent = mods[c.id].toFixed(2);
     }
+    const bodySelect = $('[data-mod-body]');
+    if (bodySelect) bodySelect.value = mods.body || 'none';
     for (const input of root.querySelectorAll('[data-mod]')) {
     input.addEventListener('input', () => {
       mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
@@ -148,6 +150,10 @@ export function mount(root) {
       renderActive({ record: true });
     });
   }
+  $('[data-mod-body]')?.addEventListener('change', (e) => {
+    mods = normalizeModifiers({ ...mods, body: e.target.value || 'none' });
+    renderActive({ record: true });
+  });
   $('[data-mod-reset]')?.addEventListener('click', () => {
     mods = normalizeModifiers(MODIFIER_DEFAULTS);
     renderActive({ record: true });
@@ -216,6 +222,10 @@ export function mount(root) {
       renderActive({ record: true });
     });
   }
+  $('[data-mod-body]')?.addEventListener('change', (e) => {
+    mods = normalizeModifiers({ ...mods, body: e.target.value || 'none' });
+    renderActive({ record: true });
+  });
   $('[data-mod-reset]')?.addEventListener('click', () => {
     mods = normalizeModifiers(MODIFIER_DEFAULTS);
     renderActive({ record: true });
@@ -280,6 +290,54 @@ export function mount(root) {
     ab = copyAB(ab, snapshot());
     syncHistoryUi();
     say(`Copied to slot ${other}`);
+  });
+  function renderSnapshotFrames(snap) {
+    if (!snap) return null;
+    const base = snap.kind === 'script' && snap.script
+      ? snap.script
+      : generateScript(normalizeParams(snap.params || DEFAULTS));
+    const effective = appendModifiersToScript(base, normalizeModifiers(snap.mods || MODIFIER_DEFAULTS));
+    const res = validateAndRender(effective);
+    return res.ok ? res.frames : null;
+  }
+  $('[data-ab-morph]')?.addEventListener('click', () => {
+    const cur = snapshot();
+    const slotA = ab.active === 'a' ? cur : ab.a;
+    const slotB = ab.active === 'b' ? cur : ab.b;
+    if (!slotA || !slotB) {
+      const missing = !slotB ? 'B' : 'A';
+      say(`Switch to slot ${missing} and design or load a second sound first, then click Morph A → B.`);
+      return;
+    }
+    const framesA = renderSnapshotFrames(slotA);
+    const framesB = renderSnapshotFrames(slotB);
+    if (!framesA || !framesB) {
+      say('Could not render both A and B slots for hybrid morph.');
+      return;
+    }
+    try {
+      const targetFrames = Math.max(16, Math.min(64, params.frames || 64));
+      const labelA = slotA.kind === 'script' ? (slotA.title || 'Slot A') : modeName(slotA.params?.mode);
+      const labelB = slotB.kind === 'script' ? (slotB.title || 'Slot B') : modeName(slotB.params?.mode);
+      const hybrid = buildHybridMorphScript(framesA, framesB, {
+        numFrames: targetFrames,
+        keyframes: 8,
+        harmonics: 28,
+        name: `${labelA} to ${labelB}`,
+      });
+      mods = normalizeModifiers(MODIFIER_DEFAULTS);
+      if (loadCustomScript({
+        title: `Hybrid: ${labelA} → ${labelB}`,
+        summary: `Spectral morph from Slot A (${labelA}) into Slot B (${labelB})`,
+        prompt: '',
+        techniques: ['Spectral hybrid morph', 'A → B blend'],
+        script: hybrid.script,
+      }, { record: true })) {
+        say(`Built hybrid morph: ${labelA} → ${labelB} (${targetFrames}f)`);
+      }
+    } catch (err) {
+      say(err?.message || 'Could not build hybrid morph.');
+    }
   });
   $('[data-share]')?.addEventListener('click', async () => {
     if (custom) {

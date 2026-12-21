@@ -4,7 +4,7 @@ import membership from '../../../data/membership.json';
 import '../../../tools/uhm-generator/uhm.css';
 import '../../../tools/audio-source/source.css';
 import { MODES, CONTROLS, DEFAULTS } from '../../../tools/uhm-generator/engine.js';
-import { MODIFIER_CONTROLS, MODIFIER_DEFAULTS } from '../../../tools/uhm-generator/sculpt.js';
+import { BODY_IMPRINTS, MODIFIER_CONTROLS, MODIFIER_DEFAULTS } from '../../../tools/uhm-generator/sculpt.js';
 import { LLM_EXAMPLES } from '../../../tools/uhm-generator/samples.js';
 
 const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
@@ -40,10 +40,11 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <button type="button" class="btn" data-undo disabled aria-label="Undo">Undo</button>
         <button type="button" class="btn" data-redo disabled aria-label="Redo">Redo</button>
       </div>
-      <div class="uhm-util-group" role="group" aria-label="A/B compare">
+      <div class="uhm-util-group" role="group" aria-label="A/B compare and hybrid morph">
         <button type="button" class="btn" data-ab="a" aria-pressed="true">A</button>
         <button type="button" class="btn" data-ab="b" aria-pressed="false">B</button>
         <button type="button" class="btn" data-ab-copy title="Copy current sound to the other slot">Copy A/B</button>
+        <button type="button" class="btn" data-ab-morph title="Spectrally morph Slot A into Slot B to build a hybrid wavetable">Morph A &rarr; B</button>
       </div>
       <div class="uhm-util-group uhm-presets-group" role="group" aria-label="Saved presets">
         <select class="uhm-select" data-preset-select aria-label="Saved presets">
@@ -221,6 +222,15 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
               </label>
             ))}
           </div>
+          <label class="uhm-mod-body" for="uhm-mod-body">
+            <span class="uhm-knob-name">Physical body imprint</span>
+            <select id="uhm-mod-body" class="uhm-select" data-mod-body aria-label="Physical modal body resonance imprint">
+              {BODY_IMPRINTS.map((b) => (
+                <option value={b.id} selected={b.id === 'none'}>{b.name}</option>
+              ))}
+            </select>
+          </label>
+          <p class="uhm-note" style="margin-top:.55rem"><strong>Vowel / Comb:</strong> left carves talking formants, right sweeps phaser notches. <strong>Phase disperse:</strong> liquid/laser allpass smear.</p>
         </div>
       </section>
 

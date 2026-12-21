@@ -59,6 +59,11 @@
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: .55rem;
 }
+#uhm-app .uhm-mod-body {
+  display: flex; flex-direction: column; gap: .3rem;
+  margin-top: .65rem; font-size: .86rem;
+}
+#uhm-app .uhm-mod-body select { max-width: none; width: 100%; }
 
 #uhm-app .uhm-bar,
 #uhm-app .uhm-util {
