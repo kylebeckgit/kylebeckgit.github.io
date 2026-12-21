@@ -8,11 +8,11 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
 <Base
   title="Zebra 3 Spline Studio (MSEG Generator & .uhm Converter)"
   path="/tools/zebra-spline-studio/"
-  description="Generate rhythmic and organic MSEG curves for u-he Zebra 3, and convert between Hive 2 .uhm wavetables and Zebra 3 SVG splines."
+  description="Generate MSEG curves you can paste straight into u-he Zebra 3, convert Zebra 3 wavetable exports to Hive 2 .uhm or 64-frame Tonverk .wav, or grab editable spline keyframes from a .uhm."
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Zebra 3 Spline Studio</h1>
-  <p class="lede">Generate MSEG modulation curves you can paste straight into Zebra 3, or convert between Hive 2 .uhm wavetables and Zebra 3 splines.</p>
+  <p class="lede">Generate MSEG curves you can paste straight into Zebra 3, turn a Zebra 3 wavetable export into Hive 2 .uhm or 64-frame Tonverk .wav, or pull 1–4 editable spline keyframes out of a .uhm.</p>
 
   <div id="spline-app">
     <div class="sp-head">
@@ -178,8 +178,8 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
       <section id="panel-bridge" role="tabpanel" aria-labelledby="tab-bridge" hidden>
         <div class="sp-row">
           <div class="sp-modes" role="group" aria-label="Conversion direction" style="margin-bottom:0">
-            <button type="button" class="sp-btn" data-bridge-dir="uhm-to-svg" aria-pressed="true">Wavetable (.uhm / .wav) → Zebra 3 spline</button>
-            <button type="button" class="sp-btn" data-bridge-dir="svg-to-uhm" aria-pressed="false">Zebra 3 spline / movement → .uhm &amp; .wav</button>
+            <button type="button" class="sp-btn" data-bridge-dir="uhm-to-svg" aria-pressed="true">.uhm / .wav → Zebra 3 spline keyframes</button>
+            <button type="button" class="sp-btn" data-bridge-dir="svg-to-uhm" aria-pressed="false">Zebra 3 export / curves → .uhm &amp; Tonverk .wav</button>
           </div>
           <span class="sp-badge" data-bridge-match></span>
         </div>
@@ -218,12 +218,11 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
                 <input type="range" min="0" max="15" step="1" value="0" data-uhm-frame>
               </label>
               <label class="sp-field">
-                <span class="sp-field-top"><span>Movement keyframes</span></span>
+                <span class="sp-field-top"><span>Keyframes to extract</span></span>
                 <select data-uhm-keyframes>
                   <option value="1">1 (single curve)</option>
+                  <option value="2">2 keyframes (start → end)</option>
                   <option value="4" selected>4 keyframes</option>
-                  <option value="6">6 keyframes</option>
-                  <option value="8">8 keyframes</option>
                 </select>
               </label>
               <label class="sp-field">
@@ -260,7 +259,7 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
               <button type="button" class="sp-btn" data-uhm-download-svg>Download .svg</button>
             </div>
             <textarea class="sp-textarea" data-uhm-svg-out readonly spellcheck="false" aria-label="Zebra 3 Oscillator curve output" style="min-height:11rem"></textarea>
-            <p class="sp-note">To capture the full movement in Zebra 3’s OSC editor: paste <strong>Copy #1</strong> onto Curve 1, add Curve 2 on the timeline and paste <strong>Copy #2</strong>, and so on — Zebra 3 morphs smoothly between them.</p>
+            <p class="sp-note">Zebra 3 pastes one curve at a time. Paste a single curve as an editable starting shape, or paste 2–4 keyframes onto the OSC timeline and let Zebra’s spline morpher handle the motion between them.</p>
           </div>
         </div>
 
@@ -281,7 +280,7 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
               <button type="button" class="sp-btn" data-svg-add-curve>+ Add curve to movement</button>
             </div>
             <textarea class="sp-textarea" data-svg-input spellcheck="false" aria-label="Zebra 3 curve input (Copy or CopySVG)" style="min-height:9.5rem"></textarea>
-            <p class="sp-note">Paste native <strong>Copy</strong> (<code>// u-he Bezier Curve</code>) or <strong>CopySVG</strong> from Zebra 3, add extra curves to morph between them, or load a full 101-frame wavetable <strong>.wav</strong> exported from Zebra 3 OSC.</p>
+            <p class="sp-note"><strong>Fastest for full Zebra 3 movements:</strong> export a 101-frame wavetable <strong>.wav</strong> from Zebra 3 OSC and load it above to get a full morphing Hive 2 <strong>.uhm</strong> and a 64-frame Tonverk <strong>.wav</strong> in one step. Or paste individual <strong>Copy</strong> / <strong>CopySVG</strong> curves below.</p>
             <div class="sp-controls">
               <label class="sp-field wide">
                 <span class="sp-field-top"><span>Preview morph position</span><output data-svg-preview-out>1 / 64</output></span>
