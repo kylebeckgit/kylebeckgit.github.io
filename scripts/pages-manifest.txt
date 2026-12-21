@@ -23,12 +23,13 @@ astro/about.Ds-He5nk.css
 astro/design-zebra-theme.BfFR-bIB.css
 astro/design-zebra-theme.astro_astro_type_script_index_0_lang.D3h7khZy.js
 astro/esm.BRsBttbU.js
+astro/index.BmRWhgN-.css
 astro/index.CBQ-PLZK.css
 astro/index.CLnixYE1.css
-astro/index.CW1gpcZw.css
 astro/index.astro_astro_type_script_index_0_lang.BDG2eWhm.js
+astro/index.astro_astro_type_script_index_0_lang.BSQZ1SRW.js
 astro/index.astro_astro_type_script_index_0_lang.C9vywyco.js
-astro/index.astro_astro_type_script_index_0_lang.CBVLbgLv.js
+astro/index.astro_astro_type_script_index_0_lang.Clp1pPfq.js
 astro/index.astro_astro_type_script_index_0_lang.DKpOCtJw.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.CuXPPXza.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.D6ZnzK4r.js
@@ -37,6 +38,7 @@ astro/panel.j2RGFF13.js
 astro/render.worker--ZXD3sj5.js
 astro/resonator.BLNAurzf.js
 astro/stream.hLwM6YIT.js
+astro/svg.Pu_JNdp4.js
 astro/zebra3-themes-vol1.DHwUW_x0.css
 astro/zebra3-themes-vol1.astro_astro_type_script_index_1_lang.BfxzG-EL.js
 contact/index.html
@@ -320,6 +322,7 @@ tonverk/index.html
 tools/index.html
 tools/modal-resonator-suite/index.html
 tools/uhm-generator/index.html
+tools/wavetable-bridge/index.html
 tools/zebra-spline-studio/index.html
 z3-describe-preview.html
 z3-webgpu.html

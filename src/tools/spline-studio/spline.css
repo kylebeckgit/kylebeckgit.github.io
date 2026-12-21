@@ -21,10 +21,43 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .75rem 1.25rem;
-  padding: 0 1rem;
+  gap: .6rem 1.25rem;
+  padding: .7rem 1rem;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
+}
+
+.sp-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .85rem;
+}
+
+.sp-head-title {
+  font-weight: 650;
+  color: var(--fg);
+}
+
+.sp-head-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem 1rem;
+}
+
+.sp-cross-link {
+  display: inline-flex;
+  align-items: center;
+  font-size: .92rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  padding: .2rem 0;
+}
+
+.sp-cross-link:hover {
+  text-decoration: underline;
 }
 
 .sp-tabs {
