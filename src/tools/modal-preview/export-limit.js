@@ -133,7 +133,10 @@ export function showExportLimitMessage(anchor, doc = globalThis.document) {
     const text = doc.createElement('span');
     text.textContent = LIMIT_TEXT + ' ';
     const link = doc.createElement('a');
-    link.href = LIMIT_HREF;
+    const back = globalThis.location?.pathname
+      ? `${globalThis.location.pathname}${globalThis.location.search || ''}${globalThis.location.hash || ''}`
+      : '';
+    link.href = back && back.startsWith('/') ? `${LIMIT_HREF}?return=${encodeURIComponent(back)}` : LIMIT_HREF;
     link.textContent = LIMIT_LINK_TEXT;
     note.append(text, link);
     anchor.after(note);

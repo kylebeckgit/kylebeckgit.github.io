@@ -209,11 +209,11 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <h2 id="uhm-script-h" class="uhm-h">.uhm script</h2>
         <span class="uhm-spacer"></span>
         <button type="button" class="btn" data-copy>Copy script</button>
-        <button type="button" class="btn" data-download-wav title="Export 32-bit float 48 kHz mono WAV wavetable for Elektron Tonverk, Serum, Vital, or Bitwig">Download 48 kHz WAV</button>
+        <button type="button" class="btn" data-download-wav title="Export 32-bit float 48 kHz mono WAV wavetable for Elektron Tonverk, Serum, Vital, or Bitwig">Download .wav</button>
         <button type="button" class="btn solid" data-download>Download .uhm</button>
       </div>
       <textarea data-script readonly spellcheck="false" aria-label=".uhm script" rows="12"></textarea>
-      <p class="uhm-note">Save the file in Hive's wavetable folder, then load it from a wavetable slot.</p>
+      <p class="uhm-note">Save the .uhm in Hive's wavetable folder, or drop the 32-bit float 48 kHz .wav into Elektron Tonverk (up to 64 frames), Serum, Vital, or Bitwig.</p>
     </section>
   </div>
 </Base>

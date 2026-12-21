@@ -155,3 +155,37 @@ export function fromSpectrum(mag, phase, n = (mag.length - 1) * 2) {
   ifft(re, im);
   return re;
 }
+
+// Encode an array of 2048-sample frames as a 32-bit IEEE float mono 48 kHz WAV
+// (compatible with Elektron Tonverk Wavefinder <=64 frames, Serum, Vital, and Bitwig).
+export function encodeWavetableWav(frames, sampleRate = 48000) {
+  const list = Array.isArray(frames) ? frames : [];
+  const totalSamples = list.reduce((sum, f) => sum + (f?.length || 0), 0);
+  const dataBytes = totalSamples * 4;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 3, true); // IEEE float
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 32, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  let offset = 44;
+  for (const frame of list) {
+    for (let i = 0; i < frame.length; i++) {
+      view.setFloat32(offset, frame[i], true);
+      offset += 4;
+    }
+  }
+  return new Uint8Array(buffer);
+}

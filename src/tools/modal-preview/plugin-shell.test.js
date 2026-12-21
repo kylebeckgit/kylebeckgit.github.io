@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHistory, createAB, switchAB, copyAB, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, renamePreset, deletePreset, keyVelocity, touchIntent, PRESET_KEY } from './plugin-shell.js';
+import { createHistory, createAB, switchAB, copyAB, morphSnapshots, stepIndex, presetList, readPresets, savePreset, dragRaw, snapToStep, knobFraction, renamePreset, deletePreset, keyVelocity, touchIntent, PRESET_KEY } from './plugin-shell.js';
 
 const PAGE = readFileSync(new URL('../../pages/tools/modal-resonator-suite/index.astro', import.meta.url), 'utf8');
 
@@ -161,4 +161,40 @@ test('the panel is sized to the viewport; help, duplicates and the old pitch but
   assert.ok(PAGE.includes('A set of tools to build modal profiles for Zebra 3.'), 'the intro words are the ones Kyle chose');
   assert.doesNotMatch(PAGE, /#modal-app\.plugin\s*\{[^}]*width:\s*min\(1200px/, 'the panel does not break out wider than the site column');
   assert.doesNotMatch(PAGE, /#modal-app\.plugin\s*\{[^}]*margin-left:\s*-/, 'the panel is not pulled outside the column');
+});
+
+test('morphSnapshots blends partial ratios/decays geometrically, gains linearly, and interpolates knobs', () => {
+  const snapA = {
+    profile: { name: 'Bell', partials: [{ ratio: 1, gainDb: 0, decay: 1 }, { ratio: 2, gainDb: -6, decay: 0.5 }] },
+    knobs: { tune: '0', absorb: '-20', position: '0.20', density: '16', exciter: 'mallet' },
+  };
+  const snapB = {
+    profile: { name: 'Glass', partials: [{ ratio: 1, gainDb: 0, decay: 4 }, { ratio: 4, gainDb: -12, decay: 2 }, { ratio: 6, gainDb: -10, decay: 1 }] },
+    knobs: { tune: '12', absorb: '20', position: '0.80', density: '64', exciter: 'bow' },
+  };
+  assert.equal(morphSnapshots(snapA, snapB, 0), snapA);
+  assert.equal(morphSnapshots(snapA, snapB, 1), snapB);
+  const mid = morphSnapshots(snapA, snapB, 0.5);
+  assert.equal(mid.profile.name, 'Bell × Glass');
+  assert.equal(mid.profile.partials.length, 3);
+  // Geometric mean of 2 and 4 is sqrt(8) ~= 2.82843; decay 1 and 4 -> 2
+  assert.ok(Math.abs(mid.profile.partials[0].decay - 2) < 0.01);
+  assert.ok(Math.abs(mid.profile.partials[1].ratio - Math.SQRT2 * 2) < 0.01);
+  assert.equal(mid.profile.partials[1].gainDb, -9);
+  // Extra 3rd partial fades in from -90 dB to -10 dB -> -50 dB at midpoint
+  assert.equal(mid.profile.partials[2].gainDb, -50);
+  assert.equal(mid.knobs.tune, '6');
+  assert.equal(mid.knobs.absorb, '0');
+  assert.equal(mid.knobs.position, '0.50');
+  assert.equal(mid.knobs.density, '32');
+  assert.equal(mid.knobs.exciter, 'bow');
+});
+
+test('modal suite includes the From recording tab and A/B morph control', () => {
+  assert.ok(PAGE.includes('data-tool-tab="recording"'));
+  assert.ok(PAGE.includes('id="tool-recording"'));
+  assert.ok(PAGE.includes('data-rec-mic-start'));
+  assert.ok(PAGE.includes('data-rec-hear-original'));
+  assert.ok(PAGE.includes('data-rec-hear-modal'));
+  assert.ok(PAGE.includes('data-plug-ab-morph'));
 });

@@ -4,7 +4,7 @@
 // engine, the exports and the links are untouched.
 import { STARTERS } from './recipes.js';
 import { keyboardOctave, midiAt, mountOctaveControls, rangeLabel, STRIP_HIGH, STRIP_LOW } from './octave-state.js';
-import { createAB, copyAB, createHistory, deletePreset, dragRaw, keyVelocity, touchIntent, TOUCH_HOLD_MS, knobFraction, knobArc, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
+import { createAB, copyAB, createHistory, deletePreset, dragRaw, keyVelocity, touchIntent, TOUCH_HOLD_MS, knobFraction, knobArc, morphSnapshots, presetList, readPresets, renamePreset, savePreset, snapToStep, stepIndex, switchAB } from './plugin-shell.js';
 
 const KEY_LOW = 48; // C3
 const KEY_HIGH = 72; // C5
@@ -28,6 +28,9 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   const renameButton = q('[data-plug-rename]');
   const deleteButton = q('[data-plug-delete]');
   const abButtons = [...app.querySelectorAll('[data-plug-ab]')];
+  const abMorphWrap = q('[data-plug-ab-morph-wrap]');
+  const abMorphInput = q('[data-plug-ab-morph]');
+  const abMorphOut = q('[data-plug-ab-morph-out]');
   const factory = STARTERS.map((recipe) => recipe.name);
   const ctx = {};
   for (const [tool, entry] of Object.entries(tools)) {
@@ -86,6 +89,10 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
     if (undoButton) undoButton.disabled = !c.history.canUndo();
     if (redoButton) redoButton.disabled = !c.history.canRedo();
     for (const button of abButtons) button.setAttribute('aria-pressed', String(button.dataset.plugAb === c.ab.active));
+    if (abMorphWrap) {
+      const canMorph = activeTool() === 'designer' && Boolean(c.ab.a?.snap?.profile?.partials?.length && c.ab.b?.snap?.profile?.partials?.length);
+      abMorphWrap.hidden = !canMorph;
+    }
     if (renameButton) renameButton.hidden = !c.savedName;
     if (deleteButton) { deleteButton.hidden = !c.savedName; if (!c.savedName) resetDelete(); }
   }
@@ -156,6 +163,8 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
       c.ab = result.ab;
       c.savedName = result.load.saved;
       c.dirty = result.load.dirty;
+      if (abMorphInput) abMorphInput.value = button.dataset.plugAb === 'b' ? '100' : '0';
+      if (abMorphOut) abMorphOut.textContent = button.dataset.plugAb === 'b' ? 'B' : 'A';
       settle(c);
       say(button.dataset.plugAb === 'a' ? 'Comparing: A.' : 'Comparing: B.');
       refresh();
@@ -163,9 +172,30 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
   }
   q('[data-plug-ab-copy]')?.addEventListener('click', () => {
     const c = current();
+    if (!c) return;
     c.ab = copyAB(c.ab, side(c));
     say('A and B now hold the same sound.');
+    refresh();
   });
+  const applyMorph = (commitStep) => {
+    const c = current();
+    if (!c || activeTool() !== 'designer' || !abMorphInput) return;
+    const snapA = c.ab.a?.snap;
+    const snapB = c.ab.b?.snap;
+    if (!snapA || !snapB) return;
+    const pct = Number(abMorphInput.value);
+    const t = Math.min(1, Math.max(0, pct / 100));
+    const morphed = morphSnapshots(snapA, snapB, t);
+    if (!morphed) return;
+    if (abMorphOut) abMorphOut.textContent = pct <= 0 ? 'A' : pct >= 100 ? 'B' : `${pct}%`;
+    load(c, morphed);
+    if (commitStep) {
+      commit(activeTool());
+      say(pct <= 0 ? 'Morph at A.' : pct >= 100 ? 'Morph at B.' : `Morphed ${pct}% A to B.`);
+    }
+  };
+  abMorphInput?.addEventListener('input', () => applyMorph(false));
+  abMorphInput?.addEventListener('change', () => applyMorph(true));
 
   function stepPreset(direction) {
     const tool = activeTool();

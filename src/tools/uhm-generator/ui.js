@@ -13,7 +13,8 @@ import {
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
-import { encodeWavetableWav, extractWavetableFromAudio } from '../audio-source/resynth.js';
+import { extractWavetableFromAudio } from '../audio-source/resynth.js';
+import { encodeWavetableWav } from './dsp.js';
 
 const KEY_SEMITONES = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7,
@@ -689,19 +690,21 @@ export function mount(root) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     say(`Downloaded ${a.download}`);
   }));
-  $('[data-download-wav]')?.addEventListener('click', () => gatedExport(() => {
+  const downloadWavBtn = $('[data-download-wav]');
+  downloadWavBtn?.addEventListener('click', () => gatedExport(() => {
     if (!frames.length) return;
-    const wavBuf = encodeWavetableWav(frames, 48000);
-    const blob = new Blob([wavBuf], { type: 'audio/wav' });
+    const wavBytes = encodeWavetableWav(frames, 48000);
+    const blob = new Blob([wavBytes], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = currentFileName().replace(/\.uhm$/i, '.wav');
+    a.download = currentFileName().replace(/\.uhm$/i, '') + '.wav';
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    say(`Downloaded ${a.download} (48 kHz 32-bit float)`);
+    const tonverkNote = frames.length > 64 ? ' (set Frames <= 64 for Tonverk)' : '';
+    say(`Downloaded ${a.download}${tonverkNote}`);
   }));
   $('[data-copy]').addEventListener('click', () => gatedExport(async () => {
     try { await navigator.clipboard.writeText(currentScript); say('Script copied'); }
