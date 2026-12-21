@@ -4,10 +4,16 @@ import Cover from '../../components/Cover.astro';
 import packs from '../../data/packs.json';
 import { packsIndexJsonLd } from '../../lib/zebra3-themes-seo.js';
 
+const packMeta = {
+  'zebra3-themes-vol1': { isNew: true, pills: ['13 themes', '1 free theme'] },
+  'chordspeak-tonverk': { isNew: false, pills: ['64 wavetables', 'Serum · Vital · Bitwig'] },
+};
+
 const listings = packs.map((p) => ({
   p,
   href: `/packs/${p.slug}/`,
   label: p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($10)' : `Preview & buy (${p.price})`,
+  meta: packMeta[p.slug] || { isNew: false, pills: [] },
 }));
 ---
 <Base
@@ -18,10 +24,15 @@ const listings = packs.map((p) => ({
 >
   <h1>Packs</h1>
   <p class="note">Themes for u-he Zebra 3, and sounds for the Elektron Tonverk.</p>
-  <ul class="packlist">{listings.map(({ p, href, label }) => (
+  <ul class="packlist">{listings.map(({ p, href, label, meta }) => (
     <li>
       <a href={href} class="pl-cover"><Cover p={p} size="sm" /></a>
-      <div>
+      <div class="pl-body">
+        <div class="pl-meta">
+          {p.platform && <span class="pl-platform">{p.platform}</span>}
+          {meta.isNew && <span class="pl-pill solid">New</span>}
+          {meta.pills.map((pill) => <span class="pl-pill">{pill}</span>)}
+        </div>
         <a class="pl-title" href={href}>{p.title}</a>
         <p>{p.subtitle}</p>
       </div>
@@ -42,6 +53,46 @@ const listings = packs.map((p) => ({
   }
   .packlist :global(.cover.sm) {
     padding: 0;
+  }
+  .pl-body {
+    min-width: 0;
+  }
+  .pl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0;
+  }
+  .pl-platform {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 0.15rem;
+  }
+  .pl-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .pl-pill.solid {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .pl-body p {
+    margin-top: 0;
   }
   .pl-actions {
     display: flex;

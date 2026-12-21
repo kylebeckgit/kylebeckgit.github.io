@@ -490,3 +490,172 @@ export function waveformMatchPercent(a, b) {
   const rmsSig = Math.max(0.05, Math.sqrt(sigSq / n));
   return Math.max(0, Math.min(100, Math.round((1 - rmsErr / (rmsSig * 1.5)) * 1000) / 10));
 }
+
+// --- Native u-he Zebra 3 Bezier Curve clipboard format (// u-he Bezier Curve) ---
+// Verified against Zebra 3.0.2 Copy output:
+//   // u-he Bezier Curve
+//   // Version 1.0
+//   Curve ID = 1 MorphType = 'Peaks And Valleys'
+//   PX XY = '0/0' OV = '3EBA0CFA/0'
+//   PX XY = '3F000000/3F800000' IV = '3F22F983/3F800000' OV = '3EBA0CFA/0'
+//   PX XY = '3F800000/0' IV = '3F22F983/3F800000'
+//
+// Coordinates are IEEE-754 32-bit hex floats in [0..1] (y=0 bottom, y=1 top).
+// OV and IV are segment-normalized control handles in [0..1] from P0 toward P1.
+
+export const UHE_MORPH_TYPES = [
+  'Peaks And Valleys',
+  'Crossfade',
+  'Point By Point',
+  'Closest X',
+  'Closest X & Y',
+];
+
+const _f32Buf = new ArrayBuffer(4);
+const _f32View = new DataView(_f32Buf);
+
+export function hexToFloat32(hex) {
+  const clean = String(hex || '').trim();
+  if (!clean || clean === '0') return 0;
+  const u = parseInt(clean, 16);
+  if (!Number.isFinite(u)) return 0;
+  _f32View.setUint32(0, u >>> 0, false);
+  const v = _f32View.getFloat32(0, false);
+  return Number.isFinite(v) ? v : 0;
+}
+
+export function float32ToHex(value) {
+  const v = Number.isFinite(value) ? value : 0;
+  if (Math.abs(v) < 1e-7) return '0';
+  _f32View.setFloat32(0, v, false);
+  return _f32View.getUint32(0, false).toString(16).toUpperCase().padStart(8, '0');
+}
+
+function parseHexPair(raw) {
+  const parts = String(raw || '').split('/');
+  return [hexToFloat32(parts[0]), hexToFloat32(parts[1])];
+}
+
+export function isUheBezierText(text) {
+  return /\/\/\s*u-he\s+Bezier\s+Curve/i.test(String(text || '')) || /^\s*PX\s+XY\s*=/m.test(String(text || ''));
+}
+
+/**
+ * Parse Zebra 3's native `// u-he Bezier Curve` clipboard text into internal
+ * Zebra SVG-space cubic Bézier segments (x in [0, widthX], y=100 bottom, y=0 top).
+ */
+export function parseUheBezierToSegments(text, { widthX = 400 } = {}) {
+  const lines = String(text || '').split(/\r?\n/);
+  let morphType = 'Peaks And Valleys';
+  const points = [];
+  for (const line of lines) {
+    const mt = line.match(/MorphType\s*=\s*'([^']+)'/i);
+    if (mt) morphType = mt[1];
+    if (!/^\s*PX\b/i.test(line)) continue;
+    const xy = line.match(/\bXY\s*=\s*'([^']+)'/i);
+    if (!xy) continue;
+    const [x, y] = parseHexPair(xy[1]);
+    const ivMatch = line.match(/\bIV\s*=\s*'([^']+)'/i);
+    const ovMatch = line.match(/\bOV\s*=\s*'([^']+)'/i);
+    points.push({
+      x,
+      y,
+      iv: ivMatch ? parseHexPair(ivMatch[1]) : null,
+      ov: ovMatch ? parseHexPair(ovMatch[1]) : null,
+    });
+  }
+  if (points.length < 2) {
+    return { segments: [], morphType, xMin: 0, xMax: widthX, yMin: 0, yMax: 100 };
+  }
+
+  const segments = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const x0 = p0.x * widthX;
+    const y0 = (1 - p0.y) * 100;
+    const x1 = p1.x * widthX;
+    const y1 = (1 - p1.y) * 100;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const ov = p0.ov || [1 / 3, 1 / 3];
+    const iv = p1.iv || [2 / 3, 2 / 3];
+    segments.push({
+      x0,
+      y0,
+      cx1: x0 + ov[0] * dx,
+      cy1: y0 + ov[1] * dy,
+      cx2: x0 + iv[0] * dx,
+      cy2: y0 + iv[1] * dy,
+      x1,
+      y1,
+    });
+  }
+  const xs = segments.flatMap((s) => [s.x0, s.x1]);
+  const ys = segments.flatMap((s) => [s.y0, s.y1, s.cy1, s.cy2]);
+  return {
+    segments,
+    morphType,
+    xMin: Math.min(...xs),
+    xMax: Math.max(...xs),
+    yMin: Math.min(...ys),
+    yMax: Math.max(...ys),
+  };
+}
+
+/**
+ * Serialize internal Zebra SVG-space cubic Bézier segments into Zebra 3's
+ * native `// u-he Bezier Curve` clipboard text.
+ */
+export function serializeUheBezier(segments, { morphType = 'Peaks And Valleys', curveId = 1, widthX = 400 } = {}) {
+  if (!segments?.length) return '';
+  const span = widthX > 0 ? widthX : Math.max(1e-6, ...segments.map((s) => Math.max(s.x0, s.x1)));
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  // Build ordered anchors with IV (from incoming segment) and OV (for outgoing segment)
+  const anchors = [];
+  for (let i = 0; i < segments.length; i += 1) {
+    const s = segments[i];
+    const dx = s.x1 - s.x0;
+    const dy = s.y1 - s.y0;
+    const ox = Math.abs(dx) > 1e-6 ? clamp((s.cx1 - s.x0) / dx, 0, 1) : 1 / 3;
+    const oy = Math.abs(dy) > 1e-5 ? clamp((s.cy1 - s.y0) / dy, -0.5, 1.5) : 1 / 3;
+    const ix = Math.abs(dx) > 1e-6 ? clamp((s.cx2 - s.x0) / dx, 0, 1) : 2 / 3;
+    const iy = Math.abs(dy) > 1e-5 ? clamp((s.cy2 - s.y0) / dy, -0.5, 1.5) : 2 / 3;
+    if (i === 0) {
+      anchors.push({
+        x: clamp(s.x0 / span, 0, 1),
+        y: clamp(1 - s.y0 / 100, 0, 1),
+        iv: null,
+        ov: [ox, oy],
+      });
+    } else {
+      anchors[anchors.length - 1].ov = [ox, oy];
+    }
+    anchors.push({
+      x: clamp(s.x1 / span, 0, 1),
+      y: clamp(1 - s.y1 / 100, 0, 1),
+      iv: [ix, iy],
+      ov: null,
+    });
+  }
+
+  const lines = [
+    '// u-he Bezier Curve',
+    '// Version 1.0',
+    `Curve ID = ${curveId} MorphType = '${morphType}'`,
+  ];
+  for (const a of anchors) {
+    let line = `PX XY = '${float32ToHex(a.x)}/${float32ToHex(a.y)}'`;
+    if (a.iv) line += ` IV = '${float32ToHex(a.iv[0])}/${float32ToHex(a.iv[1])}'`;
+    if (a.ov) line += ` OV = '${float32ToHex(a.ov[0])}/${float32ToHex(a.ov[1])}'`;
+    lines.push(`${line} `);
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Auto-detect and parse either Zebra 3 CopySVG XML or native `// u-he Bezier Curve` text. */
+export function parseZebraCurve(text, opts = {}) {
+  if (isUheBezierText(text)) return { ...parseUheBezierToSegments(text, opts), format: 'uhe' };
+  return { ...parseSvgToSegments(text), format: 'svg' };
+}

@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitWaveformToBezier, parseSvgToSegments, sampleSegments, serializeZebraSvg, waveformMatchPercent } from './svg.js';
+import {
+  fitWaveformToBezier, float32ToHex, hexToFloat32, parseSvgToSegments, parseUheBezierToSegments,
+  parseZebraCurve, sampleSegments, serializeUheBezier, serializeZebraSvg, waveformMatchPercent,
+} from './svg.js';
 import { euclideanPattern, extractAudioEnvelope, generateMseg } from './mseg.js';
-import { FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, encodeWav32Float, evaluateUhmScript, uhmFrameToZebraSvg, zebraSvgToUhm } from './uhm-bridge.js';
+import {
+  FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, encodeWav32Float, evaluateUhmScript,
+  extractKeyframesForZebra, framesToUhm, parseWavToFrames, resampleFrameCount,
+  uhmFrameToZebraSvg, zebraSvgToUhm,
+} from './uhm-bridge.js';
 
 // Real CopySVG captured directly from u-he Zebra 3's MSEG editor.
 const REAL_ZEBRA3_MSEG_SVG = `<?xml version="1.0" encoding="utf-8"?>
@@ -105,4 +112,86 @@ test('encodeWav32Float produces a valid 32-bit IEEE float mono 48 kHz WAV header
   assert.equal(view.getUint32(24, true), 48000, 'sample rate');
   assert.equal(view.getUint16(34, true), 32, '32-bit depth');
   assert.equal(view.getFloat32(44, true), 0.5);
+});
+
+// Real native `Copy` pastes captured directly from Zebra 3.0.2 OSC 1.
+const REAL_ZEBRA3_UHE_COSINE = `// u-he Bezier Curve
+// Version 1.0
+Curve ID = 1 MorphType = 'Peaks And Valleys'
+PX XY = '0/0' OV = '3EBA0CFA/0' 
+PX XY = '3F000000/3F800000' IV = '3F22F983/3F800000' OV = '3EBA0CFA/0' 
+PX XY = '3F800000/0' IV = '3F22F983/3F800000' `;
+
+const REAL_ZEBRA3_UHE_RAMP = `// u-he Bezier Curve
+// Version 1.0
+Curve ID = 1 MorphType = 'Peaks And Valleys'
+PX XY = '0/3F800000' OV = '3EAAAAAB/3EAAAAAB' 
+PX XY = '3F000000/0' IV = '3EAAAAAB/3EAAAAAB' `;
+
+test('parses and round-trips real Zebra 3 native // u-he Bezier Curve text', () => {
+  assert.equal(hexToFloat32('0'), 0);
+  assert.equal(hexToFloat32('3F000000'), 0.5);
+  assert.equal(hexToFloat32('3F800000'), 1);
+  assert.equal(float32ToHex(0.5), '3F000000');
+  assert.equal(float32ToHex(1), '3F800000');
+
+  const parsed = parseZebraCurve(REAL_ZEBRA3_UHE_COSINE);
+  assert.equal(parsed.format, 'uhe');
+  assert.equal(parsed.morphType, 'Peaks And Valleys');
+  assert.equal(parsed.segments.length, 2);
+  const wave = sampleSegments(parsed.segments, FRAME_SIZE, { mode: 'osc', xStart: 0, xEnd: 400 });
+  assert.ok(wave[0] < -0.95, 'starts at -1');
+  assert.ok(wave[FRAME_SIZE / 2] > 0.95, 'peaks at +1 in middle');
+
+  const serialized = serializeUheBezier(parsed.segments, { morphType: parsed.morphType, widthX: 400 });
+  const reparsed = parseUheBezierToSegments(serialized, { widthX: 400 });
+  const wave2 = sampleSegments(reparsed.segments, FRAME_SIZE, { mode: 'osc', xStart: 0, xEnd: 400 });
+  assert.ok(waveformMatchPercent(wave, wave2) >= 99.5, 'round-trip preserves curve');
+
+  // Direct conversion of two native Zebra 3 curves into a morphing .uhm
+  const morphed = zebraSvgToUhm([REAL_ZEBRA3_UHE_COSINE, REAL_ZEBRA3_UHE_RAMP], { harmonics: 32, numFrames: 16 });
+  assert.match(morphed.script, /Interpolate type=morph/);
+  assert.equal(morphed.renderedFrames.length, 16);
+  // Ideal discontinuous sawtooth at 32 harmonics has ~5% Gibbs energy above harmonic 32
+  assert.ok(morphed.match >= 93, `expected >= 93% match, got ${morphed.match}%`);
+});
+
+test('101-frame Zebra 3 WAV -> morphing .uhm + 64-frame Tonverk WAV round-trip', () => {
+  // Simulate a 101-frame Zebra 3 wavetable export morphing from sine to 3rd harmonic
+  const frames101 = [];
+  for (let f = 0; f < 101; f += 1) {
+    const t = f / 100;
+    const arr = new Float32Array(FRAME_SIZE);
+    for (let i = 0; i < FRAME_SIZE; i += 1) {
+      const ph = (2 * Math.PI * i) / FRAME_SIZE;
+      arr[i] = (1 - t) * Math.sin(ph) + t * Math.sin(3 * ph);
+    }
+    frames101.push(arr);
+  }
+  const wavBytes = encodeWav32Float(frames101, 48000);
+  const parsed = parseWavToFrames(wavBytes);
+  assert.equal(parsed.numFrames, 101);
+  assert.equal(parsed.sampleRate, 48000);
+
+  const tonverk64 = resampleFrameCount(parsed.frames, 64);
+  assert.equal(tonverk64.length, 64);
+
+  const uhm = framesToUhm(parsed.frames, { keyframes: 6, harmonics: 16, numFrames: 64 });
+  assert.match(uhm.script, /NumFrames=64/);
+  assert.match(uhm.script, /Interpolate type=morph/);
+  assert.ok(uhm.match >= 96, `expected >= 96% match across 101-frame morph, got ${uhm.match}%`);
+});
+
+test('extractKeyframesForZebra outputs ready-to-paste native Bezier + SVG curves across a .uhm morph', () => {
+  const ev = evaluateUhmScript(UHM_SAMPLES[0].script);
+  const kfs = extractKeyframesForZebra(ev.frames, { keyframeCount: 4, maxAnchors: 16, morphType: 'Crossfade' });
+  assert.equal(kfs.length, 4);
+  assert.equal(kfs[0].positionPct, 0);
+  assert.equal(kfs[3].positionPct, 100);
+  for (const kf of kfs) {
+    assert.match(kf.uhe, /\/\/ u-he Bezier Curve/);
+    assert.match(kf.uhe, /MorphType = 'Crossfade'/);
+    assert.match(kf.svg, /<g id="Curve">/);
+    assert.ok(kf.match >= 90, `kf ${kf.keyIndex} match ${kf.match}%`);
+  }
 });

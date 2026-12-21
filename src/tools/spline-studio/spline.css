@@ -305,3 +305,85 @@
 .sp-dot.fit {
   background: var(--accent);
 }
+
+.sp-kf-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.8rem, 1fr));
+  gap: .5rem;
+}
+
+.sp-kf-strip[hidden] {
+  display: none;
+}
+
+.sp-kf-card {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  padding: .4rem;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+
+.sp-kf-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.sp-kf-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.sp-kf-meta {
+  font-size: .78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-kf-btn {
+  min-height: 2rem;
+  padding: .2rem .45rem;
+  font-size: .82rem;
+}
+
+.sp-kf-btn.is-copied {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.sp-stack-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.sp-stack-chip .sp-del {
+  min-width: 2rem;
+  padding: .2rem .45rem;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.sp-wav-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: .9rem;
+}
+
+.sp-wav-banner[hidden] {
+  display: none;
+}

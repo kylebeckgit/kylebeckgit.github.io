@@ -2,7 +2,10 @@
 // Self-contained DSP (radix-2 FFT + safe .uhm expression evaluator) so this module has zero
 // cross-dependencies with other tools.
 
-import { fitWaveformToBezier, parseSvgToSegments, sampleSegments, serializeZebraSvg, waveformMatchPercent } from './svg.js';
+import {
+  fitWaveformToBezier, parseZebraCurve, sampleSegments,
+  serializeUheBezier, serializeZebraSvg, waveformMatchPercent,
+} from './svg.js';
 
 export const FRAME_SIZE = 2048;
 
@@ -459,13 +462,43 @@ export function evaluateUhmScript(script) {
   return { info, numFrames, frames };
 }
 
-/** Convert one frame from a .uhm evaluation into a Zebra 3 Oscillator SVG spline + fidelity metrics. */
-export function uhmFrameToZebraSvg(frame, { maxAnchors = 16, smooth = 0 } = {}) {
+/** Convert one frame from a .uhm evaluation into Zebra 3 Oscillator SVG + native u-he Bezier Curve. */
+export function uhmFrameToZebraSvg(frame, { maxAnchors = 16, smooth = 0, morphType = 'Peaks And Valleys', curveId = 1 } = {}) {
   const segments = fitWaveformToBezier(frame, { maxAnchors, mode: 'osc', smooth });
   const svg = serializeZebraSvg(segments);
+  const uhe = serializeUheBezier(segments, { morphType, curveId, widthX: 400 });
   const resampled = sampleSegments(segments, frame.length, { mode: 'osc', xStart: 0, xEnd: 400 });
   const match = waveformMatchPercent(frame, resampled);
-  return { segments, svg, resampled, match, anchorCount: segments.length + 1 };
+  return { segments, svg, uhe, resampled, match, anchorCount: segments.length + 1 };
+}
+
+/**
+ * Extract K evenly spaced keyframes across an entire wavetable movement (.uhm or .wav),
+ * returning ready-to-paste Zebra 3 native Bezier + SVG curves for each keyframe.
+ */
+export function extractKeyframesForZebra(frames, {
+  keyframeCount = 4,
+  maxAnchors = 16,
+  smooth = 0,
+  morphType = 'Peaks And Valleys',
+} = {}) {
+  if (!frames?.length) return [];
+  const total = frames.length;
+  const k = Math.max(1, Math.min(total, Math.min(16, Math.round(keyframeCount))));
+  const out = [];
+  for (let i = 0; i < k; i += 1) {
+    const frameIndex = k === 1 ? 0 : Math.round((i / (k - 1)) * (total - 1));
+    const positionPct = k === 1 ? 0 : Math.round((i / (k - 1)) * 100);
+    const fit = uhmFrameToZebraSvg(frames[frameIndex], { maxAnchors, smooth, morphType, curveId: i + 1 });
+    out.push({
+      keyIndex: i,
+      frameIndex,
+      positionPct,
+      original: frames[frameIndex],
+      ...fit,
+    });
+  }
+  return out;
 }
 
 /** Extract harmonic cosine/sine coefficients (a_k, b_k) from a 2048-sample periodic frame. */
@@ -492,87 +525,226 @@ function fmt4(n) {
   return (Math.abs(n) < 5e-5 ? 0 : n).toFixed(4);
 }
 
-/**
- * Convert one or more Zebra 3 Oscillator SVGs into a clean Hive 2 .uhm script.
- * Preserves both harmonic magnitudes AND phases so the waveform shape matches closely.
- */
-export function zebraSvgToUhm(svgInput, { harmonics = 32, numFrames = 16, name = 'Zebra 3 Spline' } = {}) {
-  const inputs = Array.isArray(svgInput) ? svgInput : [svgInput];
-  const parsedFrames = [];
-  for (const text of inputs) {
-    const { segments } = parseSvgToSegments(text);
-    if (!segments.length) continue;
-    const wave = sampleSegments(segments, FRAME_SIZE, { mode: 'osc' });
-    parsedFrames.push({ segments, wave, harmonics: extractHarmonics(wave, harmonics) });
+function normalizeFrame(raw) {
+  const out = new Float32Array(raw.length);
+  let mean = 0;
+  for (let i = 0; i < raw.length; i += 1) mean += raw[i];
+  mean /= raw.length || 1;
+  let peak = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    out[i] = raw[i] - mean;
+    peak = Math.max(peak, Math.abs(out[i]));
   }
-  if (!parsedFrames.length) {
-    throw new Error('Paste a valid Zebra 3 SVG curve first.');
+  if (peak > 1e-8) {
+    for (let i = 0; i < out.length; i += 1) out[i] /= peak;
   }
+  return out;
+}
 
-  const safeName = String(name || 'Zebra 3 Spline').replace(/"/g, '').trim() || 'Zebra 3 Spline';
+/**
+ * Convert an array of wavetable frames (e.g. from Zebra 3's 101-frame .wav export
+ * or multiple pasted Zebra 3 curves) into a morphing Hive 2 .uhm script.
+ */
+export function framesToUhm(frames, {
+  keyframes = 8,
+  harmonics = 28,
+  numFrames = 64,
+  name = 'Zebra 3 Morph',
+} = {}) {
+  if (!frames?.length) throw new Error('No wavetable frames to convert.');
+  const total = frames.length;
+  const targetFrames = Math.max(1, Math.min(256, Math.round(numFrames)));
+  const kCount = total === 1 ? 1 : Math.max(2, Math.min(total, Math.min(16, Math.round(keyframes))));
+  const safeName = String(name || 'Zebra 3 Morph').replace(/"/g, '').trim() || 'Zebra 3 Morph';
+
   const lines = [
-    `Info "${safeName} — converted from Zebra 3 SVG"`,
-    `NumFrames=${Math.max(1, Math.min(256, Math.round(numFrames)))}`,
+    `Info "${safeName} — converted from Zebra 3"`,
+    `NumFrames=${targetFrames}`,
   ];
 
-  if (parsedFrames.length === 1) {
-    const active = parsedFrames[0].harmonics.filter((h) => h.amp >= 0.0025);
-    const kept = active.length ? active : parsedFrames[0].harmonics.slice(0, 1);
-    lines.push('Wave "0"');
+  const pickedOrig = [];
+  for (let idx = 0; idx < kCount; idx += 1) {
+    const srcIdx = kCount === 1 ? 0 : Math.round((idx / (kCount - 1)) * (total - 1));
+    const dstIdx = kCount === 1 ? 0 : Math.round((idx / (kCount - 1)) * (targetFrames - 1));
+    const norm = normalizeFrame(frames[srcIdx]);
+    pickedOrig.push({ dstIdx, norm });
+    const list = extractHarmonics(norm, harmonics);
+    const active = list.filter((h) => h.amp >= 0.003);
+    const kept = active.length ? active : list.slice(0, 1);
+    const scope = kCount === 1 ? '' : ` start=${dstIdx} end=${dstIdx}`;
+    lines.push(`Wave${scope} "0"`);
     for (let i = 0; i < kept.length; i += 4) {
       const chunk = kept.slice(i, i + 4).map((h) => {
         const sign = h.phi >= 0 ? '+' : '-';
         return `${fmt4(h.amp)}*sin(2*pi*${h.k}*phase${sign}${fmt4(Math.abs(h.phi))})`;
       });
-      lines.push(`Wave blend=add "${chunk.join(' + ')}"`);
+      lines.push(`Wave${scope} blend=add "${chunk.join(' + ')}"`);
     }
-    lines.push('Normalize metric=peak base=each');
-  } else {
-    // Multi-frame morph across uploaded SVGs
-    const nKey = parsedFrames.length;
-    const totalFrames = Math.max(nKey, Math.min(256, Math.round(numFrames)));
-    lines[1] = `NumFrames=${totalFrames}`;
-    for (let idx = 0; idx < nKey; idx += 1) {
-      const targetFrame = Math.round((idx / (nKey - 1)) * (totalFrames - 1));
-      const active = parsedFrames[idx].harmonics.filter((h) => h.amp >= 0.0025);
-      const kept = active.length ? active : parsedFrames[idx].harmonics.slice(0, 1);
-      lines.push(`Wave start=${targetFrame} end=${targetFrame} "0"`);
-      for (let i = 0; i < kept.length; i += 4) {
-        const chunk = kept.slice(i, i + 4).map((h) => {
-          const sign = h.phi >= 0 ? '+' : '-';
-          return `${fmt4(h.amp)}*sin(2*pi*${h.k}*phase${sign}${fmt4(Math.abs(h.phi))})`;
-        });
-        lines.push(`Wave start=${targetFrame} end=${targetFrame} blend=add "${chunk.join(' + ')}"`);
-      }
-    }
-    lines.push('Interpolate type=morph');
-    lines.push('Normalize metric=peak base=each');
   }
+  if (kCount > 1) lines.push('Interpolate type=morph');
+  lines.push('Normalize metric=peak base=each');
 
   const script = lines.join('\n') + '\n';
   const rendered = evaluateUhmScript(script);
-  // Normalize the original curve (DC-removed + peak-normalized) to match Hive's Normalize output
-  const rawWave = parsedFrames[0].wave;
-  const origNorm = new Float32Array(rawWave.length);
-  let mean = 0;
-  for (let i = 0; i < rawWave.length; i += 1) mean += rawWave[i];
-  mean /= rawWave.length;
-  let peak = 0;
-  for (let i = 0; i < rawWave.length; i += 1) {
-    origNorm[i] = rawWave[i] - mean;
-    peak = Math.max(peak, Math.abs(origNorm[i]));
+  let matchSum = 0;
+  for (const p of pickedOrig) {
+    matchSum += waveformMatchPercent(p.norm, rendered.frames[p.dstIdx]);
   }
-  if (peak > 1e-8) {
-    for (let i = 0; i < origNorm.length; i += 1) origNorm[i] /= peak;
-  }
-  const match = waveformMatchPercent(origNorm, rendered.frames[0]);
+  const match = Math.round((matchSum / pickedOrig.length) * 10) / 10;
+  const origResampled = resampleFrameCount(frames.map(normalizeFrame), targetFrames);
   return {
     script,
-    originalWave: origNorm,
+    originalFrames: origResampled,
+    originalWave: origResampled[0],
     renderedFrames: rendered.frames,
     match,
     harmonicCount: harmonics,
+    keyframeCount: kCount,
   };
+}
+
+/**
+ * Convert one or more Zebra 3 Oscillator curves (CopySVG OR native `// u-he Bezier Curve`)
+ * into a clean Hive 2 .uhm script.
+ */
+export function zebraSvgToUhm(curveInput, { harmonics = 32, numFrames = 16, name = 'Zebra 3 Spline' } = {}) {
+  const inputs = Array.isArray(curveInput) ? curveInput : [curveInput];
+  const waves = [];
+  for (const text of inputs) {
+    const { segments } = parseZebraCurve(text);
+    if (!segments.length) continue;
+    waves.push(sampleSegments(segments, FRAME_SIZE, { mode: 'osc' }));
+  }
+  if (!waves.length) {
+    throw new Error('Paste a valid Zebra 3 curve (Copy or CopySVG) first.');
+  }
+  return framesToUhm(waves, {
+    keyframes: waves.length,
+    harmonics,
+    numFrames,
+    name,
+  });
+}
+
+/**
+ * Resample an array of wavetable frames to an exact target frame count (e.g. Zebra 3's
+ * 101-frame export -> 64 frames for Elektron Tonverk Wavefinder).
+ */
+export function resampleFrameCount(frames, targetCount = 64) {
+  if (!frames?.length) return [];
+  const k = Math.max(1, Math.min(256, Math.round(targetCount)));
+  if (frames.length === k) return frames.map((f) => new Float32Array(f));
+  if (frames.length === 1) return Array.from({ length: k }, () => new Float32Array(frames[0]));
+  const len = frames[0].length;
+  const out = [];
+  for (let i = 0; i < k; i += 1) {
+    const pos = k === 1 ? 0 : (i / (k - 1)) * (frames.length - 1);
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(frames.length - 1, i0 + 1);
+    const t = pos - i0;
+    const frame = new Float32Array(len);
+    const a = frames[i0];
+    const b = frames[i1];
+    for (let s = 0; s < len; s += 1) frame[s] = a[s] * (1 - t) + b[s] * t;
+    out.push(frame);
+  }
+  return out;
+}
+
+/**
+ * Pure-JS RIFF WAV parser supporting 16-bit PCM, 24-bit PCM, 32-bit PCM, and 32-bit IEEE float
+ * (mono or stereo), sliced into equal-length wavetable frames (default 2048 samples/frame).
+ */
+export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (bytes.byteLength < 44) throw new Error('WAV file is too short.');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const str4 = (off) => String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+  if (str4(0) !== 'RIFF' || str4(8) !== 'WAVE') throw new Error('Not a valid RIFF/WAVE file.');
+
+  let fmtTag = 1;
+  let channels = 1;
+  let sampleRate = 48000;
+  let bitsPerSample = 16;
+  let dataOffset = -1;
+  let dataBytes = 0;
+
+  let pos = 12;
+  while (pos + 8 <= bytes.byteLength) {
+    const id = str4(pos);
+    const size = view.getUint32(pos + 4, true);
+    const chunkStart = pos + 8;
+    if (id === 'fmt ' && size >= 16) {
+      fmtTag = view.getUint16(chunkStart, true);
+      channels = view.getUint16(chunkStart + 2, true);
+      sampleRate = view.getUint32(chunkStart + 4, true);
+      bitsPerSample = view.getUint16(chunkStart + 14, true);
+      // Handle WAVE_FORMAT_EXTENSIBLE (0xFFFE): real subformat is first 2 bytes of SubFormat GUID at +24
+      if (fmtTag === 0xFFFE && size >= 40) {
+        fmtTag = view.getUint16(chunkStart + 24, true);
+      }
+    } else if (id === 'data') {
+      dataOffset = chunkStart;
+      dataBytes = Math.min(size, bytes.byteLength - chunkStart);
+      break;
+    }
+    pos = chunkStart + size + (size % 2);
+  }
+  if (dataOffset < 0 || dataBytes <= 0) throw new Error('WAV file has no audio data chunk.');
+
+  const bytesPerSample = bitsPerSample / 8;
+  const frameStride = bytesPerSample * channels;
+  const sampleCount = Math.floor(dataBytes / frameStride);
+  if (sampleCount < 64) throw new Error('WAV file has too few samples for a wavetable.');
+
+  const mono = new Float32Array(sampleCount);
+  for (let i = 0; i < sampleCount; i += 1) {
+    let sum = 0;
+    for (let ch = 0; ch < channels; ch += 1) {
+      const off = dataOffset + i * frameStride + ch * bytesPerSample;
+      let v = 0;
+      if (fmtTag === 3 && bitsPerSample === 32) {
+        v = view.getFloat32(off, true);
+      } else if (fmtTag === 1 && bitsPerSample === 16) {
+        v = view.getInt16(off, true) / 32768;
+      } else if (fmtTag === 1 && bitsPerSample === 24) {
+        let s = bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16);
+        if (s & 0x800000) s |= 0xFF000000;
+        v = s / 8388608;
+      } else if (fmtTag === 1 && bitsPerSample === 32) {
+        v = view.getInt32(off, true) / 2147483648;
+      } else {
+        throw new Error(`Unsupported WAV format (tag ${fmtTag}, ${bitsPerSample}-bit).`);
+      }
+      sum += Number.isFinite(v) ? v : 0;
+    }
+    mono[i] = sum / channels;
+  }
+
+  // Detect frame size: prefer 2048 if evenly divisible or >= 2048 samples, else 1024/512/256
+  let fSize = frameSize;
+  if (sampleCount < fSize) {
+    fSize = [1024, 512, 256, 128].find((s) => sampleCount >= s) || sampleCount;
+  }
+  const numFrames = Math.max(1, Math.min(256, Math.floor(sampleCount / fSize)));
+  const frames = [];
+  for (let f = 0; f < numFrames; f += 1) {
+    const slice = new Float32Array(FRAME_SIZE);
+    const start = f * fSize;
+    if (fSize === FRAME_SIZE) {
+      for (let i = 0; i < FRAME_SIZE; i += 1) slice[i] = mono[start + i];
+    } else {
+      for (let i = 0; i < FRAME_SIZE; i += 1) {
+        const p = (i / FRAME_SIZE) * fSize;
+        const i0 = Math.floor(p);
+        const i1 = (i0 + 1) % fSize;
+        const t = p - i0;
+        slice[i] = mono[start + i0] * (1 - t) + mono[start + i1] * t;
+      }
+    }
+    frames.push(slice);
+  }
+  return { frames, sampleRate, frameSize: fSize, numFrames };
 }
 
 /**

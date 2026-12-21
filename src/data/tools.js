@@ -12,11 +12,11 @@ export const tools = [
     slug: 'zebra-spline-studio',
     href: '/tools/zebra-spline-studio/',
     title: 'Zebra 3 Spline Studio',
-    badge: 'Zebra 3 · Hive 2',
+    badge: 'Zebra 3 · Hive 2 · Tonverk',
     kind: 'spline',
     isNew: true,
     publicHome: true,
-    description: 'Generate MSEG modulation curves for Zebra 3, and convert between Hive 2 .uhm wavetables and Zebra 3 splines.',
+    description: '1-click MSEG curves for Zebra 3, Zebra 3 wavetable exports to Hive 2 .uhm / 64-frame Tonverk .wav, and .uhm-to-spline keyframes.',
   },
   {
     slug: 'uhm-generator',
