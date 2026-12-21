@@ -61,11 +61,29 @@
 #uhm-app button.btn.solid:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
 #uhm-app :is(button, input, textarea, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* AI multi-technique composer */
+/* AI multi-technique composer + Audio -> Wavetable tabs */
 #uhm-app .uhm-ai {
   padding: .8rem .9rem .9rem;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg) 35%, var(--card));
+}
+#uhm-app .uhm-ai-tabs {
+  display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .7rem;
+}
+#uhm-app [data-ai-pane][hidden] { display: none; }
+#uhm-app .uhm-asrc-opts {
+  display: flex; flex-wrap: wrap; align-items: end; gap: .55rem .85rem;
+  padding-top: .4rem; border-top: 1px solid var(--line);
+}
+#uhm-app .uhm-asrc-field {
+  display: flex; flex-direction: column; gap: .2rem;
+  font-size: .82rem; color: var(--muted);
+}
+#uhm-app .uhm-asrc-field input[type="number"] {
+  box-sizing: border-box; width: 6.5rem; min-height: var(--ctl-h);
+  padding: 0 .5rem; border: 1px solid var(--ctl-line); border-radius: 3px;
+  background: var(--card); color: var(--fg);
+  font-family: var(--body); font-size: .86rem; font-variant-numeric: tabular-nums;
 }
 #uhm-app .uhm-ai-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .35rem; }
 #uhm-app .uhm-ai-head .uhm-h { margin: 0; }
@@ -126,6 +144,7 @@
 @media (min-width: 640px) { #uhm-app .uhm-canvases { grid-template-columns: 1fr 1fr; } }
 #uhm-app figure { margin: 0; min-width: 0; }
 #uhm-app canvas { display: block; width: 100%; height: 220px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; }
+#uhm-app canvas.asrc-wave { height: 84px; background: var(--card); }
 #uhm-app figcaption { color: var(--muted); font-size: .82rem; margin-top: .3rem; }
 #uhm-app figcaption output { color: var(--fg); font-weight: 600; }
 

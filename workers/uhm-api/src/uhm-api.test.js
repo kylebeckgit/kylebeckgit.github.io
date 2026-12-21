@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { signMemberToken, SITE_MEMBER_PRODUCT_IDS } from '../../../src/tools/zebra-theme/entitlement.js';
 import { LLM_EXAMPLES } from '../../../src/tools/uhm-generator/samples.js';
 import { handle } from './index.js';
-import { memoryLedger, takeUhmLlmFrom, UHM_MEMBER_DAILY, UHM_IP_DAILY } from './ledger.js';
+import {
+  memoryLedger, takeUhmLlmFrom, takeLyriaFrom,
+  UHM_MEMBER_DAILY, UHM_IP_DAILY, LYRIA_MEMBER_DAILY, LYRIA_IP_DAILY,
+} from './ledger.js';
+import { buildSourcePrompt, extractLyriaState } from './lyria.js';
 
 const CFG = {
   server: 'sandbox',
@@ -157,4 +161,128 @@ test('UhmLedger enforces 50/member and 60/IP daily rate limits', () => {
   const overIp = takeUhmLlmFrom(map, { ip: '198.51.100.1', day: '2026-12-21', customerId: 'cus_B' });
   assert.equal(overIp.ok, false);
   assert.equal(overIp.reason, 'ip');
+});
+
+
+function lyriaPost(body, { origin = 'https://kyle-beck.com', ip = '203.0.113.19' } = {}) {
+  return new Request('https://uhm-api.kyle-beck.com/lyria', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin, 'cf-connecting-ip': ip },
+    body: JSON.stringify(body),
+  });
+}
+
+function lyriaPollReq(id, token, { origin = 'https://kyle-beck.com' } = {}) {
+  const headers = { Origin: origin };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return new Request(`https://uhm-api.kyle-beck.com/lyria/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    headers,
+  });
+}
+
+test('GET /config reports Lyria 4 readiness and separate daily limits', async () => {
+  const res = await handle(new Request('https://uhm-api.kyle-beck.com/config', {
+    headers: { Origin: 'https://kyle-beck.com' },
+  }), { env: ENV, cfg: CFG, ledger: memoryLedger() });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.lyria.ready, true);
+  assert.equal(body.lyria.model, 'lyria-4');
+  assert.equal(body.lyria.limits.memberPerDay, LYRIA_MEMBER_DAILY);
+  assert.equal(body.lyria.limits.ipPerDay, LYRIA_IP_DAILY);
+});
+
+test('POST /lyria enforces membership and starts async background generation + GET /lyria/:id polls to audio', async () => {
+  const tok = await memberToken();
+  const seenRequests = [];
+  const fakeAudioB64 = Buffer.from('RIFFfakewavdata').toString('base64');
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    seenRequests.push({ url: u, method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
+    if (u.includes('/customers/')) {
+      return new Response(JSON.stringify({
+        id: 'cus_42',
+        active_subscriptions: [{ id: 'sub_1', product_id: SITE_MEMBER_PRODUCT_IDS[0], status: 'active' }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.endsWith('/v1beta/interactions') && init.method === 'POST') {
+      return new Response(JSON.stringify({
+        id: 'inter_abc_123',
+        status: 'in_progress',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.endsWith('/v1beta/interactions/inter_abc_123')) {
+      return new Response(JSON.stringify({
+        id: 'inter_abc_123',
+        status: 'completed',
+        output_audio: { data: fakeAudioB64, mime_type: 'audio/wav' },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const ledger = memoryLedger();
+
+  // Unauthenticated refused
+  const unauth = await handle(lyriaPost({ prompt: 'bowed bronze bell', target: 'modal' }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(unauth.status, 403);
+  assert.equal((await unauth.json()).error, 'member_required');
+
+  // Authenticated member starts generation -> 202 in_progress
+  const startRes = await handle(lyriaPost({ prompt: 'bowed bronze bell', target: 'modal', memberToken: tok }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(startRes.status, 202);
+  const startBody = await startRes.json();
+  assert.equal(startBody.status, 'in_progress');
+  assert.equal(startBody.interactionId, 'inter_abc_123');
+  assert.equal(startBody.remaining, LYRIA_MEMBER_DAILY - 1);
+
+  const postCall = seenRequests.find((r) => r.url.endsWith('/v1beta/interactions'));
+  assert.equal(postCall.body.model, 'lyria-4');
+  assert.equal(postCall.body.background, true);
+  assert.equal(postCall.body.store, true);
+  assert.match(postCall.body.input, /modal resynthesis/i);
+  assert.match(postCall.body.input, /bowed bronze bell/i);
+
+  // Polling without token fails
+  const unauthPoll = await handle(lyriaPollReq('inter_abc_123', ''), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(unauthPoll.status, 403);
+
+  // Polling with signed member token succeeds without hitting Polar again
+  const polarCallsBefore = seenRequests.filter((r) => r.url.includes('/customers/')).length;
+  const pollRes = await handle(lyriaPollReq('inter_abc_123', tok), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(pollRes.status, 200);
+  const pollBody = await pollRes.json();
+  assert.equal(pollBody.status, 'completed');
+  assert.equal(pollBody.audioBase64, fakeAudioB64);
+  assert.equal(pollBody.mimeType, 'audio/wav');
+  assert.equal(seenRequests.filter((r) => r.url.includes('/customers/')).length, polarCallsBefore);
+});
+
+test('POST /lyria supports previousInteractionId iterative edits and separate daily quota from UHM LLM', async () => {
+  const map = new Map();
+  for (let i = 0; i < LYRIA_MEMBER_DAILY; i++) {
+    const ok = takeLyriaFrom(map, { ip: '198.51.100.7', day: '2026-12-21', customerId: 'cus_L' });
+    assert.equal(ok.ok, true);
+  }
+  const over = takeLyriaFrom(map, { ip: '198.51.100.7', day: '2026-12-21', customerId: 'cus_L' });
+  assert.equal(over.ok, false);
+  assert.equal(over.reason, 'member');
+
+  // Text-LLM .uhm quota is completely separate from Lyria quota
+  const llmStillOk = takeUhmLlmFrom(map, { ip: '198.51.100.7', day: '2026-12-21', customerId: 'cus_L' });
+  assert.equal(llmStillOk.ok, true);
+
+  // Prompt shaping and alternative Gemini output shapes
+  assert.match(buildSourcePrompt('warmer overtones', 'wavetable', { isEdit: true }), /warmer overtones/i);
+  const parsed = extractLyriaState({
+    id: 'interactions/xyz_99',
+    status: 'completed',
+    outputs: [{ inline_data: { mime_type: 'audio/mpeg', data: 'QUJD' } }],
+  });
+  assert.equal(parsed.status, 'completed');
+  assert.equal(parsed.interactionId, 'xyz_99');
+  assert.equal(parsed.audioBase64, 'QUJD');
+  assert.equal(parsed.mimeType, 'audio/mpeg');
 });

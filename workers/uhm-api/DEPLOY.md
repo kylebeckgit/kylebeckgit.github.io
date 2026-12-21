@@ -4,8 +4,10 @@ Cloudflare Worker for the Hive 2 `.uhm` wavetable generator's members-only multi
 
 ## What it does
 - Verifies signed `memberToken` values issued by `https://members.kyle-beck.com/session` against `MEMBER_TOKEN_SECRET`, then confirms an active Polar membership (`POLAR_MEMBER_PRODUCT_IDS`).
-- Enforces daily UTC rate limits in the `UhmLedger` Durable Object (`50` generations/day per member, `60` generations/day per IP).
-- Calls Gemini (`gemini-3.1-flash-lite`) via its OpenAI-compatible chat endpoint, validates and renders every generated `.uhm` script (`<= 800` chars/line, ASCII only, no `Import`/`Export`, non-silent finite frames), and runs one automatic repair pass if validation fails.
+- Enforces daily UTC rate limits in the `UhmLedger` Durable Object:
+  - `POST /generate` (Hive 2 `.uhm` LLM): `50` generations/day per member, `60`/day per IP.
+  - `POST /lyria` + `GET /lyria/:id` (Google Lyria 4 source audio for Modal Resonator Suite & Hive 2 resynthesis, \$0.10/call): `10` generations/day per member, `15`/day per IP (configurable via `LYRIA_MEMBER_DAILY` / `LYRIA_IP_DAILY`).
+- Calls Gemini (`gemini-3.1-flash-lite`) for `.uhm` scripts and `lyria-4` via the `v1beta/interactions` API (using `LYRIA_API_KEY`, falling back to `LLM_API_KEY`).
 
 ## Secrets to set before deploying
 Run from `workers/uhm-api/`:

@@ -1664,8 +1664,56 @@ export function mount(root) {
     return true;
   }
 
+  function analyzeAudioSlice({ samples, sampleRate, title = '', fundamental = '', thresholdDb = 40, maxPartials = 64 } = {}) {
+    const requested = parseRoot(fundamental);
+    const result = analyzeSamples(samples, sampleRate, {
+      fundamental: requested || undefined,
+      thresholdDb: Number.isFinite(Number(thresholdDb)) ? Number(thresholdDb) : 40,
+      maxPartials: Number.isFinite(Number(maxPartials)) ? Number(maxPartials) : 64,
+    });
+    pushHistory();
+    adopt(result.partials, true);
+    state.rootHz = result.fundamental;
+    state.rootConfidence = result.confidence;
+    state.rootManual = result.confidence === 'set';
+    render();
+    pushModes();
+    showRoot();
+    const cleanTitle = String(title || '').trim();
+    state.profileName = cleanTitle || 'From audio';
+    const nameInput = root.querySelector('[data-name]');
+    if (nameInput) nameInput.value = state.profileName;
+    root.dispatchEvent(new Event('change', { bubbles: true }));
+    return result;
+  }
+
+  async function setExciterSamples(samples, sampleRate) {
+    await ensureAudio(state);
+    const resampled = normalizePeak(resampleMono(samples, sampleRate, state.audio.sampleRate));
+    const capped = resampled.length > state.audio.sampleRate * 20
+      ? resampled.slice(0, Math.floor(state.audio.sampleRate * 20))
+      : resampled;
+    state.file = capped;
+    if (state.node) {
+      const copy = new Float32Array(capped);
+      state.node.port.postMessage({ type: 'file', buffer: copy.buffer }, [copy.buffer]);
+    }
+    const exciterSel = root.querySelector('[data-exciter]');
+    if (exciterSel && exciterSel.value !== 'file') {
+      exciterSel.value = 'file';
+      exciterSel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return capped.length / state.audio.sampleRate;
+  }
+
   return {
     receiveHandoff,
+    analyzeAudioSlice,
+    setExciterSamples,
+    shiftRootOctave: (delta) => {
+      shiftOctave(delta);
+      return state.rootHz ? { hz: state.rootHz, note: frequencyToNote(state.rootHz) } : null;
+    },
     snapshotState,
     restoreState,
     currentName: () => root.querySelector('[data-name]')?.value || state.profileName || '',

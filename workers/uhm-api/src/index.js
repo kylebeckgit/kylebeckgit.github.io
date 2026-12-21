@@ -1,7 +1,11 @@
 /**
- * Hive 2 .uhm multi-technique AI generator Worker (uhm-api.kyle-beck.com).
+ * Sound-design AI Worker (uhm-api.kyle-beck.com):
+ * - POST /generate    : Hive 2 .uhm multi-technique LLM composer
+ * - POST /lyria       : Google Lyria 4 sound-design source audio generator (for Modal & Hive 2 resynthesis)
+ * - GET  /lyria/:id   : Poll an async Lyria 4 generation until 48 kHz audio is ready
+ *
  * Verifies site membership tokens against Polar active subscriptions and
- * enforces daily rate limits in the UhmLedger Durable Object.
+ * enforces separate daily rate limits in the UhmLedger Durable Object.
  */
 
 import {
@@ -11,12 +15,20 @@ import {
 } from '../../../src/tools/zebra-theme/entitlement.js';
 import { polarFetch } from '../../zebra-theme/src/polar.js';
 import {
+  LYRIA_IP_DAILY,
+  LYRIA_MEMBER_DAILY,
   UHM_IP_DAILY,
   UHM_MEMBER_DAILY,
   UhmLedger,
   durableLedger,
 } from './ledger.js';
 import { DEFAULT_LLM_MODEL, generateUhmWithLlm } from './llm.js';
+import {
+  DEFAULT_LYRIA_MODEL,
+  isValidInteractionId,
+  pollLyriaInteraction,
+  startLyriaGeneration,
+} from './lyria.js';
 
 const MEMBERS_URL = 'https://kyle-beck.com/members/';
 
@@ -73,7 +85,7 @@ function json(payload, status, origin) {
 function burstOk(ip) {
   const now = Date.now();
   const recent = (bursts.get(ip) || []).filter((time) => now - time < 60_000);
-  if (recent.length >= 30) return false;
+  if (recent.length >= 60) return false;
   recent.push(now);
   bursts.set(ip, recent);
   return true;
@@ -85,6 +97,12 @@ function utcDay() {
 
 function cleanIp(ip) {
   return String(ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
+}
+
+function bearerToken(request) {
+  const auth = request.headers.get('authorization') || '';
+  const match = /^Bearer\s+(.+)$/i.exec(auth.trim());
+  return match ? match[1].trim() : '';
 }
 
 async function verifyActiveMember(token, cfg, fetchImpl) {
@@ -108,6 +126,12 @@ async function verifyActiveMember(token, cfg, fetchImpl) {
   }
 }
 
+function lyriaLimitsFromEnv(env = {}) {
+  const memberLimit = Number(env.LYRIA_MEMBER_DAILY) > 0 ? Math.floor(Number(env.LYRIA_MEMBER_DAILY)) : LYRIA_MEMBER_DAILY;
+  const ipLimit = Number(env.LYRIA_IP_DAILY) > 0 ? Math.floor(Number(env.LYRIA_IP_DAILY)) : LYRIA_IP_DAILY;
+  return { memberLimit, ipLimit };
+}
+
 export async function handle(request, deps = {}) {
   const origin = request.headers.get('Origin') || '';
   if (origin && !ORIGINS.has(origin)) return new Response('Forbidden', { status: 403 });
@@ -119,10 +143,16 @@ export async function handle(request, deps = {}) {
   const fetchImpl = deps.fetchImpl || fetch;
 
   if (request.method === 'GET' && url.pathname === '/config') {
+    const lyriaLimits = lyriaLimitsFromEnv(env);
     return json({
       ready: Boolean(env.LLM_API_KEY),
       model: env.LLM_MODEL || DEFAULT_LLM_MODEL,
       limits: { memberPerDay: UHM_MEMBER_DAILY, ipPerDay: UHM_IP_DAILY },
+      lyria: {
+        ready: Boolean(env.LYRIA_API_KEY || env.LLM_API_KEY),
+        model: env.LYRIA_MODEL || DEFAULT_LYRIA_MODEL,
+        limits: { memberPerDay: lyriaLimits.memberLimit, ipPerDay: lyriaLimits.ipLimit },
+      },
       membersUrl: MEMBERS_URL,
     }, 200, origin);
   }
@@ -206,6 +236,121 @@ export async function handle(request, deps = {}) {
       frames: result.frames,
       repaired: result.repaired,
       remaining: slot.remaining,
+    }, 200, origin);
+  }
+
+  if (request.method === 'POST' && url.pathname === '/lyria') {
+    const ip = request.headers.get('cf-connecting-ip') || 'local';
+    if (!burstOk(ip)) return json({ error: 'busy', detail: 'Too many requests. Wait a moment and try again.' }, 429, origin);
+
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'json', detail: 'Bad JSON payload.' }, 400, origin); }
+
+    const prompt = String(body?.prompt || '').trim().slice(0, 500);
+    if (prompt.length < 3) {
+      return json({ error: 'prompt', detail: 'Describe the sound source you want in a few words.' }, 400, origin);
+    }
+    const target = body?.target === 'modal' ? 'modal' : 'wavetable';
+    const previousInteractionId = String(body?.previousInteractionId || '').trim();
+    if (previousInteractionId && !isValidInteractionId(previousInteractionId)) {
+      return json({ error: 'bad_interaction', detail: 'Invalid previous generation reference.' }, 400, origin);
+    }
+
+    let member = null;
+    const token = body?.memberToken || bearerToken(request);
+    if (cfg.allowDev && localOrigin(origin)) {
+      member = { customerId: 'dev' };
+    } else {
+      try {
+        member = await verifyActiveMember(token, cfg, fetchImpl);
+      } catch (err) {
+        return json({ error: 'polar', detail: err.message }, 502, origin);
+      }
+    }
+    if (!member) {
+      return json({
+        error: 'member_required',
+        detail: 'Lyria 4 source audio generation is for members. Drop your own audio file for free, or sign in on the Members page.',
+        membersUrl: MEMBERS_URL,
+      }, 403, origin);
+    }
+
+    if (!(env.LYRIA_API_KEY || env.LLM_API_KEY)) {
+      return json({ error: 'lyria_not_configured', detail: 'Lyria 4 audio generation is not configured yet.' }, 503, origin);
+    }
+
+    if (!deps.ledger?.takeLyria) {
+      return json({ error: 'ledger', detail: 'Rate limit ledger unavailable.' }, 500, origin);
+    }
+
+    const { memberLimit, ipLimit } = lyriaLimitsFromEnv(env);
+    let slot;
+    try {
+      slot = await deps.ledger.takeLyria({
+        ip: cleanIp(ip),
+        day: utcDay(),
+        customerId: member.customerId,
+        limit: memberLimit,
+        ipLimit,
+      });
+    } catch {
+      return json({ error: 'ledger', detail: 'Could not check daily limit.' }, 500, origin);
+    }
+    if (!slot?.ok) {
+      return json({
+        error: 'rate_limit',
+        detail: slot?.reason === 'ip'
+          ? 'Daily Lyria 4 limit reached for this network. Try again tomorrow.'
+          : `You reached today's ${memberLimit}-source Lyria 4 limit. You can still scrub your current source or drop local audio for free.`,
+      }, 429, origin);
+    }
+
+    const result = await startLyriaGeneration({ prompt, target, previousInteractionId }, env, fetchImpl);
+    if (!result.ok) {
+      return json({ error: result.error, detail: result.detail }, result.statusCode || 502, origin);
+    }
+
+    return json({
+      status: result.status,
+      interactionId: result.interactionId,
+      audioBase64: result.audioBase64 || undefined,
+      mimeType: result.mimeType || undefined,
+      model: result.model,
+      remaining: slot.remaining,
+    }, result.status === 'completed' ? 200 : 202, origin);
+  }
+
+  const lyriaPoll = request.method === 'GET' ? /^\/lyria\/([^/]+)$/.exec(url.pathname) : null;
+  if (lyriaPoll) {
+    const interactionId = decodeURIComponent(lyriaPoll[1]);
+    if (!isValidInteractionId(interactionId)) {
+      return json({ error: 'bad_interaction', detail: 'Invalid generation id.' }, 400, origin);
+    }
+
+    let authed = false;
+    if (cfg.allowDev && localOrigin(origin)) {
+      authed = true;
+    } else {
+      const token = bearerToken(request) || url.searchParams.get('memberToken') || '';
+      const proof = token && cfg.memberTokenSecret
+        ? await verifyMemberToken(token, cfg.memberTokenSecret)
+        : null;
+      authed = Boolean(proof?.sub);
+    }
+    if (!authed) {
+      return json({ error: 'member_required', detail: 'Sign in on the Members page to check generation status.', membersUrl: MEMBERS_URL }, 403, origin);
+    }
+
+    const result = await pollLyriaInteraction(interactionId, env, fetchImpl);
+    if (!result.ok) {
+      return json({ error: result.error, detail: result.detail }, result.statusCode || 502, origin);
+    }
+    return json({
+      status: result.status,
+      interactionId: result.interactionId || interactionId,
+      audioBase64: result.audioBase64 || undefined,
+      mimeType: result.mimeType || undefined,
+      detail: result.detail || undefined,
     }, 200, origin);
   }
 

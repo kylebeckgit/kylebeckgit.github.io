@@ -4,4 +4,7 @@ MEMBER_TOKEN_SECRET=
 LLM_API_KEY=
 LLM_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
 LLM_MODEL=gemini-3.1-flash-lite
+LYRIA_MODEL=lyria-4
+# Optional: defaults to LLM_API_KEY if unset
+LYRIA_API_KEY=
 ALLOW_DEV_LLM=true

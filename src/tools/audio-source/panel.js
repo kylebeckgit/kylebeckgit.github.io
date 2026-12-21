@@ -1,0 +1,549 @@
+/**
+ * Reusable "Generate Source -> Scrubber -> Resynthesize" browser UI component.
+ * Supports:
+ * - Free local audio drop / file picker (.wav, .mp3, .aiff, .ogg, .m4a)
+ * - Member-gated Lyria 4 source generation + iterative refinement (previousInteractionId)
+ * - Interactive HiDPI waveform scrubber (drag selection window or trim handles, step slices, audition audio)
+ */
+
+import { decodeRecording } from '../modal-preview/analyze.js';
+import {
+  base64ToArrayBuffer,
+  computeWaveformPeaks,
+  mixAudioBufferToMono,
+  sliceAudioWindow,
+} from './resynth.js';
+import { generateLyriaSource } from './client.js';
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export function mountAudioSourcePanel(root, options = {}) {
+  if (!root) return null;
+  const {
+    target = 'wavetable',
+    apiBase = '',
+    membersApi = 'https://members.kyle-beck.com',
+    defaultSliceSec = 3.5,
+    minSliceSec = 0.4,
+    maxSliceSec = 12,
+    chips = [],
+    resynthLabel = 'Resynthesize slice',
+    onResynthesize,
+    onAudioLoaded,
+  } = options;
+
+  const $ = (s) => root.querySelector(s);
+  const promptEl = $('[data-asrc-prompt]');
+  const genBtn = $('[data-asrc-generate]');
+  const cancelBtn = $('[data-asrc-cancel]');
+  const fileInput = $('[data-asrc-file]');
+  const refineRow = $('[data-asrc-refine-row]');
+  const refineInput = $('[data-asrc-refine-input]');
+  const refineBtn = $('[data-asrc-refine-btn]');
+  const scrubber = $('[data-asrc-scrubber]');
+  const metaEl = $('[data-asrc-meta]');
+  const readoutEl = $('[data-asrc-readout]');
+  const canvas = $('[data-asrc-wave]');
+  const playBtn = $('[data-asrc-play]');
+  const prevSliceBtn = $('[data-asrc-prev]');
+  const nextSliceBtn = $('[data-asrc-next]');
+  const autoCheck = $('[data-asrc-auto]');
+  const resynthBtn = $('[data-asrc-resynth]');
+  const statusEl = $('[data-asrc-status]');
+  const chipsWrap = $('[data-asrc-chips]');
+
+  const state = {
+    samples: null,
+    sampleRate: 48000,
+    duration: 0,
+    peaks: [],
+    startSec: 0,
+    endSec: 0,
+    title: '',
+    sourceKind: 'file', // 'file' | 'lyria'
+    interactionId: '',
+    busy: false,
+    abortCtrl: null,
+    audioCtx: null,
+    playNode: null,
+    playStartWall: 0,
+    playOffsetSec: 0,
+    playEndSec: 0,
+    playRaf: 0,
+  };
+
+  function setStatus(text, { memberLink = false } = {}) {
+    if (!statusEl) return;
+    if (!memberLink) {
+      statusEl.textContent = text || '';
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = '/members/';
+    link.textContent = 'Members page';
+    statusEl.replaceChildren(document.createTextNode(`${text} `), link);
+  }
+
+  function ensureAudioCtx() {
+    if (!state.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) throw new Error('This browser cannot decode audio.');
+      state.audioCtx = new AC();
+    }
+    if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+    return state.audioCtx;
+  }
+
+  function stopPreview() {
+    if (state.playNode) {
+      try { state.playNode.stop(); } catch { /* ended */ }
+      try { state.playNode.disconnect(); } catch { /* gone */ }
+      state.playNode = null;
+    }
+    if (state.playRaf) {
+      cancelAnimationFrame(state.playRaf);
+      state.playRaf = 0;
+    }
+    if (playBtn) {
+      playBtn.textContent = 'Play slice';
+      playBtn.setAttribute('aria-pressed', 'false');
+    }
+    drawWaveform();
+  }
+
+  function playPreview() {
+    if (!state.samples) return;
+    if (state.playNode) { stopPreview(); return; }
+    let ctx;
+    try { ctx = ensureAudioCtx(); } catch (err) { setStatus(err.message); return; }
+    const slice = sliceAudioWindow(state.samples, state.sampleRate, state.startSec, state.endSec);
+    const buf = ctx.createBuffer(1, slice.samples.length, slice.sampleRate);
+    buf.getChannelData(0).set(slice.samples);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.85;
+    src.connect(gain).connect(ctx.destination);
+    state.playNode = src;
+    state.playStartWall = ctx.currentTime;
+    state.playOffsetSec = slice.startSec;
+    state.playEndSec = slice.endSec;
+    src.onended = () => {
+      if (state.playNode === src) stopPreview();
+    };
+    src.start();
+    if (playBtn) {
+      playBtn.textContent = 'Stop slice';
+      playBtn.setAttribute('aria-pressed', 'true');
+    }
+    const tick = () => {
+      if (!state.playNode) return;
+      drawWaveform();
+      state.playRaf = requestAnimationFrame(tick);
+    };
+    state.playRaf = requestAnimationFrame(tick);
+  }
+
+  function cssVar(name, fallback) {
+    return getComputedStyle(root).getPropertyValue(name).trim() || fallback;
+  }
+
+  function drawWaveform() {
+    if (!canvas || !state.peaks.length || !(state.duration > 0)) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || 480;
+    const h = canvas.clientHeight || 92;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const card = cssVar('--card', '#fbf8f2');
+    const line = cssVar('--line', '#d8d0c1');
+    const muted = cssVar('--muted', '#6a655c');
+    const accent = cssVar('--accent', '#c13816');
+    const fg = cssVar('--fg', '#1a1916');
+
+    g.fillStyle = card;
+    g.fillRect(0, 0, w, h);
+
+    // Selection window highlight
+    const x0 = (state.startSec / state.duration) * w;
+    const x1 = (state.endSec / state.duration) * w;
+    g.fillStyle = accent;
+    g.globalAlpha = 0.13;
+    g.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+    g.globalAlpha = 1;
+
+    // Center line
+    g.strokeStyle = line;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, h / 2 + 0.5);
+    g.lineTo(w, h / 2 + 0.5);
+    g.stroke();
+
+    // Waveform bars
+    const count = state.peaks.length;
+    const barW = w / count;
+    const mid = h / 2;
+    const amp = h * 0.42;
+    for (let i = 0; i < count; i++) {
+      const bx = i * barW;
+      const t = (i + 0.5) / count;
+      const sec = t * state.duration;
+      const inSlice = sec >= state.startSec && sec <= state.endSec;
+      const p = state.peaks[i];
+      const yTop = mid - p.max * amp;
+      const yBot = mid - p.min * amp;
+      g.fillStyle = inSlice ? accent : muted;
+      g.globalAlpha = inSlice ? 0.92 : 0.35;
+      g.fillRect(bx, yTop, Math.max(1, barW - 0.5), Math.max(1.5, yBot - yTop));
+    }
+    g.globalAlpha = 1;
+
+    // Trim handles
+    g.fillStyle = accent;
+    g.fillRect(x0 - 1.5, 0, 3, h);
+    g.fillRect(x1 - 1.5, 0, 3, h);
+
+    // Handle grips
+    g.fillStyle = fg;
+    g.fillRect(x0 - 3, mid - 12, 6, 24);
+    g.fillRect(x1 - 3, mid - 12, 6, 24);
+
+    // Playhead
+    if (state.playNode && state.audioCtx) {
+      const playSec = state.playOffsetSec + (state.audioCtx.currentTime - state.playStartWall);
+      if (playSec >= state.playOffsetSec && playSec <= state.playEndSec) {
+        const px = (playSec / state.duration) * w;
+        g.strokeStyle = fg;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(px, 0);
+        g.lineTo(px, h);
+        g.stroke();
+      }
+    }
+  }
+
+  function updateReadout() {
+    if (!state.samples) return;
+    if (metaEl) {
+      const badge = state.sourceKind === 'lyria' ? 'Lyria 4' : 'Local file';
+      metaEl.textContent = `${state.title} · ${state.duration.toFixed(1)}s (${badge})`;
+    }
+    if (readoutEl) {
+      const span = state.endSec - state.startSec;
+      readoutEl.textContent = `Slice ${state.startSec.toFixed(2)}s – ${state.endSec.toFixed(2)}s (${span.toFixed(2)}s)`;
+    }
+    if (refineRow) refineRow.hidden = !(state.sourceKind === 'lyria' && state.interactionId);
+  }
+
+  function triggerResynthesize() {
+    if (!state.samples || !onResynthesize) return;
+    try {
+      const slice = sliceAudioWindow(state.samples, state.sampleRate, state.startSec, state.endSec);
+      onResynthesize({
+        ...slice,
+        fullSamples: state.samples,
+        fullDuration: state.duration,
+        title: state.title,
+        sourceKind: state.sourceKind,
+        interactionId: state.interactionId,
+      });
+    } catch (err) {
+      setStatus(err?.message || 'Could not resynthesize this slice.');
+    }
+  }
+
+  function setSlice(nextStart, nextEnd, { resynth = false } = {}) {
+    if (!(state.duration > 0)) return;
+    const minLen = Math.min(minSliceSec, state.duration);
+    const maxLen = Math.min(maxSliceSec, state.duration);
+    let s = clamp(nextStart, 0, Math.max(0, state.duration - minLen));
+    let e = clamp(nextEnd, s + minLen, state.duration);
+    if (e - s > maxLen) e = s + maxLen;
+    state.startSec = s;
+    state.endSec = e;
+    updateReadout();
+    drawWaveform();
+    if (resynth) triggerResynthesize();
+  }
+
+  function loadDecodedAudio({ samples, sampleRate, title, sourceKind = 'file', interactionId = '', autoRun = true }) {
+    stopPreview();
+    state.samples = samples;
+    state.sampleRate = sampleRate;
+    state.duration = samples.length / sampleRate;
+    state.peaks = computeWaveformPeaks(samples, 320);
+    state.title = title || 'Audio source';
+    state.sourceKind = sourceKind;
+    state.interactionId = interactionId;
+
+    // Pick a sensible initial slice near the first energetic region (skip leading silence).
+    let startSec = 0;
+    const step = Math.max(1, Math.floor(sampleRate * 0.05));
+    let maxVal = 0;
+    for (let i = 0; i < samples.length; i += 4) maxVal = Math.max(maxVal, Math.abs(samples[i]));
+    const thresh = maxVal * 0.12;
+    if (thresh > 0) {
+      for (let i = 0; i < samples.length; i += step) {
+        if (Math.abs(samples[i]) >= thresh) {
+          startSec = Math.max(0, (i / sampleRate) - 0.05);
+          break;
+        }
+      }
+    }
+    const span = Math.min(defaultSliceSec, state.duration);
+    if (startSec + span > state.duration) startSec = Math.max(0, state.duration - span);
+    state.startSec = startSec;
+    state.endSec = Math.min(state.duration, startSec + span);
+
+    if (scrubber) scrubber.hidden = false;
+    updateReadout();
+    requestAnimationFrame(drawWaveform);
+    onAudioLoaded?.({
+      samples: state.samples,
+      sampleRate: state.sampleRate,
+      duration: state.duration,
+      title: state.title,
+      sourceKind: state.sourceKind,
+    });
+    if (autoRun) triggerResynthesize();
+  }
+
+  // ---------- Interactive waveform scrubbing (mouse + touch) ----------
+  let dragMode = null; // 'move' | 'left' | 'right' | 'new'
+  let dragAnchorSec = 0;
+  let dragOrigStart = 0;
+  let dragOrigEnd = 0;
+
+  function secFromPointer(event) {
+    const rect = canvas.getBoundingClientRect();
+    const frac = clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    return frac * state.duration;
+  }
+
+  canvas?.addEventListener('pointerdown', (event) => {
+    if (!state.samples || !(state.duration > 0)) return;
+    canvas.setPointerCapture(event.pointerId);
+    const rect = canvas.getBoundingClientRect();
+    const px = event.clientX - rect.left;
+    const x0 = (state.startSec / state.duration) * rect.width;
+    const x1 = (state.endSec / state.duration) * rect.width;
+    const sec = secFromPointer(event);
+    dragAnchorSec = sec;
+    dragOrigStart = state.startSec;
+    dragOrigEnd = state.endSec;
+
+    if (Math.abs(px - x0) <= 12) dragMode = 'left';
+    else if (Math.abs(px - x1) <= 12) dragMode = 'right';
+    else if (px >= x0 && px <= x1) dragMode = 'move';
+    else {
+      // Jump selection window centered at click
+      const span = state.endSec - state.startSec;
+      const nextStart = clamp(sec - span / 2, 0, Math.max(0, state.duration - span));
+      setSlice(nextStart, nextStart + span, { resynth: false });
+      dragMode = 'move';
+      dragAnchorSec = sec;
+      dragOrigStart = state.startSec;
+      dragOrigEnd = state.endSec;
+    }
+  });
+
+  canvas?.addEventListener('pointermove', (event) => {
+    if (!dragMode || !state.samples) return;
+    const sec = secFromPointer(event);
+    const minLen = Math.min(minSliceSec, state.duration);
+    const maxLen = Math.min(maxSliceSec, state.duration);
+
+    if (dragMode === 'move') {
+      const span = dragOrigEnd - dragOrigStart;
+      const delta = sec - dragAnchorSec;
+      const nextStart = clamp(dragOrigStart + delta, 0, Math.max(0, state.duration - span));
+      setSlice(nextStart, nextStart + span, { resynth: false });
+    } else if (dragMode === 'left') {
+      const nextStart = clamp(sec, Math.max(0, dragOrigEnd - maxLen), Math.max(0, dragOrigEnd - minLen));
+      setSlice(nextStart, dragOrigEnd, { resynth: false });
+    } else if (dragMode === 'right') {
+      const nextEnd = clamp(sec, Math.min(state.duration, dragOrigStart + minLen), Math.min(state.duration, dragOrigStart + maxLen));
+      setSlice(dragOrigStart, nextEnd, { resynth: false });
+    }
+  });
+
+  const endDrag = () => {
+    if (!dragMode) return;
+    dragMode = null;
+    if (state.playNode) stopPreview();
+    if (!autoCheck || autoCheck.checked) triggerResynthesize();
+  };
+  canvas?.addEventListener('pointerup', endDrag);
+  canvas?.addEventListener('pointercancel', endDrag);
+
+  playBtn?.addEventListener('click', playPreview);
+  resynthBtn?.addEventListener('click', triggerResynthesize);
+  prevSliceBtn?.addEventListener('click', () => {
+    if (!state.samples) return;
+    const span = state.endSec - state.startSec;
+    const nextStart = clamp(state.startSec - span * 0.85, 0, Math.max(0, state.duration - span));
+    setSlice(nextStart, nextStart + span, { resynth: !autoCheck || autoCheck.checked });
+  });
+  nextSliceBtn?.addEventListener('click', () => {
+    if (!state.samples) return;
+    const span = state.endSec - state.startSec;
+    const nextStart = clamp(state.startSec + span * 0.85, 0, Math.max(0, state.duration - span));
+    setSlice(nextStart, nextStart + span, { resynth: !autoCheck || autoCheck.checked });
+  });
+
+  // ---------- Local audio drop & file picker (free) ----------
+  async function handleFile(file) {
+    if (!file) return;
+    setStatus(`Decoding ${file.name}...`);
+    try {
+      const ctx = ensureAudioCtx();
+      const decoded = await decodeRecording(file, ctx);
+      const baseTitle = file.name.replace(/\.[^.]+$/, '');
+      setStatus(`Loaded ${file.name} locally (never uploaded). Scrub to resynthesize any section.`);
+      loadDecodedAudio({
+        samples: decoded.samples,
+        sampleRate: decoded.sampleRate,
+        title: baseTitle,
+        sourceKind: 'file',
+        interactionId: '',
+      });
+    } catch (err) {
+      setStatus(err?.message || 'Could not decode that audio file.');
+    }
+  }
+
+  fileInput?.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (file) handleFile(file);
+    fileInput.value = '';
+  });
+
+  root.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    root.classList.add('is-over');
+  });
+  root.addEventListener('dragleave', (event) => {
+    if (!root.contains(event.relatedTarget)) root.classList.remove('is-over');
+  });
+  root.addEventListener('drop', (event) => {
+    event.preventDefault();
+    root.classList.remove('is-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) handleFile(file);
+  });
+
+  // ---------- Starter prompt chips ----------
+  if (chipsWrap && chips.length) {
+    chipsWrap.replaceChildren(...chips.map((chip) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'asrc-chip';
+      btn.textContent = chip.label;
+      btn.addEventListener('click', () => {
+        if (promptEl) {
+          promptEl.value = chip.prompt;
+          promptEl.focus();
+        }
+      });
+      return btn;
+    }));
+  }
+
+  // ---------- Lyria 4 generation & refinement ----------
+  function setBusy(busy) {
+    state.busy = busy;
+    if (genBtn) genBtn.disabled = busy;
+    if (refineBtn) refineBtn.disabled = busy;
+    if (cancelBtn) cancelBtn.hidden = !busy;
+  }
+
+  cancelBtn?.addEventListener('click', () => {
+    state.abortCtrl?.abort();
+  });
+
+  async function runLyria(promptText, { previousInteractionId = '' } = {}) {
+    if (state.busy) return;
+    const clean = String(promptText || '').trim();
+    if (clean.length < 3) {
+      setStatus('Describe the sound texture you want first, or drop a local audio file.');
+      (previousInteractionId ? refineInput : promptEl)?.focus();
+      return;
+    }
+    if (!apiBase) {
+      setStatus('Lyria 4 endpoint is not configured.');
+      return;
+    }
+
+    state.abortCtrl = new AbortController();
+    setBusy(true);
+    try {
+      const result = await generateLyriaSource({
+        apiBase,
+        membersApi,
+        prompt: clean,
+        target,
+        previousInteractionId,
+        signal: state.abortCtrl.signal,
+        onProgress: (msg) => setStatus(msg),
+      });
+
+      if (!result.ok) {
+        if (result.error === 'member_required') {
+          setStatus('Lyria 4 source generation is for members. Drop your own audio file for free, or sign in on the', { memberLink: true });
+        } else {
+          setStatus(result.detail || 'Could not generate Lyria 4 audio.');
+        }
+        return;
+      }
+
+      setStatus('Decoding 48 kHz Lyria 4 audio...');
+      const ctx = ensureAudioCtx();
+      const rawBuf = base64ToArrayBuffer(result.audioBase64);
+      const audioBuf = await ctx.decodeAudioData(rawBuf.slice(0));
+      const mono = mixAudioBufferToMono(audioBuf);
+      const left = typeof result.remaining === 'number' ? ` (${result.remaining} Lyria sources left today)` : '';
+      const shortTitle = clean.split(/[,.]/)[0].trim().slice(0, 40) || 'Lyria 4 texture';
+      setStatus(`Lyria 4 ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track to resynthesize more sounds.`);
+      if (previousInteractionId && refineInput) refineInput.value = '';
+      loadDecodedAudio({
+        samples: mono.samples,
+        sampleRate: mono.sampleRate,
+        title: shortTitle,
+        sourceKind: 'lyria',
+        interactionId: result.interactionId || previousInteractionId,
+      });
+    } catch (err) {
+      setStatus(err?.message || 'Could not decode Lyria 4 audio.');
+    } finally {
+      state.abortCtrl = null;
+      setBusy(false);
+    }
+  }
+
+  genBtn?.addEventListener('click', () => runLyria(promptEl?.value || ''));
+  refineBtn?.addEventListener('click', () => {
+    if (!state.interactionId) return;
+    runLyria(refineInput?.value || '', { previousInteractionId: state.interactionId });
+  });
+  refineInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); refineBtn?.click(); }
+  });
+
+  if (resynthBtn && resynthLabel) resynthBtn.textContent = resynthLabel;
+  window.addEventListener('resize', drawWaveform);
+
+  return {
+    triggerResynthesize,
+    stopPreview,
+    hasAudio: () => Boolean(state.samples),
+    loadDecodedAudio,
+    getState: () => ({ ...state }),
+  };
+}

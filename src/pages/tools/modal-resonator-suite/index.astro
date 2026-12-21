@@ -1,5 +1,7 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import membership from '../../../data/membership.json';
+import '../../../tools/audio-source/source.css';
 import { OBJECTS } from '../../../tools/modal-preview/objects.js';
 import { featuredObjects, moreObjects, objectChipLabel } from '../../../tools/modal-preview/objects-chips.js';
 import { STARTERS } from '../../../tools/modal-preview/recipes.js';
@@ -12,7 +14,7 @@ const more = moreObjects();
   <h1>Modal Resonator Suite</h1>
   <p class="lede">A set of tools to build modal profiles for Zebra 3.</p>
 
-  <div id="modal-app" data-count-url="https://modal-count.kbsound.workers.dev/count" class="plugin">
+  <div id="modal-app" data-count-url="https://modal-count.kbsound.workers.dev/count" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl} class="plugin">
     <div class="plug-head">
       <div class="tool-switch" role="tablist" aria-label="Tools">
         <button type="button" class="tool-tab" role="tab" id="tab-designer" data-tool-tab="designer" aria-controls="tool-designer" aria-selected="false">Modal designer</button>
@@ -20,6 +22,7 @@ const more = moreObjects();
       </div>
       <p class="plug-status" data-plug-status role="status" aria-live="polite"></p>
       <div class="plug-head-tools">
+        <button type="button" class="btn" data-plug-audio aria-expanded="false" aria-controls="modal-audio-drawer">From audio</button>
         <button type="button" class="btn" data-plug-midi data-midi hidden>Connect MIDI</button>
         <button type="button" class="btn" data-plug-help aria-pressed="false">Help</button>
       </div>
@@ -46,6 +49,67 @@ const more = moreObjects();
       </div>
       <button type="button" class="btn solid" data-plug-random>Randomize</button>
     </div>
+    <section id="modal-audio-drawer" class="modal-audio-drawer asrc-panel" data-modal-audio-drawer aria-labelledby="modal-asrc-h" hidden>
+      <div class="asrc-head">
+        <h2 id="modal-asrc-h">Generate source &rarr; resynthesize to modal</h2>
+        <span class="asrc-badge">Lyria 4 + local audio</span>
+        <span class="asrc-spacer"></span>
+        <button type="button" class="btn" data-modal-audio-close aria-label="Close From audio panel">Close</button>
+      </div>
+      <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz texture with Google Lyria 4 (<a href="/members/">members</a>) and scrub slices into Zebra 3 modal profiles.</p>
+      <div class="asrc-inputs">
+        <label class="visually-hidden" for="modal-asrc-prompt">Describe the sound source to generate with Lyria 4</label>
+        <textarea id="modal-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe a physical sound source, e.g. bowed bronze temple bell with long metallic shimmer..."></textarea>
+        <div class="asrc-actions-col">
+          <div class="asrc-actions">
+            <button type="button" class="btn solid" data-asrc-generate>Generate with Lyria 4</button>
+            <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
+          </div>
+          <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
+        </div>
+      </div>
+      <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 modal starter prompts"></div>
+      <div class="asrc-refine-row" data-asrc-refine-row hidden>
+        <label class="visually-hidden" for="modal-asrc-refine">Refine the current Lyria 4 audio source</label>
+        <input id="modal-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this Lyria 4 source, e.g. darker resonance, longer natural decay...">
+        <button type="button" class="btn" data-asrc-refine-btn>Refine source</button>
+      </div>
+      <div class="asrc-scrubber" data-asrc-scrubber hidden>
+        <div class="asrc-scrubber-top">
+          <span class="asrc-source-meta" data-asrc-meta></span>
+          <span class="asrc-slice-readout" data-asrc-readout></span>
+        </div>
+        <div class="asrc-wave-wrap">
+          <canvas class="asrc-wave" data-asrc-wave width="760" height="92" role="img" aria-label="Waveform scrubber. Drag the window to choose which section to resynthesize."></canvas>
+        </div>
+        <div class="asrc-scrubber-bar">
+          <button type="button" class="btn" data-asrc-play aria-pressed="false">Play slice</button>
+          <button type="button" class="btn" data-asrc-prev>Prev slice</button>
+          <button type="button" class="btn" data-asrc-next>Next slice</button>
+          <label class="asrc-auto-label"><input type="checkbox" data-asrc-auto checked> Auto-resynthesize on scrub</label>
+          <span class="asrc-spacer"></span>
+          <button type="button" class="btn" data-modal-asrc-exciter>Use slice as exciter</button>
+          <button type="button" class="btn solid" data-asrc-resynth>Resynthesize to modal</button>
+        </div>
+        <div class="modal-asrc-opts">
+          <label class="modal-asrc-field">Root
+            <input type="text" data-modal-asrc-root placeholder="Auto, A3, or 220">
+          </label>
+          <label class="modal-asrc-field">Threshold <span data-modal-asrc-thresh-out>40 dB</span>
+            <input type="range" data-modal-asrc-thresh min="12" max="80" step="1" value="40">
+          </label>
+          <label class="modal-asrc-field">Max partials
+            <input type="number" data-modal-asrc-max min="4" max="64" step="1" value="64">
+          </label>
+          <div class="asrc-actions">
+            <button type="button" class="btn" data-modal-asrc-oct="-1" disabled>Octave down</button>
+            <button type="button" class="btn" data-modal-asrc-oct="1" disabled>Octave up</button>
+          </div>
+          <span class="asrc-note" data-modal-asrc-result></span>
+        </div>
+      </div>
+      <p class="asrc-status" data-asrc-status role="status" aria-live="polite"></p>
+    </section>
     <div class="plug-body">
 
     <section id="tool-designer" data-tool="designer" role="tabpanel" aria-labelledby="tab-designer" hidden>
@@ -996,6 +1060,7 @@ const more = moreObjects();
   import { createNoteRouter } from '../../../tools/modal-preview/note-owners.js';
   import { keyboardOctave, STRIP_LOW } from '../../../tools/modal-preview/octave-state.js';
   import { mountPluginShell } from '../../../tools/modal-preview/plugin-ui.js';
+  import { mountAudioSourcePanel } from '../../../tools/audio-source/panel.js';
 
   const app = document.getElementById('modal-app');
   const designer = mount(app.querySelector('[data-tool="designer"]'));
@@ -1068,6 +1133,99 @@ const more = moreObjects();
     noteDown,
     noteUp,
   });
+
+  // Generate Source -> Resynthesize drawer (Lyria 4 + free local audio)
+  const audioToggleBtn = app.querySelector('[data-plug-audio]');
+  const audioDrawer = app.querySelector('[data-modal-audio-drawer]');
+  const audioCloseBtn = app.querySelector('[data-modal-audio-close]');
+  const setAudioDrawerOpen = (open) => {
+    if (!audioDrawer || !audioToggleBtn) return;
+    audioDrawer.hidden = !open;
+    audioToggleBtn.setAttribute('aria-expanded', String(open));
+    audioToggleBtn.setAttribute('aria-pressed', String(open));
+  };
+  audioToggleBtn?.addEventListener('click', () => setAudioDrawerOpen(audioDrawer?.hidden));
+  audioCloseBtn?.addEventListener('click', () => setAudioDrawerOpen(false));
+
+  if (audioDrawer) {
+    const modalHost = window.location.hostname;
+    const modalLocal = modalHost === 'localhost' || modalHost === '127.0.0.1';
+    const modalApiBase = (app.dataset.api || (modalLocal ? 'http://127.0.0.1:8788' : '')).replace(/\/$/, '');
+    const modalMembersApi = (app.dataset.members || 'https://members.kyle-beck.com').replace(/\/$/, '');
+    const rootInput = audioDrawer.querySelector('[data-modal-asrc-root]');
+    const threshInput = audioDrawer.querySelector('[data-modal-asrc-thresh]');
+    const threshOut = audioDrawer.querySelector('[data-modal-asrc-thresh-out]');
+    const maxInput = audioDrawer.querySelector('[data-modal-asrc-max]');
+    const resultEl = audioDrawer.querySelector('[data-modal-asrc-result]');
+    const octButtons = [...audioDrawer.querySelectorAll('[data-modal-asrc-oct]')];
+    const exciterBtn = audioDrawer.querySelector('[data-modal-asrc-exciter]');
+    let lastSlice = null;
+
+    const modalSource = mountAudioSourcePanel(audioDrawer, {
+      target: 'modal',
+      apiBase: modalApiBase,
+      membersApi: modalMembersApi,
+      defaultSliceSec: 3.5,
+      minSliceSec: 0.35,
+      maxSliceSec: 12,
+      resynthLabel: 'Resynthesize to modal',
+      chips: [
+        { label: 'Bowed bronze bell', prompt: 'Bowed bronze temple bell struck softly with long shimmering inharmonic overtones' },
+        { label: 'Frozen glass bowl', prompt: 'Thick crystal glass singing bowl struck gently with wooden mallet, pure ringing sustain' },
+        { label: 'Prepared piano wire', prompt: 'Prepared grand piano low string plucked with metal bolt resting on wire, resonant metallic decay' },
+        { label: 'Ceramic vessel strike', prompt: 'Hollow handmade stoneware ceramic drum and vessel struck softly, woody hollow resonance' },
+        { label: 'Tensioned steel spring', prompt: 'Large coiled steel spring plucked and bowed in a dry studio, sci-fi metallic partials' },
+      ],
+      onResynthesize(slice) {
+        lastSlice = slice;
+        try {
+          const res = designer.analyzeAudioSlice({
+            samples: slice.samples,
+            sampleRate: slice.sampleRate,
+            title: slice.title,
+            fundamental: rootInput?.value || '',
+            thresholdDb: Number(threshInput?.value || 40),
+            maxPartials: Number(maxInput?.value || 64),
+          });
+          if (activeTool() !== 'designer') showTool('designer');
+          for (const b of octButtons) b.disabled = false;
+          if (resultEl) {
+            const noteStr = res.note ? `${res.note} (${Math.round(res.fundamental)} Hz)` : `${Math.round(res.fundamental)} Hz`;
+            resultEl.textContent = `Extracted ${res.partials.length} partials · Root ${noteStr}. Play the keys below or export to Zebra 3.`;
+          }
+        } catch (err) {
+          if (resultEl) resultEl.textContent = err?.message || 'Could not extract partials from this slice.';
+        }
+      },
+    });
+
+    threshInput?.addEventListener('input', () => {
+      if (threshOut) threshOut.textContent = `${threshInput.value} dB`;
+    });
+    for (const el of [rootInput, threshInput, maxInput]) {
+      el?.addEventListener('change', () => {
+        if (modalSource?.hasAudio()) modalSource.triggerResynthesize();
+      });
+    }
+    for (const btn of octButtons) {
+      btn.addEventListener('click', () => {
+        const next = designer.shiftRootOctave(Number(btn.dataset.modalAsrcOct));
+        if (next && resultEl) {
+          resultEl.textContent = `Shifted root to ${next.note || ''} (${Math.round(next.hz)} Hz).`;
+        }
+      });
+    }
+    exciterBtn?.addEventListener('click', async () => {
+      if (!lastSlice) return;
+      try {
+        const secs = await designer.setExciterSamples(lastSlice.samples, lastSlice.sampleRate);
+        if (activeTool() !== 'designer') showTool('designer');
+        if (resultEl) resultEl.textContent = `Loaded ${secs.toFixed(1)}s slice as the Designer exciter file. Play the keys below.`;
+      } catch (err) {
+        if (resultEl) resultEl.textContent = err?.message || 'Could not load slice as exciter.';
+      }
+    });
+  }
   const midiStatus = (text) => {
     for (const el of app.querySelectorAll('[data-midi-status]')) el.textContent = text;
   };
@@ -1615,6 +1773,52 @@ const more = moreObjects();
   #modal-app.plugin #tool-designer details.more[open] { display: block; }
   #modal-app.plugin .des-display { padding-bottom: 2.9rem; }
 }
+
+#modal-app .modal-audio-drawer {
+  padding: .65rem .9rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 42%, var(--card));
+}
+#modal-app .modal-audio-drawer[hidden] { display: none; }
+#modal-app .modal-audio-drawer canvas.asrc-wave {
+  width: 100%;
+  max-width: none;
+  height: 84px;
+  aspect-ratio: auto;
+}
+#modal-app .modal-audio-drawer textarea.asrc-prompt {
+  min-height: 2.9rem;
+  height: 2.9rem;
+}
+#modal-app .modal-asrc-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .55rem .8rem;
+  padding-top: .4rem;
+  border-top: 1px solid var(--line);
+}
+#modal-app .modal-asrc-field {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  font-size: .82rem;
+  color: var(--muted);
+}
+#modal-app .modal-asrc-field input[type="text"],
+#modal-app .modal-asrc-field input[type="number"] {
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  width: 8.5rem;
+  padding: .25rem .5rem;
+  border: 1px solid var(--ctl-line);
+  border-radius: 3px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: .84rem;
+}
+#modal-app .modal-asrc-field input[type="number"] { width: 5.5rem; }
+#modal-app .modal-asrc-field input[type="range"] { width: 8rem; accent-color: var(--accent); }
 
 /* Phones and narrow windows: sections stack, the bar and key strip scroll sideways. */
 @media (max-width: 979px) {

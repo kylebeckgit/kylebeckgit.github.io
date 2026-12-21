@@ -12,6 +12,8 @@ import {
 } from './panel-state.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
+import { mountAudioSourcePanel } from '../audio-source/panel.js';
+import { encodeWavetableWav, extractWavetableFromAudio } from '../audio-source/resynth.js';
 
 const KEY_SEMITONES = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7,
@@ -396,6 +398,81 @@ export function mount(root) {
     }
   });
 
+  // ---------- AI / Audio tab switch + Lyria 4 / Local Audio -> Wavetable ----------
+  const aiTabs = [...root.querySelectorAll('[data-ai-tab]')];
+  const aiPanes = [...root.querySelectorAll('[data-ai-pane]')];
+  for (const tab of aiTabs) {
+    tab.addEventListener('click', () => {
+      const targetTab = tab.dataset.aiTab;
+      for (const t of aiTabs) {
+        const on = t.dataset.aiTab === targetTab;
+        t.setAttribute('aria-selected', String(on));
+        t.setAttribute('aria-pressed', String(on));
+      }
+      for (const pane of aiPanes) {
+        pane.hidden = pane.dataset.aiPane !== targetTab;
+      }
+    });
+  }
+
+  const audioPane = root.querySelector('[data-uhm-audio-source]');
+  if (audioPane) {
+    const kfSelect = audioPane.querySelector('[data-uhm-asrc-keyframes]');
+    const rootHzInput = audioPane.querySelector('[data-uhm-asrc-root]');
+    const zeroPhaseInput = audioPane.querySelector('[data-uhm-asrc-zerophase]');
+
+    const uhmSource = mountAudioSourcePanel(audioPane, {
+      target: 'wavetable',
+      apiBase: uhmApi,
+      membersApi,
+      defaultSliceSec: 4.0,
+      minSliceSec: 0.4,
+      maxSliceSec: 15,
+      resynthLabel: 'Resynthesize wavetable',
+      chips: [
+        { label: 'Bowed cello to glass', prompt: 'Sustained solo bowed cello harmonic slowly morphing into crystalline glass choir overtone drone' },
+        { label: 'Throat formant sweep', prompt: 'Solo sustained vocal formant drone sweeping slowly from warm ooh to bright metallic ahh overtones' },
+        { label: 'Brass harmonic swell', prompt: 'Sustained solo brass horn note swelling softly with rich upper harmonic bloom and subtle analog drift' },
+        { label: 'Metallic resonance pad', prompt: 'Evolving solo bowed bronze gong harmonic drone with shifting spectral peaks, dry studio capture' },
+      ],
+      onResynthesize(slice) {
+        try {
+          const targetFrames = Math.max(16, Math.min(128, params.frames || 64));
+          const keyframes = Number(kfSelect?.value || 8);
+          const rootHz = Number(rootHzInput?.value || 0) || null;
+          const zeroPhase = Boolean(zeroPhaseInput?.checked);
+          const result = extractWavetableFromAudio(slice.samples, slice.sampleRate, {
+            frames: targetFrames,
+            keyframes,
+            harmonics: 20,
+            zeroPhase,
+            rootHz,
+            title: slice.title,
+            startSec: slice.startSec,
+            endSec: slice.endSec,
+          });
+          if (loadCustomScript({
+            title: result.title,
+            summary: result.summary,
+            prompt: slice.title,
+            techniques: result.techniques,
+            script: result.script,
+          })) {
+            say(`Resynthesized ${result.frameCount} frames (${Math.round(result.detectedHz)} Hz root)`);
+          }
+        } catch (err) {
+          say(err?.message || 'Could not resynthesize this audio slice.');
+        }
+      },
+    });
+
+    for (const ctl of [kfSelect, rootHzInput, zeroPhaseInput]) {
+      ctl?.addEventListener('change', () => {
+        if (uhmSource?.hasAudio()) uhmSource.triggerResynthesize();
+      });
+    }
+  }
+
   // ---------- morph & auto-morph LFO ----------
   const posInput = $('[data-position]');
   const lfoToggle = $('[data-lfo-toggle]');
@@ -611,6 +688,20 @@ export function mount(root) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     say(`Downloaded ${a.download}`);
+  }));
+  $('[data-download-wav]')?.addEventListener('click', () => gatedExport(() => {
+    if (!frames.length) return;
+    const wavBuf = encodeWavetableWav(frames, 48000);
+    const blob = new Blob([wavBuf], { type: 'audio/wav' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = currentFileName().replace(/\.uhm$/i, '.wav');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    say(`Downloaded ${a.download} (48 kHz 32-bit float)`);
   }));
   $('[data-copy]').addEventListener('click', () => gatedExport(async () => {
     try { await navigator.clipboard.writeText(currentScript); say('Script copied'); }

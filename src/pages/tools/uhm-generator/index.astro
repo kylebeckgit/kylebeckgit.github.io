@@ -2,6 +2,7 @@
 import Base from '../../../layouts/Base.astro';
 import membership from '../../../data/membership.json';
 import '../../../tools/uhm-generator/uhm.css';
+import '../../../tools/audio-source/source.css';
 import { MODES, CONTROLS, DEFAULTS } from '../../../tools/uhm-generator/engine.js';
 import { LLM_EXAMPLES } from '../../../tools/uhm-generator/samples.js';
 
@@ -54,21 +55,86 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
     </div>
 
     <section class="uhm-ai" aria-labelledby="uhm-ai-h">
-      <div class="uhm-ai-head">
-        <h2 id="uhm-ai-h" class="uhm-h">Describe a wavetable</h2>
-        <span class="uhm-ai-tag">Multi-technique .uhm</span>
+      <div class="uhm-ai-tabs" role="tablist" aria-label="AI and audio wavetable sources">
+        <button type="button" class="btn" role="tab" id="uhm-tab-llm" data-ai-tab="llm" aria-controls="uhm-pane-llm" aria-selected="true" aria-pressed="true">Describe a wavetable</button>
+        <button type="button" class="btn" role="tab" id="uhm-tab-audio" data-ai-tab="audio" aria-controls="uhm-pane-audio" aria-selected="false" aria-pressed="false">Audio &rarr; wavetable (Lyria 4 / File)</button>
       </div>
-      <p class="uhm-note uhm-ai-lede">Try a multi-technique example below, or describe your own sound. <a href="/members/">Members</a> unlock custom AI multi-technique generation and unlimited exports.</p>
-      <div class="uhm-ai-row">
-        <label class="visually-hidden" for="uhm-ai-prompt">Describe the wavetable you want</label>
-        <textarea id="uhm-ai-prompt" data-ai-prompt rows="2" placeholder="Describe a wavetable, e.g. glassy FM bell melting into a warm vocal formant pad..."></textarea>
-        <button type="button" class="btn solid" data-ai-generate>Generate with AI</button>
+
+      <div id="uhm-pane-llm" data-ai-pane="llm" role="tabpanel" aria-labelledby="uhm-tab-llm">
+        <div class="uhm-ai-head">
+          <h2 id="uhm-ai-h" class="uhm-h">Describe a wavetable</h2>
+          <span class="uhm-ai-tag">Multi-technique .uhm</span>
+        </div>
+        <p class="uhm-note uhm-ai-lede">Try a multi-technique example below, or describe your own sound. <a href="/members/">Members</a> unlock custom AI multi-technique generation and unlimited exports.</p>
+        <div class="uhm-ai-row">
+          <label class="visually-hidden" for="uhm-ai-prompt">Describe the wavetable you want</label>
+          <textarea id="uhm-ai-prompt" data-ai-prompt rows="2" placeholder="Describe a wavetable, e.g. glassy FM bell melting into a warm vocal formant pad..."></textarea>
+          <button type="button" class="btn solid" data-ai-generate>Generate with AI</button>
+        </div>
+        <div class="uhm-examples" role="group" aria-label="Multi-technique examples">
+          {LLM_EXAMPLES.map((ex) => (
+            <button type="button" class="btn uhm-chip" data-example-id={ex.id}>{ex.label}</button>
+          ))}
+        </div>
       </div>
-      <div class="uhm-examples" role="group" aria-label="Multi-technique examples">
-        {LLM_EXAMPLES.map((ex) => (
-          <button type="button" class="btn uhm-chip" data-example-id={ex.id}>{ex.label}</button>
-        ))}
+
+      <div id="uhm-pane-audio" class="asrc-panel uhm-audio-pane" data-ai-pane="audio" data-uhm-audio-source role="tabpanel" aria-labelledby="uhm-tab-audio" hidden>
+        <div class="asrc-head">
+          <h2 class="uhm-h">Generate source &rarr; resynthesize wavetable</h2>
+          <span class="asrc-badge">Lyria 4 + local audio</span>
+        </div>
+        <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz texture with Google Lyria 4 (<a href="/members/">members</a>) and scrub slices into morphing Hive 2 .uhm scripts and 48 kHz Tonverk WAVs.</p>
+        <div class="asrc-inputs">
+          <label class="visually-hidden" for="uhm-asrc-prompt">Describe a sound texture to generate with Lyria 4</label>
+          <textarea id="uhm-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe an evolving sound source, e.g. sustained bowed cello harmonic slowly morphing into glass choir..."></textarea>
+          <div class="asrc-actions-col">
+            <div class="asrc-actions">
+              <button type="button" class="btn solid" data-asrc-generate>Generate with Lyria 4</button>
+              <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
+            </div>
+            <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
+          </div>
+        </div>
+        <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 wavetable starter prompts"></div>
+        <div class="asrc-refine-row" data-asrc-refine-row hidden>
+          <label class="visually-hidden" for="uhm-asrc-refine">Refine the current Lyria 4 audio source</label>
+          <input id="uhm-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this Lyria 4 source, e.g. brighter upper harmonics, slower evolution...">
+          <button type="button" class="btn" data-asrc-refine-btn>Refine source</button>
+        </div>
+        <div class="asrc-scrubber" data-asrc-scrubber hidden>
+          <div class="asrc-scrubber-top">
+            <span class="asrc-source-meta" data-asrc-meta></span>
+            <span class="asrc-slice-readout" data-asrc-readout></span>
+          </div>
+          <div class="asrc-wave-wrap">
+            <canvas class="asrc-wave" data-asrc-wave width="760" height="92" role="img" aria-label="Waveform scrubber. Drag the window to choose which section to resynthesize into a wavetable."></canvas>
+          </div>
+          <div class="asrc-scrubber-bar">
+            <button type="button" class="btn" data-asrc-play aria-pressed="false">Play slice</button>
+            <button type="button" class="btn" data-asrc-prev>Prev slice</button>
+            <button type="button" class="btn" data-asrc-next>Next slice</button>
+            <label class="asrc-auto-label"><input type="checkbox" data-asrc-auto checked> Auto-resynthesize on scrub</label>
+            <span class="asrc-spacer"></span>
+            <button type="button" class="btn solid" data-asrc-resynth>Resynthesize wavetable</button>
+          </div>
+          <div class="uhm-asrc-opts">
+            <label class="uhm-asrc-field">Keyframes
+              <select class="uhm-select" data-uhm-asrc-keyframes>
+                <option value="4">4 keyframes</option>
+                <option value="8" selected>8 keyframes</option>
+                <option value="12">12 keyframes</option>
+                <option value="16">16 keyframes</option>
+              </select>
+            </label>
+            <label class="uhm-asrc-field">Root Hz (optional)
+              <input type="number" data-uhm-asrc-root min="35" max="1500" step="0.1" placeholder="Auto">
+            </label>
+            <label class="asrc-auto-label"><input type="checkbox" data-uhm-asrc-zerophase> Zero-phase morph</label>
+          </div>
+        </div>
+        <p class="asrc-status" data-asrc-status role="status" aria-live="polite"></p>
       </div>
+
       <div class="uhm-ai-active" data-ai-banner hidden>
         <div class="uhm-ai-active-text">
           <strong data-ai-title></strong>
@@ -143,6 +209,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <h2 id="uhm-script-h" class="uhm-h">.uhm script</h2>
         <span class="uhm-spacer"></span>
         <button type="button" class="btn" data-copy>Copy script</button>
+        <button type="button" class="btn" data-download-wav title="Export 32-bit float 48 kHz mono WAV wavetable for Elektron Tonverk, Serum, Vital, or Bitwig">Download 48 kHz WAV</button>
         <button type="button" class="btn solid" data-download>Download .uhm</button>
       </div>
       <textarea data-script readonly spellcheck="false" aria-label=".uhm script" rows="12"></textarea>
