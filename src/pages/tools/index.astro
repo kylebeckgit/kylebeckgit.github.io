@@ -1,16 +1,27 @@
 ---
 import Base from '../../layouts/Base.astro';
+import ToolCard from '../../components/ToolCard.astro';
+import { tools } from '../../data/tools.js';
 ---
-<Base title="Synth & Sound Design Tools (Modal, Wavetable, Zebra 3)" path="/tools/" description="Sound design tools by Kyle Beck: the Modal Resonator Suite, the Hive 2 wavetable generator, and the Zebra theme designer.">
-  <p class="eyebrow">Tools</p><h1>Sound design tools</h1>
-  <ul class="list" style="margin-top:2rem">
-    <li><a href="/tools/modal-resonator-suite/"><h2>Modal Resonator Suite</h2></a><p>A set of tools to build modal profiles for Zebra 3.</p></li>
-    <li><a href="/tools/uhm-generator/"><h2>Hive 2 wavetable generator</h2></a><p>Build a wavetable for u-he Hive 2, hear it, and download the .uhm script Hive reads.</p></li>
-    <li><a href="/design-zebra-theme/"><h2>Zebra theme designer</h2></a><p>Describe the colors you want and get a dark theme for Zebra 3.</p></li>
-  </ul>
+<Base title="Synth & Sound Design Tools (Modal, Wavetable, Zebra 3)" path="/tools/" description="Browser sound design tools by Kyle Beck: the Modal Resonator Suite, Zebra 3 Spline Studio, the Hive 2 wavetable generator, and the Zebra theme designer.">
+  <p class="eyebrow">Tools</p>
+  <h1>Sound design tools</h1>
+  <p class="lede">Browser instruments and utilities for u-he Zebra 3 and Hive 2 — shape sounds, preview live, and export synth-ready files.</p>
+  <div class="tools-catalog">
+    {tools.map((tool) => <ToolCard tool={tool} heading="h2" />)}
+  </div>
 </Base>
 
 <style>
-  /* Tool names are h2s under the page h1, styled like the Labs list. */
-  ul.list h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  .tools-catalog {
+    display: grid;
+    gap: 1.1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 2rem;
+  }
+  @media (max-width: 720px) {
+    .tools-catalog {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>

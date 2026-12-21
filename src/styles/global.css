@@ -68,7 +68,7 @@ table.index td p{margin:.25rem 0 0;color:var(--muted)}
 @media(max-width:640px){table.index .hide-s{display:none}}
 
 /* ---------- v4 store layout ---------- */
-.home-intro{margin:0 0 2rem}.home-intro h1{margin:0 0 .6rem;max-width:24ch}.home-intro .lede{margin:0;max-width:52ch}
+.home-intro{margin:0 0 1.5rem}.home-intro h1{margin:0 0 .55rem;max-width:24ch}.home-intro .lede{margin:0;max-width:56ch}
 .hello{padding:0 0 1.75rem;max-width:34em}
 .name{font-size:clamp(3rem,8vw,6rem);line-height:.95;margin:0}
 .voice{font-size:1.3rem;color:var(--muted);margin:0;max-width:34em}

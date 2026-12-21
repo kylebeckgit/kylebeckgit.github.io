@@ -17,6 +17,7 @@ const more = moreObjects();
       <div class="tool-switch" role="tablist" aria-label="Tools">
         <button type="button" class="tool-tab" role="tab" id="tab-designer" data-tool-tab="designer" aria-controls="tool-designer" aria-selected="false">Modal designer</button>
         <button type="button" class="tool-tab" role="tab" id="tab-generator" data-tool-tab="generator" aria-controls="tool-generator" aria-selected="true">Modal generator</button>
+        <button type="button" class="tool-tab" role="tab" id="tab-recording" data-tool-tab="recording" aria-controls="tool-recording" aria-selected="false">From recording</button>
       </div>
       <p class="plug-status" data-plug-status role="status" aria-live="polite"></p>
       <div class="plug-head-tools">
@@ -43,6 +44,11 @@ const more = moreObjects();
         <button type="button" class="btn" data-plug-ab="a" aria-pressed="true">A</button>
         <button type="button" class="btn" data-plug-ab="b" aria-pressed="false">B</button>
         <button type="button" class="btn" data-plug-ab-copy aria-label="Copy this sound to both A and B">Copy to both</button>
+        <label class="plug-morph" data-plug-ab-morph-wrap hidden>
+          <span>Morph</span>
+          <input type="range" min="0" max="100" step="1" value="0" data-plug-ab-morph aria-label="Morph between A and B">
+          <output data-plug-ab-morph-out>A</output>
+        </label>
       </div>
       <button type="button" class="btn solid" data-plug-random>Randomize</button>
     </div>
@@ -429,6 +435,54 @@ const more = moreObjects();
         </div>
         <p class="quiet">A low wildness rolls familiar bodies. Higher wildness mixes unusual ones that still play.</p>
       </div>
+      </div>
+    </section>
+
+    <section id="tool-recording" data-tool="recording" role="tabpanel" aria-labelledby="tab-recording" hidden>
+      <div class="rec-layout">
+        <div class="rec-input">
+          <h2 class="tool-title">From recording</h2>
+          <p class="quiet">Drop an audio file or record a live tap with your mic. Partials and decay times are measured locally in this browser — nothing is uploaded.</p>
+          <div class="drop rec-drop" data-rec-drop>
+            <label class="btn solid">Choose a recording<input data-rec-file type="file" accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,.webm,audio/*" hidden></label>
+            <button type="button" class="btn" data-rec-mic-start>Record from mic</button>
+            <button type="button" class="btn" data-rec-mic-stop disabled>Stop</button>
+          </div>
+          <div class="analyze-grid rec-controls">
+            <label>Profile name
+              <input data-rec-name type="text" value="From recording" maxlength="60">
+            </label>
+            <label>Root pitch
+              <input data-rec-fundamental type="text" placeholder="Auto, or A3, or 220">
+            </label>
+            <label class="knob">Threshold <span data-rec-threshold-out>40</span>
+              <input data-rec-threshold type="range" min="12" max="80" step="1" value="40">
+            </label>
+            <label>Max partials
+              <input data-rec-max-partials type="number" min="1" max="64" step="1" value="64">
+            </label>
+          </div>
+          <div class="play-tools">
+            <button type="button" class="btn" data-rec-analyze disabled>Re-analyze</button>
+            <button type="button" class="btn" data-rec-root-down disabled>Octave down</button>
+            <button type="button" class="btn" data-rec-root-up disabled>Octave up</button>
+          </div>
+          <p class="quiet" data-rec-root-readout>Root appears after analysis.</p>
+          <p class="status" data-rec-status role="status" aria-live="polite"></p>
+        </div>
+        <div class="rec-preview">
+          <canvas data-rec-view role="img" aria-label="Extracted modal partials from the recording"></canvas>
+          <div class="rec-actions">
+            <button type="button" class="btn" data-rec-hear-original disabled>Hear original</button>
+            <button type="button" class="btn solid" data-rec-hear-modal disabled>Hear modal</button>
+            <button type="button" class="btn" data-rec-open-designer disabled>Open in designer</button>
+            <button type="button" class="btn solid" data-rec-export disabled>Export profile</button>
+            <span class="decay-badge" data-rec-decay-badge aria-live="polite" hidden></span>
+          </div>
+          <p class="cutoff-note leftout-note" data-rec-cutoff-note aria-live="polite" hidden></p>
+          <p class="quiet export-hint" data-rec-export-hint>Analyze a recording first to preview export settings.</p>
+          <div class="export-where" data-rec-export-where role="status" hidden></div>
+        </div>
       </div>
     </section>
     </div>
@@ -992,6 +1046,7 @@ const more = moreObjects();
 <script>
   import { mount } from '../../../tools/modal-preview/ui.js';
   import { mountGenerator } from '../../../tools/modal-preview/generator.js';
+  import { mountRecordingTab } from '../../../tools/modal-preview/recording-tab.js';
   import { connectMidi, installKeys, midiName, midiSupported } from '../../../tools/modal-preview/play-input.js';
   import { createNoteRouter } from '../../../tools/modal-preview/note-owners.js';
   import { keyboardOctave, STRIP_LOW } from '../../../tools/modal-preview/octave-state.js';
@@ -1003,15 +1058,22 @@ const more = moreObjects();
   const panels = {
     designer: app.querySelector('[data-tool="designer"]'),
     generator: app.querySelector('[data-tool="generator"]'),
+    recording: app.querySelector('[data-tool="recording"]'),
   };
 
-  const activeTool = () => (panels.designer.hidden ? 'generator' : 'designer');
+  const activeTool = () => {
+    if (!panels.designer.hidden) return 'designer';
+    if (!panels.recording.hidden) return 'recording';
+    return 'generator';
+  };
   let noteRouter;
+  let recording = null;
   function showTool(name) {
     const leaving = activeTool();
     if (leaving !== name) {
       noteRouter?.leave(leaving);
       if (leaving === 'designer') designer?.releaseHeld?.();
+      if (leaving === 'recording') recording?.releaseHeld?.();
     }
     for (const tab of tabs) {
       const on = tab.dataset.toolTab === name;
@@ -1019,6 +1081,7 @@ const more = moreObjects();
     }
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
     if (name === 'designer') requestAnimationFrame(() => panels.designer.dispatchEvent(new Event('toolshown')));
+    if (name === 'recording') requestAnimationFrame(() => panels.recording.dispatchEvent(new Event('toolshown')));
     app.dispatchEvent(new Event('toolchange'));
   }
 
@@ -1028,8 +1091,15 @@ const more = moreObjects();
 
   if (/(?:^#|&)(?:p|s)=/.test(location.hash)) showTool('designer');
   else if (new URLSearchParams(location.search).get('tool') === 'designer') showTool('designer');
+  else if (new URLSearchParams(location.search).get('tool') === 'recording') showTool('recording');
 
   const generator = mountGenerator(panels.generator, {
+    openInDesigner(payload) {
+      designer.receiveHandoff(payload);
+      showTool('designer');
+    },
+  });
+  recording = mountRecordingTab(panels.recording, {
     openInDesigner(payload) {
       designer.receiveHandoff(payload);
       showTool('designer');
@@ -1048,6 +1118,11 @@ const more = moreObjects();
     generator: {
       down: (midi, velocity) => generator?.playNote?.(midi, velocity),
       up: () => {},
+    },
+    recording: {
+      down: (midi, velocity) => recording?.playNote?.(midi, velocity),
+      up: () => {},
+      releaseAll: () => recording?.releaseHeld?.(),
     },
   });
   let plugin = null;
@@ -1614,6 +1689,38 @@ const more = moreObjects();
   #modal-app.plugin #tool-designer details.more[open] > .more-block ~ .more-block { display: none; }
   #modal-app.plugin #tool-designer details.more[open] { display: block; }
   #modal-app.plugin .des-display { padding-bottom: 2.9rem; }
+  #modal-app.plugin #tool-recording:not([hidden]) {
+    height: 100%;
+    overflow: auto;
+    padding: .5rem .9rem 1.25rem;
+  }
+  #modal-app.plugin .rec-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+}
+
+#modal-app .plug-morph {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-left: .25rem;
+  font-size: .85rem;
+  color: var(--muted);
+}
+#modal-app .plug-morph[hidden] { display: none; }
+#modal-app .plug-morph input[type="range"] { width: 5.5rem; }
+#modal-app .plug-morph output { min-width: 2.2rem; font-variant-numeric: tabular-nums; color: var(--fg); }
+#modal-app .rec-drop { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .75rem; }
+#modal-app .rec-controls { margin-top: .85rem; }
+#modal-app .rec-preview { display: flex; flex-direction: column; gap: .6rem; }
+#modal-app .rec-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#modal-app .rec-actions .btn { min-height: 2.5rem; }
+
+@media (max-width: 979px) {
+  #modal-app .rec-layout { display: grid; grid-template-columns: 1fr; gap: 1rem; padding: .5rem 0; }
 }
 
 /* Phones and narrow windows: sections stack, the bar and key strip scroll sideways. */

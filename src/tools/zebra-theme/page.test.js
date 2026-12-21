@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
-  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE, codedApiError, drawTheme, previewRequests, publicMessage,
+  PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE,
+  applyVisionFilter, buildShareUrl, codedApiError, createThemeHistory, drawTheme,
+  previewRequests, publicMessage, readShareParams, summarizeChecks,
 } from './page.js';
+import { buildPalette } from './palette.js';
 
 function context({ failImage = false } = {}) {
   return {
@@ -99,4 +102,53 @@ test('a getImageData failure leaves the current picture alone', () => {
   assert.equal(visible.width, 1300);
   assert.equal(visible.height, 910);
   assert.equal(visible.marker, 'olive');
+});
+
+test('theme history supports undo, redo, jump, and trims redo tail on push', () => {
+  const h = createThemeHistory();
+  assert.equal(h.canUndo(), false);
+  assert.equal(h.canRedo(), false);
+  h.reset({ note: 'charcoal' });
+  h.push({ note: 'warmer' });
+  h.push({ note: 'more red' });
+  assert.equal(h.index(), 2);
+  assert.equal(h.canUndo(), true);
+  assert.equal(h.undo().note, 'warmer');
+  assert.equal(h.canRedo(), true);
+  assert.equal(h.redo().note, 'more red');
+  assert.equal(h.jump(0).note, 'charcoal');
+  h.push({ note: 'cooler' });
+  assert.deepEqual(h.entries().map((e) => e.note), ['charcoal', 'cooler']);
+  assert.equal(h.canRedo(), false);
+});
+
+test('share url round-trips initial prompt and multiple refinement steps', () => {
+  const url = buildShareUrl('https://kyle-beck.com/design-zebra-theme/?old=1', [
+    { note: 'navy with cyan knobs' },
+    { note: 'warmer' },
+    { note: 'darker' },
+  ], 2);
+  const parsed = readShareParams(new URL(url).search);
+  assert.equal(parsed.prompt, 'navy with cyan knobs');
+  assert.deepEqual(parsed.then, ['warmer', 'darker']);
+});
+
+test('vision filter leaves normal untouched and transforms CVD pixels', () => {
+  const normal = new Uint8ClampedArray([220, 40, 40, 255]);
+  applyVisionFilter(normal, 'normal');
+  assert.deepEqual([...normal], [220, 40, 40, 255]);
+
+  const protan = new Uint8ClampedArray([220, 40, 40, 255]);
+  applyVisionFilter(protan, 'protan');
+  assert.notEqual(protan[0], 220);
+  assert.equal(protan[3], 255);
+});
+
+test('summarizeChecks returns passing contrast and CVD metrics for a generated palette', () => {
+  const palette = buildPalette('navy with cyan knobs');
+  const summary = summarizeChecks(palette.colors);
+  assert.equal(summary.ok, true);
+  assert.ok(summary.contrastCount >= 10);
+  assert.ok(summary.lowestContrast.ratio >= 3);
+  assert.ok(summary.lowestCvd.de > 0);
 });

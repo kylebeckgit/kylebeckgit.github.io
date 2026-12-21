@@ -3,7 +3,9 @@ import Base from '../layouts/Base.astro';
 import Cover from '../components/Cover.astro';
 import DemoList from '../components/DemoList.astro';
 import BuyLink from '../components/BuyLink.astro';
+import ToolCard from '../components/ToolCard.astro';
 import packs from '../data/packs.json';
+import { homeTools } from '../data/tools.js';
 import presets from '../data/tonverk_presets.json';
 import copy from '../data/copy.json';
 import { isLiveUrl } from '../lib/links.js';
@@ -62,10 +64,20 @@ const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($
 <Base path="/">
   <section class="home-intro" aria-labelledby="h-home">
     <h1 id="h-home">Synth tools &amp; sound design</h1>
-    <p class="lede">Wavetable packs, multisamples, and browser instruments for Elektron Tonverk and u-he Zebra 3.</p>
+    <p class="lede">Browser tools for u-he Zebra 3 and Hive 2, plus wavetable packs and multisamples for Elektron Tonverk.</p>
   </section>
 
   {bioLine && <p class="voice hello">{bioLine}</p>}
+
+  <section class="tools-showcase" aria-labelledby="h-tools">
+    <div class="tools-head">
+      <h2 id="h-tools"><a href="/tools/">Browser tools</a></h2>
+      <a class="tools-all" href="/tools/">All tools <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="tools-grid">
+      {homeTools.map((tool) => <ToolCard tool={tool} heading="h3" />)}
+    </div>
+  </section>
 
   <section class="feature" aria-labelledby="h-feat">
     <a href={`/packs/${f.slug}/`} class="feature-cover"><Cover p={f} /></a>
@@ -82,7 +94,7 @@ const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($
           : <BuyLink href={f.buyUrl} label={f.buyLabel || 'Buy'} />}
         {samplerLive && <a class="sec-link lemonsqueezy-button" href={f.demo.lsCheckoutUrl}>Free sampler</a>}
         <a class="sec-link" href="/packs/">Browse packs</a>
-        <a class="sec-link" href="/tools/">Try tools</a>
+        <a class="sec-link" href={`/packs/${f.slug}/`}>What's inside</a>
       </div>
       {!isThemesPack && buyLive && f.buyNote && <p class="fine">{f.buyNote}</p>}
       {f.showDemos && demos.length > 0 && <DemoList demos={demos.slice(0, 1)} />}
@@ -133,6 +145,53 @@ const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($
   {polarCheckout && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
 </Base>
 <style>
+  .tools-showcase {
+    margin-top: 0;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--fg);
+  }
+  .tools-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .tools-head h2 {
+    font-size: 1.5rem;
+    margin: 0;
+  }
+  .tools-head h2 a {
+    text-decoration: none;
+    padding-block: 4px;
+  }
+  .tools-head h2 a:hover {
+    text-decoration: underline;
+  }
+  .tools-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 44px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .tools-all:hover {
+    color: var(--fg);
+  }
+  .tools-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @media (max-width: 860px) {
+    .tools-grid {
+      grid-template-columns: 1fr;
+    }
+  }
   .freelist li { grid-template-columns: minmax(0, 1fr) auto; }
   .freelist a.fg-get {
     display: inline-flex;

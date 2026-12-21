@@ -70,6 +70,85 @@ export function copyAB(ab, current) {
   return { ...ab, [ab.active]: current, [other]: current };
 }
 
+const DENSITY_STEPS = [8, 16, 32, 64, 128, 256];
+const INT_KNOBS = new Set(['tune', 'detune', 'modal-decay', 'decay-kf', 'absorb', 'disperse', 'normalize']);
+const FLOAT_KNOBS = new Set(['position', 'velocity', 'hardness']);
+
+function nearestDensity(value) {
+  let best = DENSITY_STEPS[0];
+  let bestDiff = Infinity;
+  for (const step of DENSITY_STEPS) {
+    const d = Math.abs(step - value);
+    if (d < bestDiff) { best = step; bestDiff = d; }
+  }
+  return best;
+}
+
+// Smoothly interpolates two Designer snapshots (partials + knobs) at t in [0, 1].
+// Ratios and decays interpolate geometrically so pitch and ring time glide musically.
+export function morphSnapshots(snapA, snapB, amount) {
+  if (!snapA?.profile?.partials?.length || !snapB?.profile?.partials?.length) return null;
+  const t = Math.min(1, Math.max(0, Number.isFinite(amount) ? amount : 0));
+  if (t <= 0) return snapA;
+  if (t >= 1) return snapB;
+
+  const listA = [...snapA.profile.partials].sort((x, y) => x.ratio - y.ratio);
+  const listB = [...snapB.profile.partials].sort((x, y) => x.ratio - y.ratio);
+  const count = Math.max(listA.length, listB.length);
+  const partials = [];
+  for (let i = 0; i < count; i += 1) {
+    const a = listA[i];
+    const b = listB[i];
+    const rA = Math.max(0.05, a ? a.ratio : b.ratio);
+    const rB = Math.max(0.05, b ? b.ratio : a.ratio);
+    const gA = a ? a.gainDb : -90;
+    const gB = b ? b.gainDb : -90;
+    const dA = Math.max(0.005, a ? a.decay : b.decay);
+    const dB = Math.max(0.005, b ? b.decay : a.decay);
+    partials.push({
+      ratio: Number((rA ** (1 - t) * rB ** t).toFixed(5)),
+      gainDb: Number((gA + (gB - gA) * t).toFixed(2)),
+      decay: Number((dA ** (1 - t) * dB ** t).toFixed(4)),
+    });
+  }
+
+  const knobsA = snapA.knobs || {};
+  const knobsB = snapB.knobs || {};
+  const knobs = {};
+  const keys = new Set([...Object.keys(knobsA), ...Object.keys(knobsB)]);
+  for (const key of keys) {
+    const va = knobsA[key];
+    const vb = knobsB[key];
+    if (va === undefined) { knobs[key] = vb; continue; }
+    if (vb === undefined) { knobs[key] = va; continue; }
+    const na = Number(va);
+    const nb = Number(vb);
+    if (key === 'density' && Number.isFinite(na) && Number.isFinite(nb)) {
+      knobs[key] = String(nearestDensity(na + (nb - na) * t));
+    } else if (INT_KNOBS.has(key) && Number.isFinite(na) && Number.isFinite(nb)) {
+      knobs[key] = String(Math.round(na + (nb - na) * t));
+    } else if (FLOAT_KNOBS.has(key) && Number.isFinite(na) && Number.isFinite(nb)) {
+      knobs[key] = (na + (nb - na) * t).toFixed(2);
+    } else {
+      knobs[key] = t < 0.5 ? va : vb;
+    }
+  }
+
+  const nameA = snapA.profile.name || 'A';
+  const nameB = snapB.profile.name || 'B';
+  const name = nameA === nameB ? nameA : `${nameA} × ${nameB}`;
+  const baseProfile = t < 0.5 ? snapA.profile : snapB.profile;
+  return {
+    profile: {
+      ...baseProfile,
+      name,
+      partials,
+      objectId: '',
+    },
+    knobs,
+  };
+}
+
 // Preset stepping wraps at both ends. -1 means no preset is loaded yet, so
 // next goes to the first and previous goes to the last.
 export function stepIndex(index, direction, length) {

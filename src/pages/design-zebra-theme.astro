@@ -72,7 +72,21 @@ const cards = [
     <section class="block" id="preview" aria-labelledby="preview-title">
       <div class="shead">
         <div><h2 id="preview-title">Preview</h2><p>Your Zebra 3, drawn in the look you described.</p></div>
+        <div class="preview-tools" role="toolbar" aria-label="Preview controls">
+          <div class="tool-group" role="group" aria-label="History">
+            <button type="button" class="tool-btn" data-undo disabled>Undo</button>
+            <button type="button" class="tool-btn" data-redo disabled>Redo</button>
+          </div>
+          <button type="button" class="tool-btn" data-copy-link>Copy link</button>
+          <div class="tool-group vision-group" role="group" aria-label="Color-vision preview">
+            <button type="button" class="tool-btn" data-vision="normal" aria-pressed="true">Normal</button>
+            <button type="button" class="tool-btn" data-vision="protan" aria-pressed="false">Protan</button>
+            <button type="button" class="tool-btn" data-vision="deutan" aria-pressed="false">Deutan</button>
+            <button type="button" class="tool-btn" data-vision="tritan" aria-pressed="false">Tritan</button>
+          </div>
+        </div>
       </div>
+      <p class="status share-status" data-share-status role="status" aria-live="polite"></p>
       <div class="device">
         <div class="bar"><span data-quote>cool charcoal with a copper grid in the editor</span></div>
         <img data-fallback src="/design-zebra-theme/capture.webp" alt="Preview of a Zebra 3 theme">
@@ -132,7 +146,9 @@ const cards = [
         <div class="folder">
           <div class="fh">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-            <span data-folder>Charcoal Copper</span> <span class="muted" style="font-weight:400">· theme folder</span>
+            <label class="visually-hidden" for="theme-folder-name">Theme folder name</label>
+            <input id="theme-folder-name" class="folder-name-input" type="text" maxlength="60" value="Charcoal Copper" data-folder-input>
+            <span data-folder hidden>Charcoal Copper</span> <span class="muted" style="font-weight:400">· theme folder</span>
           </div>
           <ul>
             <li class="dir">Scripts <span>theme files</span></li>
@@ -141,16 +157,18 @@ const cards = [
             <li>Install for Windows <span>.bat</span></li>
             <li>Read me <span>how to load it</span></li>
           </ul>
-          <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Checked against Zebra’s theme rules</div>
+          <details class="ok-details">
+            <summary class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span data-checks-summary>Checked against Zebra’s theme rules</span></summary>
+            <ul class="check-rows" data-checks-list></ul>
+          </details>
         </div>
         <div>
           <h2 id="download-title">Install-ready folder, checked against Zebra’s theme rules</h2>
           <p class="muted" style="margin:.2rem 0 0">Unzip it, run the installer for your computer, then pick the theme in Zebra.</p>
           <div class="btns">
-            <button type="button" class="btn dark" data-download>Download for Mac</button>
-            <button type="button" class="btn ghost" data-download>Download for Windows</button>
+            <button type="button" class="btn dark" data-download>Download theme (.zip)</button>
           </div>
-          <p class="note">Changes colors, materials, lettering, and knob and panel style. Doesn’t change the layout.</p>
+          <p class="note">Includes both Mac (.command) and Windows (.bat) installers. Changes colors, materials, lettering, and knob and panel style. Doesn’t change the layout.</p>
           <p class="note" data-download-note></p>
         </div>
       </div>

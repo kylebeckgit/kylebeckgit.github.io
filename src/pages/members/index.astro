@@ -85,6 +85,7 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
     </div>
 
     <div data-account-in hidden>
+      <p data-return-wrap hidden><a class="buy" href="/" data-return-link>Back to tool</a></p>
       <h3>Your downloads</h3>
       <ul class="download-list" data-downloads>
         <li>Zebra 3 Themes Vol 1, all 13 themes</li>
@@ -105,6 +106,16 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
       const inn = root.querySelector('[data-account-in]');
       const list = root.querySelector('[data-downloads]');
       const note = root.querySelector('[data-downloads-note]');
+      const returnWrap = root.querySelector('[data-return-wrap]');
+      const returnLink = root.querySelector('[data-return-link]');
+
+      // Allow only same-origin relative return paths (e.g. /tools/uhm-generator/?...).
+      const rawReturn = new URLSearchParams(location.search).get('return') || '';
+      const returnTo = /^\/(?!\/)/.test(rawReturn) ? rawReturn : '';
+      if (returnTo && returnWrap && returnLink) {
+        returnLink.href = returnTo;
+        returnWrap.hidden = false;
+      }
 
       const show = (member, text) => {
         out.hidden = member;
@@ -145,9 +156,12 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
       };
 
       const signedIn = (json) => {
-        show(true, describe(json));
+        show(true, returnTo ? `${describe(json)} Returning you to the tool.` : describe(json));
         renderDownloads(json.downloads);
         window.dispatchEvent(new CustomEvent('kb-member-change', { detail: { isMember: true } }));
+        if (returnTo) {
+          setTimeout(() => { location.assign(returnTo); }, 450);
+        }
       };
       const emailForm = root.querySelector('[data-email-form]');
       const codeForm = root.querySelector('[data-code-form]');

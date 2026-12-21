@@ -12,6 +12,7 @@ import {
 } from './panel-state.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
+import { encodeWavetableWav } from './dsp.js';
 
 const KEY_SEMITONES = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7,
@@ -611,6 +612,22 @@ export function mount(root) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     say(`Downloaded ${a.download}`);
+  }));
+  const downloadWavBtn = $('[data-download-wav]');
+  downloadWavBtn?.addEventListener('click', () => gatedExport(() => {
+    if (!frames.length) return;
+    const wavBytes = encodeWavetableWav(frames, 48000);
+    const blob = new Blob([wavBytes], { type: 'audio/wav' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = currentFileName().replace(/\.uhm$/i, '') + '.wav';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const tonverkNote = frames.length > 64 ? ' (set Frames <= 64 for Tonverk)' : '';
+    say(`Downloaded ${a.download}${tonverkNote}`);
   }));
   $('[data-copy]').addEventListener('click', () => gatedExport(async () => {
     try { await navigator.clipboard.writeText(currentScript); say('Script copied'); }

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { MODES, DEFAULTS, generateScript, renderFrames, normalizeParams, randomize, fileName, harmonics } from './engine.js';
 import { validateScript, renderScript, validateAndRender, parseFormula, COMMANDS, MAX_LINE_LENGTH, STRICT_MAX_LINE_LENGTH } from './validate.js';
 import { waveLines, MAX_WAVE_LINE } from './engine.js';
-import { fft, ifft, frameSpectrum, fromSpectrum } from './dsp.js';
+import { fft, ifft, frameSpectrum, fromSpectrum, encodeWavetableWav } from './dsp.js';
 import { LLM_EXAMPLES } from './samples.js';
 import {
   createHistory, createAB, switchAB, copyAB,
@@ -422,4 +422,18 @@ test('the generator UI keeps member unlock cleanup, voice cleanup, linear crossf
   assert.match(ui, /const gainA = 1 - t;/);
   assert.match(ui, /setPointerCapture/);
   assert.ok(!ui.includes('blended with a saw'), 'wavefold-pwm note updated from saw to triangle');
+});
+
+test('encodeWavetableWav emits a 32-bit float 48 kHz mono WAV matching rendered frames', () => {
+  const frames = renderFrames({ ...DEFAULTS, frames: 8 });
+  const wav = encodeWavetableWav(frames, 48000);
+  assert.equal(wav.length, 44 + 8 * 2048 * 4);
+  const view = new DataView(wav.buffer);
+  assert.equal(String.fromCharCode(wav[0], wav[1], wav[2], wav[3]), 'RIFF');
+  assert.equal(String.fromCharCode(wav[8], wav[9], wav[10], wav[11]), 'WAVE');
+  assert.equal(view.getUint16(20, true), 3, 'IEEE float format');
+  assert.equal(view.getUint16(22, true), 1, 'mono');
+  assert.equal(view.getUint32(24, true), 48000, '48 kHz');
+  assert.equal(view.getUint16(34, true), 32, '32-bit float');
+  assert.ok(Math.abs(view.getFloat32(44, true) - frames[0][0]) < 1e-6);
 });
