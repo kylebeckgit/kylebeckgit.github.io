@@ -3,11 +3,12 @@
 //   Tab 2: .uhm <-> Zebra 3 Oscillator Spline (SVG) two-way converter + 32-bit float WAV export
 
 import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS, extractAudioEnvelope, generateMseg } from './mseg.js';
-import { sampleSegments } from './svg.js';
+import { parseZebraCurve, sampleSegments } from './svg.js';
 import {
-  UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
-  encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra, framesToUhm,
-  parseWavToFrames, resampleFrameCount, uhmFrameToZebraSvg, zebraSvgToUhm,
+  FRAME_SIZE, UHM_SAMPLES, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
+  encodeBitwigWt, encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra,
+  fft, framesToUhm, parseWavToFrames, parseWtToFrames, processWavetableFrames,
+  resampleFrameCount, uhmFrameToZebraSvg,
 } from './uhm-bridge.js';
 
 function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
@@ -582,53 +583,57 @@ export function mountSplineStudio(app) {
   });
 
   // =========================================================================
-  // TAB 2: FULL MOVEMENT .UHM / .WAV <-> ZEBRA 3 SPLINE CONVERTER
+  // TAB 2: UNIFIED WAVETABLE BRIDGE (TONVERK / BITWIG / HIVE 2 / ZEBRA 3)
   // =========================================================================
-  const bridgeState = {
-    dir: 'svg-to-uhm', // default to 1-step Zebra 3 export -> .uhm & Tonverk .wav
-    uhmScript: UHM_SAMPLES[0].script,
-    uhmSourceName: UHM_SAMPLES[0].label,
-    uhmFrames: [], // from .uhm eval OR dropped .wav
+  const wtState = {
+    sourceName: 'Saw → Folded Bell',
+    sourceKind: 'Zebra 3 demo',
+    rawFrames: buildDemoZebraWavFrames('saw-folded-bell'),
+    frames: [],
     frameIdx: 0,
+
+    // Prep pipeline
+    removeDcNormalize: true,
+    phaseAlign: false,
+    pingPong: false,
+
+    // Tuning (in Fine-tune drawer)
+    harmonics: 28,
+    uhmKeyframes: 8,
+    zebraKeyframeCount: 4,
     maxAnchors: 16,
     smooth: 0,
-    outFormat: 'uhe', // uhe | svg
+    zebraFormat: 'uhe', // uhe | svg
     morphType: 'Peaks And Valleys',
-    keyframeCount: 4,
-    keyframes: [],
-    copiedKeys: new Set(),
+
+    // Derived outputs
     uhmOut: null,
+    zebraKeyframes: [],
+    copiedKeys: new Set(),
 
-    // Direction B: Zebra 3 Spline(s) or 101-frame Zebra 3 WAV -> .uhm + .wav
-    curveStack: [{ label: 'Curve 1', text: ZEBRA_SVG_EXAMPLE }],
-    activeCurveIdx: 0,
-    loadedWavFrames: buildDemoZebraWavFrames('saw-folded-bell'),
-    loadedWavName: 'Demo: Saw → Folded Bell',
-    harmonics: 28,
-    numFrames: 64,
-    wavKeyframes: 8,
-    previewFrameIdx: 0,
-    svgOut: null,
-
+    // Audio state
     oscNodes: [],
     sweepRaf: 0,
+    scrubbingAudio: false,
+    scrubOsc: null,
+    scrubGain: null,
   };
 
-  const bridgeCanvas = q('[data-bridge-canvas]');
-  const bridgeStatus = q('[data-bridge-status]');
-  const bridgeMatch = q('[data-bridge-match]');
-  const uhmInputBox = q('[data-uhm-input]');
-  const uhmFrameInput = q('[data-uhm-frame]');
-  const uhmFrameOut = q('[data-uhm-frame-out]');
-  const uhmSvgOutBox = q('[data-uhm-svg-out]');
-  const uhmKeyStrip = q('[data-uhm-keystrip]');
-  const svgInputBox = q('[data-svg-input]');
-  const svgUhmOutBox = q('[data-svg-uhm-out]');
-  const svgCurveStrip = q('[data-svg-curvestrip]');
-  const svgPreviewSlider = q('[data-svg-preview-frame]');
-  const svgPreviewOut = q('[data-svg-preview-out]');
-  const svgWavBanner = q('[data-svg-wav-banner]');
-  const dirButtons = qa('[data-bridge-dir]');
+  const wtCanvas = q('[data-wt-canvas]');
+  const wtDrop = q('[data-wt-drop]');
+  const wtSourceBadge = q('[data-wt-source-badge]');
+  const wtStatus = q('[data-wt-status]');
+  const wtFrameInput = q('[data-wt-frame]');
+  const wtFrameOut = q('[data-wt-frame-out]');
+  const wtBitwigBadge = q('[data-wt-bitwig-badge]');
+  const wtUhmBadge = q('[data-wt-uhm-badge]');
+  const wtZebraBadge = q('[data-wt-zebra-badge]');
+  const wtKeyStrip = q('[data-wt-keystrip]');
+  const wtUhmPreview = q('[data-wt-uhm-preview]');
+  const wtPasteBox = q('[data-wt-paste-box]');
+  const wtAdvanced = q('[data-wt-advanced]');
+  const wtScrubBtn = q('[data-wt-scrub-audio]');
+  const wtStopBtn = q('[data-wt-stop]');
 
   function drawMiniWave(canvas, samples) {
     const ctx = canvas.getContext('2d');
@@ -651,321 +656,83 @@ export function mountSplineStudio(app) {
     ctx.stroke();
   }
 
-  function renderUhmKeyStrip() {
-    if (!uhmKeyStrip) return;
-    const list = bridgeState.keyframes;
-    if (!list.length || bridgeState.keyframeCount <= 1) {
-      uhmKeyStrip.hidden = true;
-      uhmKeyStrip.replaceChildren();
-      return;
+  function makePeriodicWaveFromFrame(ctx, frame, maxHarmonics = 96) {
+    const n = frame.length;
+    const re = new Float64Array(n);
+    const im = new Float64Array(n);
+    re.set(frame);
+    fft(re, im, false);
+    const count = Math.min(maxHarmonics, Math.floor(n / 2) - 1);
+    const real = new Float32Array(count + 1);
+    const imag = new Float32Array(count + 1);
+    const scale = 2 / n;
+    for (let k = 1; k <= count; k += 1) {
+      real[k] = re[k] * scale;
+      imag[k] = -im[k] * scale;
     }
-    uhmKeyStrip.hidden = false;
-    uhmKeyStrip.replaceChildren(...list.map((kf) => {
-      const card = document.createElement('div');
-      card.className = 'sp-kf-card' + (kf.frameIndex === bridgeState.frameIdx ? ' is-active' : '');
-      const mini = document.createElement('canvas');
-      mini.width = 140;
-      mini.height = 54;
-      mini.className = 'sp-kf-canvas';
-      drawMiniWave(mini, kf.resampled);
-      mini.addEventListener('click', () => {
-        bridgeState.frameIdx = kf.frameIndex;
-        if (uhmFrameInput) uhmFrameInput.value = String(kf.frameIndex);
-        updateSingleUhmFrame();
-      });
-      const meta = document.createElement('div');
-      meta.className = 'sp-kf-meta';
-      meta.textContent = `Curve ${kf.keyIndex + 1} · ${kf.positionPct}%`;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sp-btn sp-kf-btn' + (bridgeState.copiedKeys.has(kf.keyIndex) ? ' is-copied' : '');
-      btn.textContent = bridgeState.copiedKeys.has(kf.keyIndex) ? `✓ Copied #${kf.keyIndex + 1}` : `Copy #${kf.keyIndex + 1}`;
-      btn.addEventListener('click', async () => {
-        const text = bridgeState.outFormat === 'svg' ? kf.svg : kf.uhe;
-        const ok = await copyText(
-          text,
-          bridgeStatus,
-          `Copied Curve ${kf.keyIndex + 1} (${kf.positionPct}%). Paste onto Curve ${kf.keyIndex + 1} in Zebra 3's OSC timeline.`,
-        );
-        if (ok) {
-          bridgeState.copiedKeys.add(kf.keyIndex);
-          bridgeState.frameIdx = kf.frameIndex;
-          if (uhmFrameInput) uhmFrameInput.value = String(kf.frameIndex);
-          updateSingleUhmFrame();
-        }
-      });
-      card.append(mini, meta, btn);
-      return card;
-    }));
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
   }
 
-  function renderSvgCurveStrip() {
-    if (!svgCurveStrip) return;
-    if (bridgeState.loadedWavFrames) {
-      svgCurveStrip.hidden = true;
-      svgCurveStrip.replaceChildren();
-      return;
-    }
-    svgCurveStrip.hidden = false;
-    svgCurveStrip.replaceChildren(...bridgeState.curveStack.map((item, idx) => {
-      const chip = document.createElement('div');
-      chip.className = 'sp-stack-chip' + (idx === bridgeState.activeCurveIdx ? ' is-active' : '');
-      const pick = document.createElement('button');
-      pick.type = 'button';
-      pick.className = 'sp-btn';
-      pick.setAttribute('aria-pressed', String(idx === bridgeState.activeCurveIdx));
-      pick.textContent = item.label || `Curve ${idx + 1}`;
-      pick.addEventListener('click', () => {
-        bridgeState.activeCurveIdx = idx;
-        if (svgInputBox) svgInputBox.value = bridgeState.curveStack[idx].text;
-        renderSvgCurveStrip();
-      });
-      chip.append(pick);
-      if (bridgeState.curveStack.length > 1) {
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'sp-btn sp-del';
-        del.setAttribute('aria-label', `Remove ${item.label || `Curve ${idx + 1}`}`);
-        del.textContent = '×';
-        del.addEventListener('click', () => {
-          bridgeState.curveStack.splice(idx, 1);
-          bridgeState.activeCurveIdx = Math.min(bridgeState.activeCurveIdx, bridgeState.curveStack.length - 1);
-          if (svgInputBox) svgInputBox.value = bridgeState.curveStack[bridgeState.activeCurveIdx]?.text || '';
-          runSvgToUhm();
-        });
-        chip.append(del);
-      }
-      return chip;
-    }));
-  }
-
-  function syncBridgeDir() {
-    dirButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bridgeDir === bridgeState.dir)));
-    const a = q('[data-bridge-pane="uhm-to-svg"]');
-    const b = q('[data-bridge-pane="svg-to-uhm"]');
-    if (a) a.hidden = bridgeState.dir !== 'uhm-to-svg';
-    if (b) b.hidden = bridgeState.dir !== 'svg-to-uhm';
-    if (bridgeState.dir === 'uhm-to-svg') runUhmToSvg();
-    else runSvgToUhm();
-  }
-  dirButtons.forEach((b) => b.addEventListener('click', () => {
-    stopOscAudition();
-    bridgeState.dir = b.dataset.bridgeDir;
-    syncBridgeDir();
-  }));
-
-  function updateSingleUhmFrame() {
-    const frames = bridgeState.uhmFrames;
-    if (!frames.length) return;
-    if (bridgeState.frameIdx >= frames.length) bridgeState.frameIdx = frames.length - 1;
-    if (uhmFrameOut) uhmFrameOut.textContent = `${bridgeState.frameIdx + 1} / ${frames.length}`;
-    const frame = frames[bridgeState.frameIdx];
-    bridgeState.uhmOut = uhmFrameToZebraSvg(frame, {
-      maxAnchors: bridgeState.maxAnchors,
-      smooth: bridgeState.smooth,
-      morphType: bridgeState.morphType,
-      curveId: 1,
-    });
-    if (uhmSvgOutBox) {
-      uhmSvgOutBox.value = bridgeState.outFormat === 'svg' ? bridgeState.uhmOut.svg : bridgeState.uhmOut.uhe;
-    }
-    if (bridgeMatch) {
-      bridgeMatch.textContent = `Match ${bridgeState.uhmOut.match.toFixed(1)}% · ${bridgeState.uhmOut.anchorCount} anchors`;
-    }
-    renderUhmKeyStrip();
-    drawBridgeCanvas();
-  }
-
-  function runUhmToSvg({ fromWav = false } = {}) {
+  function updateScrubOscWave() {
+    if (!wtState.scrubbingAudio || !wtState.scrubOsc || !audioCtx) return;
+    const frame = wtState.frames[wtState.frameIdx];
+    if (!frame) return;
     try {
-      if (!fromWav) {
-        const ev = evaluateUhmScript(bridgeState.uhmScript);
-        bridgeState.uhmFrames = ev.frames;
-        bridgeState.uhmSourceName = ev.info || 'UHM Wavetable';
-      }
-      const frames = bridgeState.uhmFrames;
-      if (uhmFrameInput) {
-        uhmFrameInput.max = String(Math.max(0, frames.length - 1));
-        if (bridgeState.frameIdx >= frames.length) bridgeState.frameIdx = frames.length - 1;
-        uhmFrameInput.value = String(bridgeState.frameIdx);
-      }
-      bridgeState.copiedKeys.clear();
-      bridgeState.keyframes = extractKeyframesForZebra(frames, {
-        keyframeCount: bridgeState.keyframeCount,
-        maxAnchors: bridgeState.maxAnchors,
-        smooth: bridgeState.smooth,
-        morphType: bridgeState.morphType,
-      });
-      if (bridgeStatus) bridgeStatus.textContent = '';
-      updateSingleUhmFrame();
-    } catch (err) {
-      if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not evaluate that .uhm script.';
-      drawBridgeCanvas();
-    }
-  }
-
-  function runSvgToUhm() {
-    try {
-      let res;
-      if (bridgeState.loadedWavFrames?.length) {
-        res = framesToUhm(bridgeState.loadedWavFrames, {
-          keyframes: bridgeState.wavKeyframes,
-          harmonics: bridgeState.harmonics,
-          numFrames: bridgeState.numFrames,
-          name: bridgeState.loadedWavName || 'Zebra 3 Morph',
-        });
-        if (svgWavBanner) {
-          svgWavBanner.hidden = false;
-          const label = svgWavBanner.querySelector('[data-svg-wav-label]');
-          if (label) {
-            label.textContent = `Loaded ${bridgeState.loadedWavName} (${bridgeState.loadedWavFrames.length} frames → ${res.keyframeCount} morph keyframes)`;
-          }
-        }
-      } else {
-        if (svgWavBanner) svgWavBanner.hidden = true;
-        const texts = bridgeState.curveStack.map((c) => c.text).filter((t) => String(t || '').trim());
-        res = zebraSvgToUhm(texts, {
-          harmonics: bridgeState.harmonics,
-          numFrames: bridgeState.numFrames,
-          name: 'Zebra 3 Spline',
-        });
-      }
-      bridgeState.svgOut = res;
-      if (svgUhmOutBox) svgUhmOutBox.value = res.script;
-      if (svgPreviewSlider) {
-        const maxF = Math.max(0, res.renderedFrames.length - 1);
-        svgPreviewSlider.max = String(maxF);
-        if (bridgeState.previewFrameIdx > maxF) bridgeState.previewFrameIdx = 0;
-        svgPreviewSlider.value = String(bridgeState.previewFrameIdx);
-      }
-      if (svgPreviewOut) {
-        svgPreviewOut.textContent = `${bridgeState.previewFrameIdx + 1} / ${res.renderedFrames.length}`;
-      }
-      if (bridgeMatch) {
-        const extra = res.keyframeCount > 1 ? ` · ${res.keyframeCount} keyframes morphed` : '';
-        bridgeMatch.textContent = `Match ${res.match.toFixed(1)}% · ${res.harmonicCount} harmonics${extra}`;
-      }
-      if (bridgeStatus) bridgeStatus.textContent = '';
-    } catch (err) {
-      bridgeState.svgOut = null;
-      if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not parse that curve.';
-    }
-    renderSvgCurveStrip();
-    drawBridgeCanvas();
-  }
-
-  function drawBridgeCanvas() {
-    if (!bridgeCanvas) return;
-    const width = Math.max(320, Math.round(bridgeCanvas.clientWidth || 720));
-    const height = Math.round(width * 0.42);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    bridgeCanvas.width = Math.round(width * dpr);
-    bridgeCanvas.height = Math.round(height * dpr);
-    const ctx = bridgeCanvas.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const style = getComputedStyle(app);
-    const bg = style.getPropertyValue('--bg').trim() || '#f2ede3';
-    const line = style.getPropertyValue('--line').trim() || '#d8d0c1';
-    const fg = style.getPropertyValue('--fg').trim() || '#1a1916';
-    const muted = style.getPropertyValue('--muted').trim() || '#6a655c';
-    const accent = style.getPropertyValue('--accent').trim() || '#c13816';
-
-    const pad = 18;
-    const plotW = width - pad * 2;
-    const plotH = height - pad * 2;
-
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.strokeStyle = line;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(pad, pad + plotH * 0.5);
-    ctx.lineTo(pad + plotW, pad + plotH * 0.5);
-    ctx.stroke();
-
-    const drawWave = (samples, color, lw, dash = []) => {
-      if (!samples?.length) return;
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = lw;
-      ctx.setLineDash(dash);
-      ctx.beginPath();
-      const step = Math.max(1, Math.floor(samples.length / 512));
-      for (let i = 0; i < samples.length; i += step) {
-        const x = pad + (i / (samples.length - 1)) * plotW;
-        const y = pad + (0.5 - 0.46 * samples[i]) * plotH;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    if (bridgeState.dir === 'uhm-to-svg' && bridgeState.uhmFrames.length && bridgeState.uhmOut) {
-      const orig = bridgeState.uhmFrames[bridgeState.frameIdx];
-      drawWave(orig, muted, 1.5, [4, 3]);
-      drawWave(bridgeState.uhmOut.resampled, accent, 2.25);
-      ctx.fillStyle = fg;
-      for (const s of bridgeState.uhmOut.segments) {
-        const x = pad + (s.x0 / 400) * plotW;
-        const y = pad + (0.5 - 0.46 * ((50 - s.y0) / 50)) * plotH;
-        ctx.beginPath();
-        ctx.arc(x, y, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (bridgeState.dir === 'svg-to-uhm' && bridgeState.svgOut) {
-      const idx = Math.min(bridgeState.previewFrameIdx, bridgeState.svgOut.renderedFrames.length - 1);
-      const orig = bridgeState.svgOut.originalFrames?.[idx] || bridgeState.svgOut.originalWave;
-      drawWave(orig, muted, 1.5, [4, 3]);
-      drawWave(bridgeState.svgOut.renderedFrames[idx], accent, 2.25);
-    }
+      wtState.scrubOsc.setPeriodicWave(makePeriodicWaveFromFrame(audioCtx, frame));
+    } catch { /* ignore */ }
   }
 
   function stopOscAudition() {
-    cancelAnimationFrame(bridgeState.sweepRaf);
-    bridgeState.sweepRaf = 0;
-    for (const node of bridgeState.oscNodes) {
+    cancelAnimationFrame(wtState.sweepRaf);
+    wtState.sweepRaf = 0;
+    wtState.scrubbingAudio = false;
+    wtState.scrubOsc = null;
+    wtState.scrubGain = null;
+    for (const node of wtState.oscNodes) {
       try { node.stop?.(); } catch { /* ignore */ }
       try { node.disconnect?.(); } catch { /* ignore */ }
     }
-    bridgeState.oscNodes = [];
+    wtState.oscNodes = [];
+    if (wtScrubBtn) wtScrubBtn.setAttribute('aria-pressed', 'false');
+    if (wtStopBtn) wtStopBtn.disabled = true;
   }
 
-  async function auditionWave(samples, freqHz = 130.81) {
+  async function toggleScrubAudio() {
+    if (wtState.scrubbingAudio) {
+      stopOscAudition();
+      return;
+    }
     stopOscAudition();
-    if (!samples?.length) return;
+    const frame = wtState.frames[wtState.frameIdx];
+    if (!frame) return;
     try {
       const ctx = await getAudio();
-      const buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-      buf.getChannelData(0).set(samples);
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      src.playbackRate.value = (freqHz * samples.length) / ctx.sampleRate;
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 130.81; // C3
+      osc.setPeriodicWave(makePeriodicWaveFromFrame(ctx, frame));
       const gain = ctx.createGain();
       const now = ctx.currentTime;
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.28, now + 0.02);
-      gain.gain.setValueAtTime(0.28, now + 1.1);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.5);
-      src.connect(gain);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.03);
+      osc.connect(gain);
       gain.connect(ctx.destination);
-      src.start(now);
-      src.stop(now + 1.55);
-      bridgeState.oscNodes.push(src, gain);
+      osc.start(now);
+      wtState.oscNodes.push(osc, gain);
+      wtState.scrubOsc = osc;
+      wtState.scrubGain = gain;
+      wtState.scrubbingAudio = true;
+      if (wtScrubBtn) wtScrubBtn.setAttribute('aria-pressed', 'true');
+      if (wtStopBtn) wtStopBtn.disabled = false;
+      if (wtStatus) wtStatus.textContent = 'Drag the morph slider or across the waterfall to audition frames live.';
     } catch (err) {
-      if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not play waveform.';
+      if (wtStatus) wtStatus.textContent = err?.message || 'Could not start live audition.';
+      stopOscAudition();
     }
   }
 
-  // Synthesize a smooth 2.4-second morphing sweep across an entire array of frames.
   async function auditionMorphSweep(frames, freqHz = 130.81, durSec = 2.4) {
     stopOscAudition();
     if (!frames?.length) return;
-    if (frames.length === 1) { auditionWave(frames[0], freqHz); return; }
     try {
       const ctx = await getAudio();
       const sr = ctx.sampleRate;
@@ -977,7 +744,7 @@ export function mountSplineStudio(app) {
       let phase = 0;
       const phaseInc = (freqHz * fLen) / sr;
       for (let i = 0; i < totalSamples; i += 1) {
-        const progress = i / (totalSamples - 1);
+        const progress = totalSamples > 1 ? i / (totalSamples - 1) : 0;
         const fPos = progress * (nFrames - 1);
         const f0 = Math.floor(fPos);
         const f1 = Math.min(nFrames - 1, f0 + 1);
@@ -988,7 +755,7 @@ export function mountSplineStudio(app) {
         const s0 = frames[f0][p0] * (1 - pt) + frames[f0][p1] * pt;
         const s1 = frames[f1][p0] * (1 - pt) + frames[f1][p1] * pt;
         const env = Math.min(1, i / (sr * 0.025)) * Math.min(1, (totalSamples - 1 - i) / (sr * 0.08));
-        out[i] = (s0 * (1 - ft) + s1 * ft) * 0.28 * env;
+        out[i] = (s0 * (1 - ft) + s1 * ft) * 0.26 * env;
         phase += phaseInc;
         if (phase >= fLen) phase -= fLen;
       }
@@ -997,266 +764,556 @@ export function mountSplineStudio(app) {
       src.connect(ctx.destination);
       const startAt = ctx.currentTime;
       src.start(startAt);
-      bridgeState.oscNodes.push(src);
+      src.onended = () => {
+        if (!wtState.scrubbingAudio) {
+          wtState.oscNodes = wtState.oscNodes.filter((n) => n !== src);
+          if (!wtState.oscNodes.length && wtStopBtn) wtStopBtn.disabled = true;
+        }
+      };
+      wtState.oscNodes.push(src);
+      if (wtStopBtn) wtStopBtn.disabled = false;
 
-      // Visually animate the morph preview slider along with the audio sweep
       const animateSweep = () => {
-        if (!bridgeState.oscNodes.length) return;
+        if (!wtState.oscNodes.length || wtState.scrubbingAudio) return;
         const frac = (ctx.currentTime - startAt) / durSec;
         if (frac >= 1) {
-          bridgeState.sweepRaf = 0;
+          wtState.sweepRaf = 0;
           return;
         }
-        if (bridgeState.dir === 'svg-to-uhm' && bridgeState.svgOut) {
-          const idx = Math.min(bridgeState.svgOut.renderedFrames.length - 1, Math.max(0, Math.round(frac * (bridgeState.svgOut.renderedFrames.length - 1))));
-          bridgeState.previewFrameIdx = idx;
-          if (svgPreviewSlider) svgPreviewSlider.value = String(idx);
-          if (svgPreviewOut) svgPreviewOut.textContent = `${idx + 1} / ${bridgeState.svgOut.renderedFrames.length}`;
-          drawBridgeCanvas();
-        }
-        bridgeState.sweepRaf = requestAnimationFrame(animateSweep);
+        const idx = Math.min(wtState.frames.length - 1, Math.max(0, Math.round(frac * (wtState.frames.length - 1))));
+        setActiveFrame(idx, { fromSweep: true });
+        wtState.sweepRaf = requestAnimationFrame(animateSweep);
       };
-      bridgeState.sweepRaf = requestAnimationFrame(animateSweep);
+      wtState.sweepRaf = requestAnimationFrame(animateSweep);
     } catch (err) {
-      if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not play morph sweep.';
+      if (wtStatus) wtStatus.textContent = err?.message || 'Could not play morph sweep.';
     }
   }
 
-  // Bind UHM / WAV -> Zebra 3 Spline controls
-  if (uhmInputBox) {
-    uhmInputBox.value = bridgeState.uhmScript;
-    uhmInputBox.addEventListener('input', () => {
-      bridgeState.uhmScript = uhmInputBox.value;
-      runUhmToSvg();
-    });
-  }
-  qa('[data-uhm-sample]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const sample = UHM_SAMPLES.find((s) => s.id === btn.dataset.uhmSample);
-      if (!sample) return;
-      bridgeState.uhmScript = sample.script;
-      bridgeState.frameIdx = Math.floor(16 / 2);
-      if (uhmInputBox) uhmInputBox.value = sample.script;
-      runUhmToSvg();
-    });
-  });
-  q('[data-uhm-file]')?.addEventListener('change', async (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (/\.wav$/i.test(f.name)) {
-      try {
-        const parsed = parseWavToFrames(await f.arrayBuffer());
-        bridgeState.uhmFrames = parsed.frames;
-        bridgeState.uhmSourceName = f.name.replace(/\.wav$/i, '');
-        bridgeState.frameIdx = 0;
-        if (uhmInputBox) uhmInputBox.value = `// Loaded WAV wavetable: ${f.name} (${parsed.numFrames} frames × ${parsed.frameSize} samples)`;
-        runUhmToSvg({ fromWav: true });
-      } catch (err) {
-        if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not read that WAV wavetable.';
-      }
+  function renderZebraKeyStrip() {
+    if (!wtKeyStrip) return;
+    const list = wtState.zebraKeyframes;
+    if (!list.length) {
+      wtKeyStrip.hidden = true;
+      wtKeyStrip.replaceChildren();
       return;
     }
-    bridgeState.uhmScript = await f.text();
-    bridgeState.frameIdx = 0;
-    if (uhmInputBox) uhmInputBox.value = bridgeState.uhmScript;
-    runUhmToSvg();
-  });
-  uhmFrameInput?.addEventListener('input', () => {
-    bridgeState.frameIdx = Number(uhmFrameInput.value);
-    updateSingleUhmFrame();
-  });
-  q('[data-uhm-anchors]')?.addEventListener('input', (e) => {
-    bridgeState.maxAnchors = Number(e.target.value);
-    const out = q('[data-uhm-anchors-out]');
-    if (out) out.textContent = String(bridgeState.maxAnchors);
-    runUhmToSvg({ fromWav: Boolean(uhmInputBox?.value.startsWith('// Loaded WAV')) });
-  });
-  q('[data-uhm-smooth]')?.addEventListener('input', (e) => {
-    bridgeState.smooth = Number(e.target.value);
-    const out = q('[data-uhm-smooth-out]');
-    if (out) out.textContent = bridgeState.smooth.toFixed(2);
-    runUhmToSvg({ fromWav: Boolean(uhmInputBox?.value.startsWith('// Loaded WAV')) });
-  });
-  q('[data-uhm-keyframes]')?.addEventListener('change', (e) => {
-    bridgeState.keyframeCount = Number(e.target.value);
-    runUhmToSvg({ fromWav: Boolean(uhmInputBox?.value.startsWith('// Loaded WAV')) });
-  });
-  q('[data-uhm-format]')?.addEventListener('change', (e) => {
-    bridgeState.outFormat = e.target.value;
-    updateSingleUhmFrame();
-  });
-  q('[data-uhm-morphtype]')?.addEventListener('change', (e) => {
-    bridgeState.morphType = e.target.value;
-    runUhmToSvg({ fromWav: Boolean(uhmInputBox?.value.startsWith('// Loaded WAV')) });
-  });
-  q('[data-uhm-copy-svg]')?.addEventListener('click', () => {
-    if (!bridgeState.uhmOut) return;
-    const isSvg = bridgeState.outFormat === 'svg';
-    copyText(
-      isSvg ? bridgeState.uhmOut.svg : bridgeState.uhmOut.uhe,
-      bridgeStatus,
-      isSvg
-        ? 'Copied Zebra 3 Oscillator SVG. Right-click a Zebra 3 osc curve and choose Paste.'
-        : 'Copied native Zebra 3 Bezier Curve. Right-click a Zebra 3 osc curve and choose Paste.',
-    );
-  });
-  q('[data-uhm-download-svg]')?.addEventListener('click', () => {
-    if (!bridgeState.uhmOut) return;
-    downloadText(`${slug(bridgeState.uhmSourceName, 'uhm-spline')}-f${bridgeState.frameIdx + 1}.svg`, bridgeState.uhmOut.svg, 'image/svg+xml');
-  });
-
-  // Bind Zebra 3 Spline / Movement -> .uhm + .wav controls
-  if (svgInputBox) {
-    svgInputBox.value = ZEBRA_SVG_EXAMPLE;
-    svgInputBox.addEventListener('input', () => {
-      bridgeState.loadedWavFrames = null;
-      bridgeState.loadedWavName = '';
-      if (!bridgeState.curveStack[bridgeState.activeCurveIdx]) {
-        bridgeState.curveStack = [{ label: 'Curve 1', text: svgInputBox.value }];
-        bridgeState.activeCurveIdx = 0;
-      } else {
-        bridgeState.curveStack[bridgeState.activeCurveIdx].text = svgInputBox.value;
-      }
-      runSvgToUhm();
-    });
-  }
-  q('[data-svg-add-curve]')?.addEventListener('click', () => {
-    bridgeState.loadedWavFrames = null;
-    bridgeState.loadedWavName = '';
-    const nextNum = bridgeState.curveStack.length + 1;
-    bridgeState.curveStack.push({ label: `Curve ${nextNum}`, text: '' });
-    bridgeState.activeCurveIdx = bridgeState.curveStack.length - 1;
-    if (svgInputBox) {
-      svgInputBox.value = '';
-      svgInputBox.focus();
-    }
-    if (bridgeStatus) bridgeStatus.textContent = `Paste Curve ${nextNum} (Copy or CopySVG from Zebra 3) into the box.`;
-    renderSvgCurveStrip();
-  });
-  q('[data-svg-example]')?.addEventListener('click', () => {
-    bridgeState.loadedWavFrames = null;
-    bridgeState.loadedWavName = '';
-    bridgeState.curveStack = [{ label: 'Curve 1', text: ZEBRA_SVG_EXAMPLE }];
-    bridgeState.activeCurveIdx = 0;
-    if (svgInputBox) svgInputBox.value = ZEBRA_SVG_EXAMPLE;
-    runSvgToUhm();
-  });
-  q('[data-svg-files]')?.addEventListener('change', async (e) => {
-    const files = [...(e.target.files || [])];
-    if (!files.length) return;
-    if (files.length === 1 && /\.wav$/i.test(files[0].name)) {
-      try {
-        const parsed = parseWavToFrames(await files[0].arrayBuffer());
-        bridgeState.loadedWavFrames = parsed.frames;
-        bridgeState.loadedWavName = files[0].name.replace(/\.wav$/i, '');
-        bridgeState.previewFrameIdx = 0;
-        runSvgToUhm();
-      } catch (err) {
-        if (bridgeStatus) bridgeStatus.textContent = err?.message || 'Could not decode that WAV wavetable.';
-      }
-      return;
-    }
-    bridgeState.loadedWavFrames = null;
-    bridgeState.loadedWavName = '';
-    const texts = await Promise.all(files.map((f) => f.text()));
-    bridgeState.curveStack = texts.map((text, idx) => ({
-      label: files[idx].name.replace(/\.[^.]+$/, '') || `Curve ${idx + 1}`,
-      text,
+    wtKeyStrip.hidden = false;
+    wtKeyStrip.replaceChildren(...list.map((kf) => {
+      const card = document.createElement('div');
+      card.className = 'sp-kf-card' + (kf.frameIndex === wtState.frameIdx ? ' is-active' : '');
+      const mini = document.createElement('canvas');
+      mini.width = 140;
+      mini.height = 54;
+      mini.className = 'sp-kf-canvas';
+      drawMiniWave(mini, kf.resampled);
+      mini.addEventListener('click', () => setActiveFrame(kf.frameIndex));
+      const meta = document.createElement('div');
+      meta.className = 'sp-kf-meta';
+      meta.textContent = list.length === 1
+        ? `Active · F${kf.frameIndex + 1}`
+        : `Curve ${kf.keyIndex + 1} · ${kf.positionPct}%`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sp-btn sp-kf-btn' + (wtState.copiedKeys.has(kf.keyIndex) ? ' is-copied' : '');
+      btn.textContent = wtState.copiedKeys.has(kf.keyIndex)
+        ? `✓ Copied #${kf.keyIndex + 1}`
+        : `Copy #${kf.keyIndex + 1}`;
+      btn.addEventListener('click', async () => {
+        const text = wtState.zebraFormat === 'svg' ? kf.svg : kf.uhe;
+        const ok = await copyText(
+          text,
+          wtStatus,
+          `Copied Zebra 3 Curve ${kf.keyIndex + 1} (${kf.positionPct}%). Right-click Zebra 3’s OSC curve and choose Paste.`,
+        );
+        if (ok) {
+          wtState.copiedKeys.add(kf.keyIndex);
+          setActiveFrame(kf.frameIndex);
+          renderZebraKeyStrip();
+        }
+      });
+      card.append(mini, meta, btn);
+      return card;
     }));
-    bridgeState.activeCurveIdx = 0;
-    if (svgInputBox) svgInputBox.value = texts[0];
-    runSvgToUhm();
-  });
-  q('[data-svg-wav-clear]')?.addEventListener('click', () => {
-    bridgeState.loadedWavFrames = null;
-    bridgeState.loadedWavName = '';
-    runSvgToUhm();
-  });
-  qa('[data-zebra-demo]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const demo = ZEBRA_WAV_DEMOS.find((d) => d.id === btn.dataset.zebraDemo);
-      if (!demo) return;
-      bridgeState.dir = 'svg-to-uhm';
-      bridgeState.loadedWavFrames = buildDemoZebraWavFrames(demo.id);
-      bridgeState.loadedWavName = demo.label.replace(/\s*\(101f\)$/, '');
-      bridgeState.previewFrameIdx = 0;
-      syncBridgeDir();
-      if (bridgeState.svgOut?.renderedFrames?.length) {
-        auditionMorphSweep(bridgeState.svgOut.renderedFrames);
+  }
+
+  function setActiveFrame(idx, { fromSweep = false } = {}) {
+    const total = wtState.frames.length || 1;
+    wtState.frameIdx = Math.max(0, Math.min(total - 1, idx));
+    if (wtFrameInput) wtFrameInput.value = String(wtState.frameIdx);
+    if (wtFrameOut) wtFrameOut.textContent = `Frame ${wtState.frameIdx + 1} / ${total}`;
+    if (!fromSweep) updateScrubOscWave();
+    if (wtState.zebraKeyframeCount === 1 && !fromSweep) {
+      const f = wtState.frames[wtState.frameIdx];
+      if (f) {
+        const fit = uhmFrameToZebraSvg(f, {
+          maxAnchors: wtState.maxAnchors,
+          smooth: wtState.smooth,
+          morphType: wtState.morphType,
+          curveId: 1,
+        });
+        wtState.zebraKeyframes = [{
+          keyIndex: 0,
+          frameIndex: wtState.frameIdx,
+          positionPct: total > 1 ? Math.round((wtState.frameIdx / (total - 1)) * 100) : 0,
+          original: f,
+          ...fit,
+        }];
+        if (wtZebraBadge) wtZebraBadge.textContent = `Match ${fit.match.toFixed(1)}% · ${fit.anchorCount} anchors`;
+        renderZebraKeyStrip();
       }
-    });
-  });
-  q('[data-svg-harmonics]')?.addEventListener('input', (e) => {
-    bridgeState.harmonics = Number(e.target.value);
-    const out = q('[data-svg-harmonics-out]');
-    if (out) out.textContent = String(bridgeState.harmonics);
-    runSvgToUhm();
-  });
-  q('[data-svg-wav-kfs]')?.addEventListener('change', (e) => {
-    bridgeState.wavKeyframes = Number(e.target.value);
-    runSvgToUhm();
-  });
-  q('[data-svg-frames]')?.addEventListener('change', (e) => {
-    bridgeState.numFrames = Number(e.target.value);
-    runSvgToUhm();
-  });
-  svgPreviewSlider?.addEventListener('input', () => {
-    bridgeState.previewFrameIdx = Number(svgPreviewSlider.value);
-    if (svgPreviewOut && bridgeState.svgOut) {
-      svgPreviewOut.textContent = `${bridgeState.previewFrameIdx + 1} / ${bridgeState.svgOut.renderedFrames.length}`;
     }
     drawBridgeCanvas();
+  }
+
+  function recomputeWavetable({ preserveIdx = false } = {}) {
+    wtState.frames = processWavetableFrames(wtState.rawFrames, {
+      removeDcNormalize: wtState.removeDcNormalize,
+      phaseAlign: wtState.phaseAlign,
+      pingPong: wtState.pingPong,
+    });
+    const total = wtState.frames.length || 1;
+    if (!preserveIdx || wtState.frameIdx >= total) wtState.frameIdx = 0;
+
+    if (wtFrameInput) {
+      wtFrameInput.max = String(Math.max(0, total - 1));
+      wtFrameInput.value = String(wtState.frameIdx);
+    }
+    if (wtFrameOut) wtFrameOut.textContent = `Frame ${wtState.frameIdx + 1} / ${total}`;
+    if (wtSourceBadge) {
+      const suffix = wtState.pingPong ? ' (ping-pong)' : '';
+      wtSourceBadge.textContent = `${wtState.sourceName} · ${total} ${total === 1 ? 'frame' : 'frames'}${suffix}`;
+    }
+    if (wtBitwigBadge) {
+      const bwCount = Math.min(512, total);
+      wtBitwigBadge.textContent = `${bwCount}f · native .wt`;
+    }
+
+    // Build Hive 2 .uhm conversion
+    try {
+      wtState.uhmOut = framesToUhm(wtState.frames, {
+        keyframes: wtState.uhmKeyframes,
+        harmonics: wtState.harmonics,
+        numFrames: total === 1 ? 1 : 64,
+        name: wtState.sourceName,
+      });
+      if (wtUhmBadge) wtUhmBadge.textContent = `${wtState.uhmOut.renderedFrames.length}f · Match ${wtState.uhmOut.match.toFixed(1)}%`;
+      if (wtUhmPreview) wtUhmPreview.value = wtState.uhmOut.script;
+    } catch {
+      wtState.uhmOut = null;
+      if (wtUhmBadge) wtUhmBadge.textContent = '64f · .uhm';
+    }
+
+    // Extract Zebra 3 OSC keyframes
+    wtState.copiedKeys.clear();
+    if (wtState.zebraKeyframeCount === 1) {
+      const f = wtState.frames[wtState.frameIdx];
+      const fit = uhmFrameToZebraSvg(f, {
+        maxAnchors: wtState.maxAnchors,
+        smooth: wtState.smooth,
+        morphType: wtState.morphType,
+        curveId: 1,
+      });
+      wtState.zebraKeyframes = [{
+        keyIndex: 0,
+        frameIndex: wtState.frameIdx,
+        positionPct: total > 1 ? Math.round((wtState.frameIdx / (total - 1)) * 100) : 0,
+        original: f,
+        ...fit,
+      }];
+      if (wtZebraBadge) wtZebraBadge.textContent = `Match ${fit.match.toFixed(1)}% · ${fit.anchorCount} anchors`;
+    } else {
+      wtState.zebraKeyframes = extractKeyframesForZebra(wtState.frames, {
+        keyframeCount: wtState.zebraKeyframeCount,
+        maxAnchors: wtState.maxAnchors,
+        smooth: wtState.smooth,
+        morphType: wtState.morphType,
+      });
+      const avgMatch = wtState.zebraKeyframes.reduce((s, k) => s + k.match, 0) / Math.max(1, wtState.zebraKeyframes.length);
+      if (wtZebraBadge) wtZebraBadge.textContent = `Avg match ${avgMatch.toFixed(1)}%`;
+    }
+    renderZebraKeyStrip();
+    updateScrubOscWave();
+    drawBridgeCanvas();
+  }
+
+  function drawBridgeCanvas() {
+    if (!wtCanvas || !wtState.frames.length) return;
+    const width = Math.max(320, Math.round(wtCanvas.clientWidth || 760));
+    const height = Math.round(Math.min(340, Math.max(210, width * 0.38)));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    wtCanvas.width = Math.round(width * dpr);
+    wtCanvas.height = Math.round(height * dpr);
+    const ctx = wtCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const style = getComputedStyle(app);
+    const bg = style.getPropertyValue('--bg').trim() || '#f2ede3';
+    const line = style.getPropertyValue('--line').trim() || '#d8d0c1';
+    const fg = style.getPropertyValue('--fg').trim() || '#1a1916';
+    const muted = style.getPropertyValue('--muted').trim() || '#6a655c';
+    const accent = style.getPropertyValue('--accent').trim() || '#c13816';
+
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    const frames = wtState.frames;
+    const total = frames.length;
+    const active = Math.min(total - 1, Math.max(0, wtState.frameIdx));
+
+    // Perspective waterfall geometry (back frames sit slightly higher & narrower)
+    const padX = 24;
+    const backLift = total > 1 ? Math.min(72, height * 0.25) : 0;
+    const backInset = total > 1 ? Math.min(44, width * 0.06) : 0;
+    const waveAmp = (height - backLift - 44) * 0.44;
+    const baseCenterY = height - 24 - waveAmp;
+
+    const plotSlice = (samples, depthT, strokeStyle, lineWidth, alpha, fillBg = false) => {
+      // depthT = 0 is back (frame N-1), depthT = 1 is front (frame 0) — or map depth smoothly
+      const inset = (1 - depthT) * backInset;
+      const x0 = padX + inset;
+      const w = width - (padX + inset) * 2;
+      const cy = baseCenterY - (1 - depthT) * backLift;
+      const amp = waveAmp * (0.76 + 0.24 * depthT);
+      const step = Math.max(1, Math.floor(samples.length / 320));
+
+      if (fillBg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x0, cy + amp + 6);
+        for (let i = 0; i < samples.length; i += step) {
+          const x = x0 + (i / (samples.length - 1)) * w;
+          const y = cy - samples[i] * amp;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(x0 + w, cy + amp + 6);
+        ctx.closePath();
+        ctx.fillStyle = bg;
+        ctx.globalAlpha = 0.72;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      for (let i = 0; i < samples.length; i += step) {
+        const x = x0 + (i / (samples.length - 1)) * w;
+        const y = cy - samples[i] * amp;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // Draw stacked waterfall ribbon from back (frame N-1) to front (frame 0)
+    const sliceCount = total === 1 ? 1 : Math.min(18, total);
+    const activeDepth = total > 1 ? 1 - active / (total - 1) : 1;
+
+    // Subtle baseline guide for active slice
+    const activeInset = (1 - activeDepth) * backInset;
+    const activeCy = baseCenterY - (1 - activeDepth) * backLift;
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padX + activeInset, activeCy);
+    ctx.lineTo(width - padX - activeInset, activeCy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (total > 1) {
+      for (let s = sliceCount - 1; s >= 0; s -= 1) {
+        const fIdx = Math.round((s / (sliceCount - 1)) * (total - 1));
+        const depthT = 1 - fIdx / (total - 1); // 0 = back (end), 1 = front (start)
+        const isNear = Math.abs(fIdx - active) <= Math.ceil(total / sliceCount / 2);
+        plotSlice(frames[fIdx], depthT, muted, isNear ? 1.2 : 0.95, 0.2 + 0.25 * depthT, true);
+      }
+    }
+
+    // Highlight active frame clearly on top
+    plotSlice(frames[active], activeDepth, accent, 2.5, 1, false);
+
+    // Subtle position label in corner
+    ctx.fillStyle = fg;
+    ctx.globalAlpha = 0.65;
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Frame ${active + 1} / ${total}`, width - 14, 18);
+    ctx.globalAlpha = 1;
+  }
+
+  // Auto-detect text input (Zebra 3 Copy / CopySVG or Hive 2 .uhm script)
+  function loadTextInput(rawText, label = 'Pasted input') {
+    const text = String(rawText || '').trim();
+    if (!text) {
+      if (wtStatus) wtStatus.textContent = 'Nothing to load — paste a Zebra 3 curve or Hive 2 .uhm script.';
+      return false;
+    }
+    // Try Zebra 3 native Bezier or SVG first
+    if (/u-he Bezier Curve|<svg|<path|\bPX\s+XY\s*=/i.test(text)) {
+      const { segments } = parseZebraCurve(text);
+      if (segments.length) {
+        const wave = sampleSegments(segments, FRAME_SIZE, { mode: 'osc' });
+        wtState.rawFrames = [wave];
+        wtState.sourceName = label;
+        wtState.sourceKind = 'Zebra 3 spline';
+        recomputeWavetable();
+        if (wtStatus) wtStatus.textContent = `Loaded Zebra 3 spline (${segments.length} Bézier segments).`;
+        return true;
+      }
+    }
+    // Otherwise try Hive 2 .uhm script
+    if (/\b(Wave|Spectrum|Phase|NumFrames)\b/i.test(text)) {
+      const ev = evaluateUhmScript(text);
+      if (ev.frames.length) {
+        wtState.rawFrames = ev.frames;
+        wtState.sourceName = ev.info || label;
+        wtState.sourceKind = 'Hive 2 .uhm';
+        recomputeWavetable();
+        if (wtStatus) wtStatus.textContent = `Loaded .uhm wavetable "${wtState.sourceName}" (${ev.frames.length} frames).`;
+        return true;
+      }
+    }
+    if (wtStatus) wtStatus.textContent = 'Could not recognize that text as a Zebra 3 curve or Hive 2 .uhm script.';
+    return false;
+  }
+
+  async function loadWavetableFile(file) {
+    if (!file) return;
+    stopOscAudition();
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'Wavetable';
+    try {
+      if (/\.wt$/i.test(file.name)) {
+        const parsed = parseWtToFrames(await file.arrayBuffer());
+        wtState.rawFrames = parsed.frames;
+        wtState.sourceName = baseName;
+        wtState.sourceKind = 'Bitwig .wt';
+        recomputeWavetable();
+        if (wtStatus) wtStatus.textContent = `Loaded Bitwig .wt "${file.name}" (${parsed.numFrames} frames × ${parsed.frameSize} samples).`;
+        return;
+      }
+      if (/\.wav$/i.test(file.name)) {
+        const hintMatch = file.name.match(/_wt(\d+)/i);
+        const hintSize = hintMatch ? Number(hintMatch[1]) : FRAME_SIZE;
+        const parsed = parseWavToFrames(await file.arrayBuffer(), { frameSize: hintSize });
+        wtState.rawFrames = parsed.frames;
+        wtState.sourceName = baseName;
+        wtState.sourceKind = 'WAV wavetable';
+        recomputeWavetable();
+        if (wtStatus) wtStatus.textContent = `Loaded "${file.name}" (${parsed.numFrames} frames × ${parsed.frameSize} samples, ${parsed.sampleRate} Hz).`;
+        return;
+      }
+      const text = await file.text();
+      if (wtPasteBox) wtPasteBox.value = text;
+      loadTextInput(text, baseName);
+    } catch (err) {
+      if (wtStatus) wtStatus.textContent = err?.message || `Could not read "${file.name}".`;
+    }
+  }
+
+  // File picker & drag-and-drop
+  q('[data-wt-file]')?.addEventListener('change', (e) => {
+    loadWavetableFile(e.target.files?.[0]);
+    e.target.value = '';
   });
-  q('[data-svg-copy-uhm]')?.addEventListener('click', () => {
-    if (!bridgeState.svgOut) return;
-    copyText(bridgeState.svgOut.script, bridgeStatus, 'Copied Hive 2 .uhm script.');
-  });
-  q('[data-svg-download-uhm]')?.addEventListener('click', () => {
-    if (!bridgeState.svgOut) return;
-    downloadText(`${slug(bridgeState.loadedWavName || 'zebra3-spline')}.uhm`, bridgeState.svgOut.script, 'text/plain;charset=utf-8');
-  });
-  q('[data-svg-download-wav]')?.addEventListener('click', () => {
-    const sourceFrames = bridgeState.loadedWavFrames?.length
-      ? bridgeState.loadedWavFrames
-      : bridgeState.svgOut?.renderedFrames;
-    if (!sourceFrames?.length) return;
-    const tonverkFrames = resampleFrameCount(sourceFrames, 64);
-    const wav = encodeWav32Float(tonverkFrames, 48000);
-    downloadBytes(`${slug(bridgeState.loadedWavName || 'zebra3-spline')}-64f.wav`, wav, 'audio/wav');
-    if (bridgeStatus) bridgeStatus.textContent = 'Downloaded 64-frame 32-bit float 48 kHz WAV (ready for Elektron Tonverk, Serum, Vital & Bitwig).';
+  wtDrop?.addEventListener('dragover', (e) => { e.preventDefault(); wtDrop.classList.add('is-over'); });
+  wtDrop?.addEventListener('dragleave', () => wtDrop.classList.remove('is-over'));
+  wtDrop?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    wtDrop.classList.remove('is-over');
+    loadWavetableFile(e.dataTransfer?.files?.[0]);
   });
 
-  // Shared A/B Audio Audition buttons on Bridge tab
-  q('[data-bridge-hear-orig]')?.addEventListener('click', () => {
-    if (bridgeState.dir === 'uhm-to-svg') auditionWave(bridgeState.uhmFrames[bridgeState.frameIdx]);
-    else {
-      const idx = Math.min(bridgeState.previewFrameIdx, (bridgeState.svgOut?.originalFrames?.length || 1) - 1);
-      auditionWave(bridgeState.svgOut?.originalFrames?.[idx] || bridgeState.svgOut?.originalWave);
-    }
+  // Paste from clipboard button (falls back to opening drawer if browser blocks clipboard read)
+  q('[data-wt-paste-btn]')?.addEventListener('click', async () => {
+    try {
+      if (navigator.clipboard?.readText) {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) {
+          if (wtPasteBox) wtPasteBox.value = clip;
+          loadTextInput(clip, 'Clipboard curve');
+          return;
+        }
+      }
+    } catch { /* fall through to drawer */ }
+    if (wtAdvanced) wtAdvanced.open = true;
+    wtPasteBox?.focus();
+    if (wtStatus) wtStatus.textContent = 'Paste your Zebra 3 curve or .uhm script into the box below and click Load pasted text.';
   });
-  q('[data-bridge-hear-conv]')?.addEventListener('click', () => {
-    if (bridgeState.dir === 'uhm-to-svg') auditionWave(bridgeState.uhmOut?.resampled);
-    else {
-      const idx = Math.min(bridgeState.previewFrameIdx, (bridgeState.svgOut?.renderedFrames?.length || 1) - 1);
-      auditionWave(bridgeState.svgOut?.renderedFrames?.[idx]);
-    }
+
+  q('[data-wt-apply-text]')?.addEventListener('click', () => {
+    loadTextInput(wtPasteBox?.value, 'Pasted curve');
   });
-  q('[data-bridge-hear-sweep]')?.addEventListener('click', () => {
-    if (bridgeState.dir === 'uhm-to-svg') {
-      const sweepFrames = bridgeState.keyframes.length > 1
-        ? resampleFrameCount(bridgeState.keyframes.map((k) => k.resampled), 32)
-        : bridgeState.uhmFrames;
-      auditionMorphSweep(sweepFrames);
-    } else if (bridgeState.svgOut?.renderedFrames?.length) {
-      auditionMorphSweep(bridgeState.svgOut.renderedFrames);
-    }
+
+  // Demo pills
+  qa('[data-wt-demo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const spec = btn.dataset.wtDemo || '';
+      if (spec.startsWith('zebra:')) {
+        const id = spec.slice(6);
+        const demo = ZEBRA_WAV_DEMOS.find((d) => d.id === id);
+        if (!demo) return;
+        wtState.rawFrames = buildDemoZebraWavFrames(demo.id);
+        wtState.sourceName = demo.label.replace(/^Demo:\s*/, '').replace(/\s*\(101f\)$/, '');
+        wtState.sourceKind = 'Zebra 3 demo';
+        recomputeWavetable();
+        auditionMorphSweep(wtState.frames);
+      } else if (spec.startsWith('uhm:')) {
+        const id = spec.slice(4);
+        const sample = UHM_SAMPLES.find((s) => s.id === id);
+        if (!sample) return;
+        const ev = evaluateUhmScript(sample.script);
+        wtState.rawFrames = ev.frames;
+        wtState.sourceName = ev.info || sample.label;
+        wtState.sourceKind = 'Hive 2 demo';
+        if (wtPasteBox) wtPasteBox.value = sample.script;
+        recomputeWavetable();
+        auditionMorphSweep(wtState.frames);
+      }
+    });
   });
-  q('[data-bridge-stop]')?.addEventListener('click', stopOscAudition);
+
+  // Canvas drag-to-scrub
+  if (wtCanvas) {
+    let dragging = false;
+    const scrubFromPointer = (ev) => {
+      if (wtState.frames.length <= 1) return;
+      const rect = wtCanvas.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+      const idx = Math.round(frac * (wtState.frames.length - 1));
+      setActiveFrame(idx);
+    };
+    wtCanvas.addEventListener('pointerdown', (ev) => {
+      dragging = true;
+      wtCanvas.setPointerCapture?.(ev.pointerId);
+      scrubFromPointer(ev);
+    });
+    wtCanvas.addEventListener('pointermove', (ev) => {
+      if (dragging) scrubFromPointer(ev);
+    });
+    const endDrag = () => { dragging = false; };
+    wtCanvas.addEventListener('pointerup', endDrag);
+    wtCanvas.addEventListener('pointercancel', endDrag);
+  }
+
+  // Scrubber & transport
+  wtFrameInput?.addEventListener('input', () => setActiveFrame(Number(wtFrameInput.value)));
+  q('[data-wt-play-sweep]')?.addEventListener('click', () => auditionMorphSweep(wtState.frames));
+  wtScrubBtn?.addEventListener('click', toggleScrubAudio);
+  wtStopBtn?.addEventListener('click', stopOscAudition);
+
+  // Prep toggles
+  q('[data-wt-norm]')?.addEventListener('change', (e) => {
+    wtState.removeDcNormalize = e.target.checked;
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-align]')?.addEventListener('change', (e) => {
+    wtState.phaseAlign = e.target.checked;
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-pingpong]')?.addEventListener('change', (e) => {
+    wtState.pingPong = e.target.checked;
+    recomputeWavetable({ preserveIdx: true });
+  });
+
+  // Export actions
+  q('[data-wt-dl-tonverk]')?.addEventListener('click', () => {
+    if (!wtState.frames.length) return;
+    const tonverkFrames = resampleFrameCount(wtState.frames, 64);
+    const wav = encodeWav32Float(tonverkFrames, 48000);
+    downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-tonverk-64f.wav`, wav, 'audio/wav');
+    if (wtStatus) wtStatus.textContent = 'Downloaded 64-frame, 48 kHz mono 32-bit float .wav for Elektron Tonverk.';
+  });
+  q('[data-wt-dl-bitwig]')?.addEventListener('click', () => {
+    if (!wtState.frames.length) return;
+    const bwFrames = wtState.frames.length > 512 ? resampleFrameCount(wtState.frames, 256) : wtState.frames;
+    const wt = encodeBitwigWt(bwFrames);
+    downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-${bwFrames.length}f.wt`, wt, 'application/octet-stream');
+    if (wtStatus) wtStatus.textContent = `Downloaded native Bitwig .wt (${bwFrames.length} frames × 2048, float32). Right-click Wavetables in Polymer → Import Wavetables.`;
+  });
+  q('[data-wt-dl-uhm]')?.addEventListener('click', () => {
+    if (!wtState.uhmOut) return;
+    downloadText(`${slug(wtState.sourceName, 'wavetable')}.uhm`, wtState.uhmOut.script, 'text/plain;charset=utf-8');
+    if (wtStatus) wtStatus.textContent = 'Downloaded Hive 2 .uhm script.';
+  });
+  q('[data-wt-copy-uhm]')?.addEventListener('click', () => {
+    if (!wtState.uhmOut) return;
+    copyText(wtState.uhmOut.script, wtStatus, 'Copied Hive 2 .uhm script.');
+  });
+
+  // Zebra 3 OSC keyframes & fine-tune controls
+  q('[data-wt-zebra-kfs]')?.addEventListener('change', (e) => {
+    wtState.zebraKeyframeCount = Number(e.target.value);
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-copy-active-zebra]')?.addEventListener('click', () => {
+    const frame = wtState.frames[wtState.frameIdx];
+    if (!frame) return;
+    const fit = uhmFrameToZebraSvg(frame, {
+      maxAnchors: wtState.maxAnchors,
+      smooth: wtState.smooth,
+      morphType: wtState.morphType,
+      curveId: 1,
+    });
+    const isSvg = wtState.zebraFormat === 'svg';
+    copyText(
+      isSvg ? fit.svg : fit.uhe,
+      wtStatus,
+      `Copied active frame (${wtState.frameIdx + 1} / ${wtState.frames.length}) in ${isSvg ? 'Zebra 3 SVG' : 'native Zebra 3 Bezier'} format.`,
+    );
+  });
+  q('[data-wt-dl-zebra-svg]')?.addEventListener('click', () => {
+    const frame = wtState.frames[wtState.frameIdx];
+    if (!frame) return;
+    const fit = uhmFrameToZebraSvg(frame, {
+      maxAnchors: wtState.maxAnchors,
+      smooth: wtState.smooth,
+      morphType: wtState.morphType,
+      curveId: 1,
+    });
+    downloadText(`${slug(wtState.sourceName, 'zebra3-osc')}-f${wtState.frameIdx + 1}.svg`, fit.svg, 'image/svg+xml');
+  });
+
+  q('[data-wt-harmonics]')?.addEventListener('input', (e) => {
+    wtState.harmonics = Number(e.target.value);
+    const out = q('[data-wt-harmonics-out]');
+    if (out) out.textContent = String(wtState.harmonics);
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-uhm-kfs]')?.addEventListener('change', (e) => {
+    wtState.uhmKeyframes = Number(e.target.value);
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-anchors]')?.addEventListener('input', (e) => {
+    wtState.maxAnchors = Number(e.target.value);
+    const out = q('[data-wt-anchors-out]');
+    if (out) out.textContent = String(wtState.maxAnchors);
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-smooth]')?.addEventListener('input', (e) => {
+    wtState.smooth = Number(e.target.value);
+    const out = q('[data-wt-smooth-out]');
+    if (out) out.textContent = wtState.smooth.toFixed(2);
+    recomputeWavetable({ preserveIdx: true });
+  });
+  q('[data-wt-zebra-format]')?.addEventListener('change', (e) => {
+    wtState.zebraFormat = e.target.value;
+    renderZebraKeyStrip();
+  });
+  q('[data-wt-morphtype]')?.addEventListener('change', (e) => {
+    wtState.morphType = e.target.value;
+    recomputeWavetable({ preserveIdx: true });
+  });
 
   // Boot initial state
   syncModeVisibility();
   recomputeMseg();
-  syncBridgeDir();
+  recomputeWavetable();
   window.addEventListener('resize', () => {
     if (!panels.mseg?.hidden) drawMsegCanvas();
     else drawBridgeCanvas();

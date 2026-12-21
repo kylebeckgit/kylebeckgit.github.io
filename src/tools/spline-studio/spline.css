@@ -387,3 +387,136 @@
 .sp-wav-banner[hidden] {
   display: none;
 }
+
+/* Unified Wavetable Bridge */
+.sp-wt-drop {
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  padding: .9rem 1rem;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  transition: border-color .15s ease;
+}
+
+.sp-wt-drop.is-over {
+  border-color: var(--accent);
+}
+
+.sp-wt-drop-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+}
+
+.sp-wt-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.sp-wt-stage {
+  margin-top: .95rem;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+}
+
+.sp-wt-canvas {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sp-wt-scrub-row {
+  display: flex;
+  align-items: center;
+}
+
+.sp-wt-scrubber {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  font-size: .92rem;
+}
+
+.sp-wt-scrubber input[type="range"] {
+  width: 100%;
+}
+
+.sp-muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.sp-wt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+}
+
+.sp-wt-prep {
+  gap: .9rem;
+}
+
+.sp-wt-exports {
+  display: grid;
+  gap: .85rem;
+  margin-top: 1.05rem;
+}
+
+@media (min-width: 860px) {
+  .sp-wt-exports {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sp-export-card {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: .9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+}
+
+.sp-export-card.is-primary {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.sp-export-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem .6rem;
+}
+
+.sp-export-card .sp-note {
+  margin: 0;
+  flex: 1;
+}
+
+.sp-zebra-card {
+  margin-top: .85rem;
+}
+
+.sp-wt-adv-body {
+  display: flex;
+  flex-direction: column;
+  gap: .9rem;
+  padding-top: .4rem;
+}
+
+@media (min-width: 860px) {
+  .sp-wt-adv-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

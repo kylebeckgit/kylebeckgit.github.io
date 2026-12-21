@@ -722,6 +722,7 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
   let bitsPerSample = 16;
   let dataOffset = -1;
   let dataBytes = 0;
+  let clmFrameSize = 0;
 
   let pos = 12;
   while (pos + 8 <= bytes.byteLength) {
@@ -737,10 +738,18 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
       if (fmtTag === 0xFFFE && size >= 40) {
         fmtTag = view.getUint16(chunkStart + 24, true);
       }
+    } else if (id === 'clm ' && size >= 7) {
+      const len = Math.min(size, bytes.byteLength - chunkStart, 64);
+      let txt = '';
+      for (let i = 0; i < len; i += 1) txt += String.fromCharCode(bytes[chunkStart + i]);
+      const m = txt.match(/<!>(\d+)/);
+      if (m) {
+        const parsed = Number(m[1]);
+        if (parsed >= 64 && parsed <= 8192) clmFrameSize = parsed;
+      }
     } else if (id === 'data') {
       dataOffset = chunkStart;
       dataBytes = Math.min(size, bytes.byteLength - chunkStart);
-      break;
     }
     pos = chunkStart + size + (size % 2);
   }
@@ -775,8 +784,8 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
     mono[i] = sum / channels;
   }
 
-  // Detect frame size: prefer 2048 if evenly divisible or >= 2048 samples, else 1024/512/256
-  let fSize = frameSize;
+  // Detect frame size: honor explicit Serum `clm ` chunk first, then requested frameSize
+  let fSize = clmFrameSize || frameSize;
   if (sampleCount < fSize) {
     fSize = [1024, 512, 256, 128].find((s) => sampleCount >= s) || sampleCount;
   }
@@ -802,8 +811,8 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
 }
 
 /**
- * Encode an array of Float32Array(2048) frames as a 32-bit IEEE float mono 48 kHz WAV
- * (ready for Elektron Tonverk Wavefinder, Serum, Vital, and Bitwig).
+ * Encode an array of Float32Array(2048) frames as a clean 32-bit IEEE float mono 48 kHz WAV
+ * (native 64-frame Elektron Tonverk Wavefinder / Waveswarmer format).
  */
 export function encodeWav32Float(frames, sampleRate = 48000) {
   const totalSamples = frames.reduce((sum, f) => sum + f.length, 0);
@@ -835,4 +844,144 @@ export function encodeWav32Float(frames, sampleRate = 48000) {
     }
   }
   return new Uint8Array(buffer);
+}
+
+/**
+ * Encode an array of wavetable frames into Bitwig Studio / Surge XT native `.wt` binary format
+ * (`vawt` 12-byte header + 32-bit IEEE float samples). Explicitly encodes frame size (2048)
+ * and frame count so Bitwig Polymer & The Grid never mis-slice the table.
+ */
+export function encodeBitwigWt(frames, { frameSize = FRAME_SIZE } = {}) {
+  if (!frames?.length) throw new Error('No wavetable frames to encode.');
+  const count = Math.max(1, Math.min(512, frames.length));
+  const fSize = frames[0].length || frameSize;
+  const headerBytes = 12;
+  const dataBytes = count * fSize * 4;
+  const buffer = new ArrayBuffer(headerBytes + dataBytes);
+  const view = new DataView(buffer);
+  // Magic 'vawt'
+  view.setUint8(0, 0x76); // v
+  view.setUint8(1, 0x61); // a
+  view.setUint8(2, 0x77); // w
+  view.setUint8(3, 0x74); // t
+  view.setUint32(4, fSize, true); // WaveSize (2048)
+  view.setUint16(8, count, true); // WaveCount
+  view.setUint16(10, 0, true); // Flags: 0 = 32-bit float wavetable
+
+  let off = headerBytes;
+  for (let f = 0; f < count; f += 1) {
+    const src = frames[f];
+    for (let i = 0; i < fSize; i += 1) {
+      view.setFloat32(off, src[i] || 0, true);
+      off += 4;
+    }
+  }
+  return new Uint8Array(buffer);
+}
+
+/**
+ * Decode a Bitwig Studio / Surge XT `.wt` binary wavetable file into Float32Array(2048) frames.
+ */
+export function parseWtToFrames(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (bytes.byteLength < 16) throw new Error('.wt file is too short.');
+  const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+  if (magic !== 'vawt') throw new Error('Not a valid Bitwig / Surge .wt file (missing vawt header).');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const waveSize = view.getUint32(4, true);
+  const waveCount = view.getUint16(8, true);
+  const flags = view.getUint16(10, true);
+  if (waveSize < 16 || waveSize > 16384 || waveCount < 1 || waveCount > 512) {
+    throw new Error(`Invalid .wt dimensions (${waveCount} frames × ${waveSize} samples).`);
+  }
+  const avail = bytes.byteLength - 12;
+  const isInt16 = Boolean(flags & 0x0004) || (avail >= waveSize * waveCount * 2 && avail < waveSize * waveCount * 4);
+  const bytesPerSample = isInt16 ? 2 : 4;
+  const maxFrames = Math.min(waveCount, Math.floor(avail / (waveSize * bytesPerSample)));
+  if (maxFrames < 1) throw new Error('.wt file contains no complete frames.');
+  const int16Scale = (flags & 0x0008) ? 32768 : 16384;
+
+  const frames = [];
+  for (let f = 0; f < maxFrames; f += 1) {
+    const raw = new Float32Array(waveSize);
+    const base = 12 + f * waveSize * bytesPerSample;
+    for (let i = 0; i < waveSize; i += 1) {
+      raw[i] = isInt16
+        ? Math.max(-1, Math.min(1, view.getInt16(base + i * 2, true) / int16Scale))
+        : view.getFloat32(base + i * 4, true);
+    }
+    if (waveSize === FRAME_SIZE) {
+      frames.push(raw);
+    } else {
+      const resampled = new Float32Array(FRAME_SIZE);
+      for (let i = 0; i < FRAME_SIZE; i += 1) {
+        const p = (i / FRAME_SIZE) * waveSize;
+        const i0 = Math.floor(p);
+        const i1 = (i0 + 1) % waveSize;
+        const t = p - i0;
+        resampled[i] = raw[i0] * (1 - t) + raw[i1] * t;
+      }
+      frames.push(resampled);
+    }
+  }
+  return { frames, frameSize: waveSize, numFrames: frames.length };
+}
+
+/**
+ * Circularly align a frame so its fundamental (1st harmonic) sine phase starts at 0.
+ * Reduces hollow phase cancellation when morphing across wavetable frames.
+ */
+function alignFramePhase(frame) {
+  const n = frame.length;
+  let re = 0;
+  let im = 0;
+  for (let i = 0; i < n; i += 1) {
+    const a = (2 * Math.PI * i) / n;
+    re += frame[i] * Math.cos(a);
+    im += frame[i] * Math.sin(a);
+  }
+  let shift = 0;
+  if (Math.hypot(re, im) > 1e-4) {
+    // Fundamental component is re*cos(a) + im*sin(a) = R*sin(a + phi) where phi = atan2(re, im)
+    const phi = Math.atan2(re, im);
+    shift = Math.round(((-phi) / (2 * Math.PI)) * n);
+  } else {
+    // Fallback: first rising zero-crossing
+    for (let i = 0; i < n; i += 1) {
+      if (frame[(i - 1 + n) % n] <= 0 && frame[i] > 0) { shift = i; break; }
+    }
+  }
+  const out = new Float32Array(n);
+  const offset = ((shift % n) + n) % n;
+  for (let i = 0; i < n; i += 1) {
+    out[i] = frame[(i + offset) % n];
+  }
+  return out;
+}
+
+/**
+ * Clean & shape a wavetable before export:
+ * - removeDcNormalize: DC-remove & peak-normalize every frame
+ * - phaseAlign: align fundamental phase across frames to prevent morph cancellation
+ * - pingPong: mirror table forward-then-back for seamless looping
+ */
+export function processWavetableFrames(frames, {
+  removeDcNormalize = true,
+  phaseAlign = false,
+  pingPong = false,
+} = {}) {
+  if (!frames?.length) return [];
+  let list = frames.map((f) => {
+    let cur = removeDcNormalize ? normalizeFrame(f) : new Float32Array(f);
+    if (phaseAlign) cur = alignFramePhase(cur);
+    return cur;
+  });
+  if (pingPong && list.length > 1) {
+    const mirrored = [...list];
+    for (let i = list.length - 2; i >= 1; i -= 1) {
+      mirrored.push(new Float32Array(list[i]));
+    }
+    list = mirrored;
+  }
+  return list;
 }

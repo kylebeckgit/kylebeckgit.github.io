@@ -7,8 +7,9 @@ import {
 import { MSEG_STARTERS, euclideanPattern, extractAudioEnvelope, generateMseg } from './mseg.js';
 import {
   FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
-  encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra, framesToUhm,
-  parseWavToFrames, resampleFrameCount, uhmFrameToZebraSvg, zebraSvgToUhm,
+  encodeBitwigWt, encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra, framesToUhm,
+  parseWavToFrames, parseWtToFrames, processWavetableFrames, resampleFrameCount,
+  uhmFrameToZebraSvg, zebraSvgToUhm,
 } from './uhm-bridge.js';
 
 // Real CopySVG captured directly from u-he Zebra 3's MSEG editor.
@@ -209,4 +210,51 @@ test('built-in MSEG starters and 101-frame Zebra 3 wavetable demos convert clean
     assert.match(uhm.script, /Interpolate type=morph/);
     assert.ok(uhm.match >= 92, `${demo.id} match ${uhm.match}%`);
   }
+});
+
+test('Bitwig .wt binary format encodes vawt header and round-trips exact 101-frame wavetables', () => {
+  const frames = buildDemoZebraWavFrames('saw-folded-bell');
+  const wtBytes = encodeBitwigWt(frames);
+  assert.equal(wtBytes.length, 12 + frames.length * FRAME_SIZE * 4);
+  assert.equal(String.fromCharCode(wtBytes[0], wtBytes[1], wtBytes[2], wtBytes[3]), 'vawt');
+  const view = new DataView(wtBytes.buffer);
+  assert.equal(view.getUint32(4, true), 2048, 'WaveSize');
+  assert.equal(view.getUint16(8, true), 101, 'WaveCount');
+  assert.equal(view.getUint16(10, true), 0, 'float32 wavetable flags');
+
+  const decoded = parseWtToFrames(wtBytes);
+  assert.equal(decoded.numFrames, 101);
+  assert.equal(decoded.frameSize, 2048);
+  assert.ok(waveformMatchPercent(frames[0], decoded.frames[0]) >= 99.99);
+  assert.ok(waveformMatchPercent(frames[50], decoded.frames[50]) >= 99.99);
+  assert.ok(waveformMatchPercent(frames[100], decoded.frames[100]) >= 99.99);
+});
+
+test('processWavetableFrames supports DC removal, fundamental phase alignment, and ping-pong mirror', () => {
+  // Create 2 phase-shifted + DC-offset sine waves
+  const f0 = new Float32Array(FRAME_SIZE);
+  const f1 = new Float32Array(FRAME_SIZE);
+  for (let i = 0; i < FRAME_SIZE; i += 1) {
+    const ph = (2 * Math.PI * i) / FRAME_SIZE;
+    f0[i] = 0.25 + 0.5 * Math.sin(ph + 1.1);
+    f1[i] = -0.3 + 0.4 * Math.sin(ph - 1.7);
+  }
+  const aligned = processWavetableFrames([f0, f1], {
+    removeDcNormalize: true,
+    phaseAlign: true,
+    pingPong: false,
+  });
+  assert.equal(aligned.length, 2);
+  // Both aligned frames should now closely match sin(ph) starting near 0 and rising
+  assert.ok(Math.abs(aligned[0][0]) < 0.02, `f0 start ${aligned[0][0]}`);
+  assert.ok(aligned[0][FRAME_SIZE / 4] > 0.98, 'f0 peaks at +1 at quarter cycle');
+  assert.ok(waveformMatchPercent(aligned[0], aligned[1]) >= 99.5, 'phase-aligned frames match closely');
+
+  const mirrored = processWavetableFrames([f0, f1, f0], {
+    removeDcNormalize: true,
+    phaseAlign: false,
+    pingPong: true,
+  });
+  // [0, 1, 2] -> [0, 1, 2, 1] (4 frames, seamless loop without duplicating endpoints)
+  assert.equal(mirrored.length, 4);
 });
