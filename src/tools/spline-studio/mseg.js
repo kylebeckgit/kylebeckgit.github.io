@@ -12,6 +12,34 @@ export const MSEG_MODES = [
   { id: 'envelope', name: 'Audio envelope', note: 'Extract a smooth Zebra 3 MSEG directly from any drum loop, hit, or voice recording.' },
 ];
 
+export const MSEG_STARTERS = [
+  {
+    id: 'marble-drop',
+    label: 'Marble drop',
+    params: { mode: 'bounce', beats: 4, bounces: 7, gravity: 0.72, direction: 'accel', tension: 0.55, floor: 0, bpm: 118, target: 'both' },
+  },
+  {
+    id: 'groove-5-16',
+    label: '5/16 groove',
+    params: { mode: 'euclidean', beats: 4, steps: 16, pulses: 5, rotation: 0, tension: 0.5, accent: 0.45, floor: 0, bpm: 122, target: 'both' },
+  },
+  {
+    id: 'sidechain-pump',
+    label: 'Sidechain pump',
+    params: { mode: 'ratchet', beats: 4, ratchetStyle: 'pump', tension: 0.65, floor: 0.05, bpm: 124, target: 'both' },
+  },
+  {
+    id: 'poly-3-4',
+    label: '3:4 polyrhythm',
+    params: { mode: 'polyrhythm', beats: 4, polyA: 3, polyB: 4, polyMix: 0.55, tension: 0.45, floor: 0, bpm: 116, target: 'filter' },
+  },
+  {
+    id: 'ratchet-trill',
+    label: 'Ratchet trill',
+    params: { mode: 'ratchet', beats: 4, ratchetStyle: 'trill', tension: 0.5, floor: 0, bpm: 120, target: 'both' },
+  },
+];
+
 export const MSEG_DEFAULTS = {
   mode: 'euclidean',
   beats: 4,

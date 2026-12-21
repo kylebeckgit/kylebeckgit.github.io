@@ -4,11 +4,11 @@ import {
   fitWaveformToBezier, float32ToHex, hexToFloat32, parseSvgToSegments, parseUheBezierToSegments,
   parseZebraCurve, sampleSegments, serializeUheBezier, serializeZebraSvg, waveformMatchPercent,
 } from './svg.js';
-import { euclideanPattern, extractAudioEnvelope, generateMseg } from './mseg.js';
+import { MSEG_STARTERS, euclideanPattern, extractAudioEnvelope, generateMseg } from './mseg.js';
 import {
-  FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, encodeWav32Float, evaluateUhmScript,
-  extractKeyframesForZebra, framesToUhm, parseWavToFrames, resampleFrameCount,
-  uhmFrameToZebraSvg, zebraSvgToUhm,
+  FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
+  encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra, framesToUhm,
+  parseWavToFrames, resampleFrameCount, uhmFrameToZebraSvg, zebraSvgToUhm,
 } from './uhm-bridge.js';
 
 // Real CopySVG captured directly from u-he Zebra 3's MSEG editor.
@@ -193,5 +193,20 @@ test('extractKeyframesForZebra outputs ready-to-paste native Bezier + SVG curves
     assert.match(kf.uhe, /MorphType = 'Crossfade'/);
     assert.match(kf.svg, /<g id="Curve">/);
     assert.ok(kf.match >= 90, `kf ${kf.keyIndex} match ${kf.match}%`);
+  }
+});
+
+test('built-in MSEG starters and 101-frame Zebra 3 wavetable demos convert cleanly', () => {
+  for (const starter of MSEG_STARTERS) {
+    const out = generateMseg(starter.params);
+    assert.ok(out.segments.length >= 2, starter.id);
+    assert.match(out.svg, /<g id="Curve">/);
+  }
+  for (const demo of ZEBRA_WAV_DEMOS) {
+    const frames = buildDemoZebraWavFrames(demo.id);
+    assert.equal(frames.length, 101, demo.id);
+    const uhm = framesToUhm(frames, { keyframes: 8, harmonics: 28, numFrames: 64, name: demo.label });
+    assert.match(uhm.script, /Interpolate type=morph/);
+    assert.ok(uhm.match >= 92, `${demo.id} match ${uhm.match}%`);
   }
 });
