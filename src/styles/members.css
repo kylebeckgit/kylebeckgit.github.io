@@ -10,7 +10,7 @@
 .signin{display:grid;gap:.5rem;max-width:34rem;margin:1rem 0 0}
 .signin input{font:inherit;padding:.6rem .75rem;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--fg)}
 .signin .buy{justify-self:start;border:0;cursor:pointer;background:var(--accent);color:#fff;font:inherit;font-weight:650;padding:.7rem 1.8rem;border-radius:3px}
-.signin .buy:hover{background:#b3360f}
+.signin .buy:hover{background:var(--accent-hover)}
 .signin[hidden]{display:none}
 .signin .linkbtn{justify-self:start}
 .download-list{margin:.5rem 0 0;padding-left:1.2rem}

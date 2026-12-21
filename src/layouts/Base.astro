@@ -13,12 +13,15 @@ const ogByPath = {
   '/packs/': '/assets/images/og/packs.png',
   '/packs/chordspeak-tonverk/': '/assets/images/og/chordspeak-tonverk.png',
   '/tools/': '/assets/images/og/tools.png',
+  '/tools/modal-resonator-suite/': '/assets/images/og/modal-resonator-suite.png',
+  '/library/': '/assets/images/og/library.png',
+  '/contact/': '/assets/images/og/contact.png',
   '/tonverk/': '/assets/images/og/tonverk.png',
 };
 const ogImage = ogImageProp || new URL(ogByPath[path] || '/assets/images/og.png', 'https://kyle-beck.com').href;
 const resolvedOgAlt = ogImageAlt || (!ogImageProp && ogByPath[path] && title ? `${title}, Kyle Beck` : 'Kyle Beck');
 // Only the Chordspeak page leads with its cover. Home and /packs/ now lead with other art.
-const lcpPreload = path === '/packs/chordspeak-tonverk/' ? '/packs/chordspeak-tonverk/cover.webp' : null;
+const lcpPreload = path === '/packs/chordspeak-tonverk/' ? '/packs/chordspeak-tonverk/cover-1056.webp' : null;
 const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
 ---
 <!doctype html>
@@ -41,7 +44,7 @@ const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
 <meta name="twitter:description" content={description}>
 <meta name="twitter:image" content={ogImage}>
 <meta name="twitter:image:alt" content={resolvedOgAlt}>
-{lcpPreload && <link rel="preload" as="image" href={lcpPreload} imagesrcset="/packs/chordspeak-tonverk/cover-480.webp 480w, /packs/chordspeak-tonverk/cover-720.webp 720w, /packs/chordspeak-tonverk/cover.webp 960w" imagesizes="(max-width: 820px) 92vw, 28rem">}
+{lcpPreload && <link rel="preload" as="image" href={lcpPreload} imagesrcset="/packs/chordspeak-tonverk/cover-1056.webp 1056w, /packs/chordspeak-tonverk/cover.webp 1200w" imagesizes="(max-width: 820px) 92vw, 528px">}
 {robots && <meta name="robots" content={robots}>}
 <link rel="preload" as="font" type="font/woff2" crossorigin href={{specsheet:"/fonts/figtree/figtree-latin-wght-normal.woff2",linernotes:"/fonts/young-serif/young-serif-latin-400-normal.woff2",frontpanel:"/fonts/big-shoulders-display/big-shoulders-display-latin-wght-normal.woff2"}[font]}>
 <link rel="icon" href="/favicon.ico" sizes="any">

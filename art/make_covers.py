@@ -82,9 +82,9 @@ def save_site_cover(im):
     os.makedirs(SITE, exist_ok=True)
     # One file: the home page shows this art large and as a thumbnail, so a srcset
     # would download it twice. 960px covers a 390px phone at 2x and stays under 200 KB.
-    out = im.resize((960, 960), Image.Resampling.LANCZOS)
+    out = im.resize((1200, 1200), Image.Resampling.LANCZOS)
     path = os.path.join(SITE, 'cover.webp')
-    out.save(path, 'WEBP', quality=48, method=6)
+    out.save(path, 'WEBP', quality=62, method=6)
     print(path, os.path.getsize(path))
     for stale in ('cover.jpg', 'cover-720.jpg'):
         old = os.path.join(SITE, stale)

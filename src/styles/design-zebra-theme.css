@@ -1,6 +1,6 @@
 /* Design your Zebra theme. Matches the approved sketch: cream, Figtree, orange-red. */
 html:has(.zebra-theme) {
-  --bg:#f2ede3; --fg:#1a1916; --muted:#6a655c; --line:#d8d0c1; --accent:#d4421c;
+  --bg:#f2ede3; --fg:#1a1916; --muted:#6a655c; --line:#d8d0c1; --accent:#c13816; --accent-hover:#a12d10;
   --card:#fbf8f2; --ink:#1f1d1a; color-scheme:light;
 }
 @media (prefers-color-scheme: dark) {

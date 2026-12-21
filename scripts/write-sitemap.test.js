@@ -66,12 +66,12 @@ test('sitemap leaves out /labs/style-room/ but keeps the other public pages and 
   }
 });
 
-test('built sitemap.xml has no /labs/style-room/ and keeps the expected pages', async () => {
+test('built sitemap.xml has no /labs/style-room/, keeps the expected pages, and includes ISO lastmod dates', async () => {
   const { readFile } = await import('node:fs/promises');
   const xml = await readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(xml, /\/labs\/style-room\//);
   for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/tools/modal-resonator-suite/', '/tools/', '/library/', '/tonverk/', '/contact/']) {
-    assert.ok(xml.includes(`<loc>https://kyle-beck.com${p}</loc>`), p);
+    assert.match(xml, new RegExp(`<url><loc>https://kyle-beck\\.com${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</loc><lastmod>\\d{4}-\\d{2}-\\d{2}</lastmod></url>`), p);
   }
 });
 

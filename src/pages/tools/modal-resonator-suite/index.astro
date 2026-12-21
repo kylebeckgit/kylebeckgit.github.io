@@ -974,7 +974,7 @@ const more = moreObjects();
   .play-hint { font-size: .85rem; }
   .link-btn {
     font: inherit;
-    color: var(--accent);
+    color: var(--accent-ink);
     background: none;
     border: 0;
     padding: 0;
@@ -1461,7 +1461,7 @@ const more = moreObjects();
   main #modal-app.plugin {
     margin-top: .75rem;
   }
-  #modal-app .plug-body { height: clamp(24rem, calc(100dvh - 22.25rem), 46rem); overflow: hidden; padding: .8rem 0; }
+  #modal-app .plug-body { height: clamp(20rem, calc(100dvh - 25.75rem), 46rem); overflow: hidden; padding: .8rem 0; }
   /* The designer is as tall as its tallest column, up to the same viewport cap as before,
      so no column ends in empty space and the panel still fits the window.
      The column flex gives that cap a definite height. A percentage height on
@@ -1471,7 +1471,7 @@ const more = moreObjects();
     display: flex;
     flex-direction: column;
     height: auto;
-    max-height: clamp(24rem, calc(100dvh - 22.25rem), 46rem);
+    max-height: clamp(20rem, calc(100dvh - 25.75rem), 46rem);
   }
   #modal-app.plugin #tool-designer:not([hidden]) { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden; }
   #modal-app .plug-keys { height: 4.25rem; padding-top: .35rem; padding-bottom: .45rem; }
@@ -1486,18 +1486,18 @@ const more = moreObjects();
     gap: 0;
   }
   #modal-app.plugin #tool-generator .generator-top { display: contents; }
-  #modal-app.plugin .describe, #modal-app.plugin .gen-preview, #modal-app.plugin .gen-side { min-height: 0; overflow: auto; margin-top: 0; padding: 0 .9rem; }
+  #modal-app.plugin .describe, #modal-app.plugin .gen-preview, #modal-app.plugin .gen-side { min-height: 0; overflow: auto; margin-top: 0; padding: 0 .9rem 1.25rem; }
   #modal-app.plugin .describe { max-width: none; border-right: 1px solid var(--line); }
   #modal-app.plugin .gen-side { border-left: 1px solid var(--line); }
-  #modal-app.plugin .gen-preview { align-content: stretch; align-items: start; gap: .5rem; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  #modal-app.plugin .gen-preview { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; height: 100%; }
   /* The actions sit at the bottom of the middle column, as Name and Export do in the designer, so the column does not end in empty space. */
-  #modal-app.plugin .gen-preview > .stage-view { align-self: start; }
-  #modal-app.plugin .gen-preview > .gen-actions { align-self: end; margin-top: auto; }
+  #modal-app.plugin .gen-preview > .stage-view { flex: 0 0 auto; }
+  #modal-app.plugin .gen-preview > .gen-actions { margin-top: auto; flex: 0 0 auto; }
   #modal-app.plugin .describe > .tool-title, #modal-app.plugin .gen-preview .viz-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #modal-app.plugin .describe .ask-bar { margin-top: 0; grid-template-columns: 1fr; gap: .4rem; }
   #modal-app.plugin .describe .starters-inline, #modal-app.plugin .describe .gen-objects { margin-top: .7rem; }
   #modal-app.plugin .gen-preview canvas[data-gen-view], #modal-app.plugin .gen-preview canvas[data-gen-object] {
-    width: clamp(12rem, calc((100dvh - 38rem) * 1.24), 30rem);
+    width: clamp(12rem, calc((100dvh - 36rem) * 1.24), 27rem);
     max-width: 100%;
   }
   #modal-app.plugin .gen-preview .view-switch { margin-bottom: .2rem; }

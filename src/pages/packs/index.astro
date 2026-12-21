@@ -7,7 +7,7 @@ import { packsIndexJsonLd } from '../../lib/zebra3-themes-seo.js';
 const listings = packs.map((p) => ({
   p,
   href: `/packs/${p.slug}/`,
-  label: p.slug === 'zebra3-themes-vol1' ? 'View themes' : 'View pack',
+  label: p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($10)' : `Preview & buy (${p.price})`,
 }));
 ---
 <Base
@@ -64,10 +64,10 @@ const listings = packs.map((p) => ({
     border-radius: 3px;
     white-space: nowrap;
   }
-  /* Invisible "View themes" strut so every button is at least
+  /* Invisible strut so every button is at least
      as wide as the longest current label, in this font. */
   .pl-actions .pl-view::before {
-    content: "View themes";
+    content: "Preview & buy ($12)";
     grid-area: 1 / 1;
     height: 0;
     overflow: hidden;
@@ -78,7 +78,7 @@ const listings = packs.map((p) => ({
     grid-area: 1 / 1;
   }
   .pl-actions .pl-view:hover {
-    background: #b3360f;
+    background: var(--accent-hover);
   }
   @media (max-width: 820px) {
     .packlist li {

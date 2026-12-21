@@ -2,7 +2,95 @@
 import Base from '../layouts/Base.astro';
 ---
 <Base title="Contact" path="/contact/" description="Email Kyle Beck at kyle@kyle-beck.com.">
-  <p class="eyebrow">Contact</p><h1>Get in touch</h1>
-  <p class="lede">Questions about a pack, a tool, or work together: email is best.</p>
-  <div class="row"><a class="btn solid" href="mailto:kyle@kyle-beck.com">kyle@kyle-beck.com</a><a class="btn" href="https://github.com/kylebeckgit">GitHub</a><a class="btn" href="https://www.youtube.com/@kylebeckx">Subscribe on YouTube</a></div>
+  <p class="eyebrow">Contact</p>
+  <h1>Get in touch</h1>
+  <p class="lede">Questions about a pack, a tool, or working together — email is best.</p>
+  <div class="email-box">
+    <span class="email-text" id="contact-email">kyle@kyle-beck.com</span>
+    <div class="email-actions">
+      <a class="btn solid" href="mailto:kyle@kyle-beck.com">Send email</a>
+      <button type="button" class="btn" id="copy-email-btn" data-copy-email="kyle@kyle-beck.com">Copy email</button>
+    </div>
+    <span class="copy-status" id="copy-email-status" role="status" aria-live="polite"></span>
+  </div>
+  <div class="row">
+    <a class="btn" href="https://github.com/kylebeckgit">GitHub</a>
+    <a class="btn" href="https://www.youtube.com/@kylebeckx">Subscribe on YouTube</a>
+  </div>
 </Base>
+
+<style>
+  .email-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1rem;
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    max-width: 38rem;
+  }
+  .email-text {
+    font-family: var(--head);
+    font-stretch: var(--head-stretch);
+    font-weight: 600;
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+    user-select: all;
+    margin-right: auto;
+  }
+  .email-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+  }
+  .email-actions button.btn {
+    background: transparent;
+    color: var(--fg);
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .email-actions button.btn:hover {
+    border-color: var(--accent-ink);
+    color: var(--accent-ink);
+  }
+  .copy-status {
+    flex-basis: 100%;
+    font-size: .9rem;
+    color: var(--muted);
+  }
+  .copy-status:empty { display: none; }
+</style>
+
+<script>
+  const btn = document.getElementById('copy-email-btn');
+  const status = document.getElementById('copy-email-status');
+  if (btn && status) {
+    let timer = null;
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.copyEmail || 'kyle@kyle-beck.com';
+      try {
+        await navigator.clipboard.writeText(email);
+        btn.textContent = 'Copied';
+        status.textContent = `Copied ${email} to clipboard.`;
+      } catch {
+        const range = document.createRange();
+        const el = document.getElementById('contact-email');
+        if (el) {
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        }
+        status.textContent = 'Select and copy the email address above.';
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        btn.textContent = 'Copy email';
+        status.textContent = '';
+      }, 2500);
+    });
+  }
+</script>

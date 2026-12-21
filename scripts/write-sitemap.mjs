@@ -2,10 +2,14 @@
 // reachable from the home page and are not noindex (or 404). Hidden preview
 // pages stay out, matching _config.yml. New public pages are included once
 // they are linked from a reachable page.
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const site = 'https://kyle-beck.com';
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Public pages that stay out of the sitemap on purpose (no noindex added to them).
 // Their links are still followed, so pages only reachable through them are kept.
 export const EXCLUDED_URLS = new Set([
@@ -17,6 +21,74 @@ export const EXTRA_URLS = new Set([
   `${site}/about/`,
 ]);
 const root = path.resolve(process.argv[2] || 'dist');
+
+// Extra source files (data, shared components) whose edits update a route's lastmod.
+const ROUTE_EXTRA_SOURCES = {
+  '/': ['src/data/packs.json', 'src/data/tonverk_presets.json', 'src/data/zebra3-themes-vol1.js', 'src/data/copy.json'],
+  '/packs/': ['src/data/packs.json'],
+  '/packs/zebra3-themes-vol1/': ['src/data/zebra3-themes-vol1.js', 'src/data/packs.json'],
+  '/packs/chordspeak-tonverk/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
+  '/tonverk/': ['src/data/tonverk_instruments.json'],
+  '/library/tonverk-presets/': ['src/data/tonverk_presets.json'],
+  '/about/': ['src/data/copy.json'],
+};
+
+function routeSourceFiles(url) {
+  const pathname = new URL(url).pathname;
+  const trimmed = pathname.replace(/^\/|\/$/g, '');
+  const candidates = [];
+  if (!trimmed) {
+    candidates.push('src/pages/index.astro');
+  } else {
+    candidates.push(`src/pages/${trimmed}.astro`, `src/pages/${trimmed}/index.astro`);
+  }
+  if (ROUTE_EXTRA_SOURCES[pathname]) {
+    candidates.push(...ROUTE_EXTRA_SOURCES[pathname]);
+  }
+  return [...new Set(candidates)].filter((rel) => existsSync(path.join(repoRoot, rel)));
+}
+
+function isoDate(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+async function resolveLastmod(url, builtFile) {
+  const sources = routeSourceFiles(url);
+  if (sources.length > 0) {
+    let gitDate = '';
+    try {
+      gitDate = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...sources], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+    } catch {
+      gitDate = '';
+    }
+    let dirtyDate = '';
+    try {
+      const status = execFileSync('git', ['status', '--porcelain', '--', ...sources], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (status) {
+        let latestMs = 0;
+        for (const rel of sources) {
+          const st = await stat(path.join(repoRoot, rel));
+          if (st.mtimeMs > latestMs) latestMs = st.mtimeMs;
+        }
+        if (latestMs > 0) dirtyDate = isoDate(new Date(latestMs));
+      }
+    } catch {
+      dirtyDate = '';
+    }
+    if (dirtyDate && (!gitDate || dirtyDate > gitDate)) return dirtyDate;
+    if (gitDate) return gitDate;
+  }
+  const st = await stat(builtFile);
+  return isoDate(st.mtime);
+}
 
 async function walkHtml(dir) {
   const out = [];
@@ -72,7 +144,7 @@ export async function writeSitemap(destRoot = root) {
   for (const file of files) {
     const url = fileToUrl(file, destRoot);
     const html = await readFile(file, 'utf8');
-    byUrl.set(url, { html, noindex: isNoIndex(html), notFound: isNotFound(url) });
+    byUrl.set(url, { file, html, noindex: isNoIndex(html), notFound: isNotFound(url) });
   }
   const start = `${site}/`;
   if (!byUrl.has(start)) throw new Error('dist is missing the home page');
@@ -94,10 +166,17 @@ export async function writeSitemap(destRoot = root) {
     if (page && !page.noindex && !page.notFound) seen.add(url);
   }
   const urls = [...seen].filter((u) => !EXCLUDED_URLS.has(u)).sort((a, b) => a.localeCompare(b));
+  const entries = await Promise.all(
+    urls.map(async (loc) => {
+      const page = byUrl.get(loc);
+      const lastmod = await resolveLastmod(loc, page.file);
+      return `  <url><loc>${loc.replace(/&/g, '&amp;')}</loc><lastmod>${lastmod}</lastmod></url>`;
+    }),
+  );
   const body = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls.map((loc) => `  <url><loc>${loc.replace(/&/g, '&amp;')}</loc></url>`),
+    ...entries,
     '</urlset>',
     '',
   ].join('\n');

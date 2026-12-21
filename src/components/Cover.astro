@@ -1,17 +1,22 @@
 ---
 const { p, size = 'lg' } = Astro.props;
 const alt = `${p.title} cover`;
-// Smaller WebP copies (176, 480, 720) sit next to each cover file, so the
-// 88px list thumbnails and phone-width covers don't download the full image.
+// Serve 2x WebP derivatives: 224x224 for /packs/ (112px) and home (88px) thumbnails,
+// and 1056x1056 (with 1200w full source) for hero covers (500-528px desktop).
 const cm = p.cover?.match(/^(.*\/)(cover|cover-square)\.(webp|jpg)$/);
+const src = cm
+  ? `${cm[1]}${cm[2]}-${size === 'sm' ? '224' : '1056'}.webp`
+  : p.cover;
 const srcset = cm
-  ? `${cm[1]}${cm[2]}-176.webp 176w, ${cm[1]}${cm[2]}-480.webp 480w, ${cm[1]}${cm[2]}-720.webp 720w, ${p.cover} ${cm[2] === 'cover-square' ? 1200 : 960}w`
+  ? (size === 'sm'
+    ? `${cm[1]}${cm[2]}-224.webp 224w, ${cm[1]}${cm[2]}-480.webp 480w`
+    : `${cm[1]}${cm[2]}-1056.webp 1056w, ${p.cover} 1200w`)
   : undefined;
-const sizes = size === 'sm' ? '88px' : '(max-width: 820px) 92vw, 28rem';
-const dim = size === 'sm' ? 88 : 960;
+const sizes = size === 'sm' ? '112px' : '(max-width: 820px) 92vw, 528px';
+const dim = size === 'sm' ? 224 : 1056;
 ---
 {p.cover
-  ? <img class={`cover ${size}`} src={p.cover} srcset={srcset} sizes={sizes} width={dim} height={dim} alt={alt} />
+  ? <img class={`cover ${size}`} src={src} srcset={srcset} sizes={sizes} width={dim} height={dim} alt={alt} />
   : <div class={`cover ${size} cover-ph`} role="img" aria-label={`${p.title} cover art (placeholder)`}>
       <span class="ct">{p.title}</span><span class="cn">Cover art pending</span>
     </div>}

@@ -57,28 +57,32 @@ const freebies = presets
     const match = tonverkByName.get(i.name);
     return { ...i, getHref: match ? instrumentPagePath(match.name) : '' };
   });
+const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($10)' : `Preview & buy (${p.price})`);
 ---
 <Base path="/">
+  <section class="home-intro" aria-labelledby="h-home">
+    <h1 id="h-home">Synth tools &amp; sound design</h1>
+    <p class="lede">Wavetable packs, multisamples, and browser instruments for Elektron Tonverk and u-he Zebra 3.</p>
+  </section>
+
   {bioLine && <p class="voice hello">{bioLine}</p>}
 
-  <section class:list={['feature', { first: !bioLine }]} aria-labelledby="h-feat">
+  <section class="feature" aria-labelledby="h-feat">
     <a href={`/packs/${f.slug}/`} class="feature-cover"><Cover p={f} /></a>
     <div class="feature-body">
-      <p class="kicker">New pack</p>
-      <h1 id="h-feat" class="feature-title"><a href={`/packs/${f.slug}/`}>{f.title}</a></h1>
+      <p class="kicker">New release</p>
+      <h2 id="h-feat" class="feature-title"><a href={`/packs/${f.slug}/`}>{f.title}</a></h2>
       <p class="pitch">{f.pitch}</p>
       <p class="price">{f.price}</p>
       <div class="buyrow">
         {isThemesPack
           ? (themesBundle.checkoutLive
-            ? <a class="buy" href={themesBundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{themesBundle.buyLabel}</a>
+            ? <a class="buy" href={themesBundle.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Buy Vol 1 ($10)</a>
             : <span class="soon">Coming soon</span>)
           : <BuyLink href={f.buyUrl} label={f.buyLabel || 'Buy'} />}
-        {isThemesPack && (themesHull.checkoutLive
-          ? <a class="sec-link" href={themesHull.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">{themesHull.buyLabel}</a>
-          : null)}
         {samplerLive && <a class="sec-link lemonsqueezy-button" href={f.demo.lsCheckoutUrl}>Free sampler</a>}
-        <a class="sec-link" href={`/packs/${f.slug}/`}>What's inside</a>
+        <a class="sec-link" href="/packs/">Browse packs</a>
+        <a class="sec-link" href="/tools/">Try tools</a>
       </div>
       {!isThemesPack && buyLive && f.buyNote && <p class="fine">{f.buyNote}</p>}
       {f.showDemos && demos.length > 0 && <DemoList demos={demos.slice(0, 1)} />}
@@ -90,7 +94,7 @@ const freebies = presets
     <ul class="packlist">{packs.map((p) => (
       <li><a href={`/packs/${p.slug}/`} class="pl-cover"><Cover p={p} size="sm" /></a>
         <div><a class="pl-title" href={`/packs/${p.slug}/`}>{p.title}</a><p>{p.subtitle}</p></div>
-        <span class="pl-price">{p.price}</span></li>))}
+        <a class="pl-cta" href={`/packs/${p.slug}/`}>{packCtaLabel(p)}</a></li>))}
     </ul>
   </section>
 
@@ -103,7 +107,7 @@ const freebies = presets
         <span class="fg">{i.group}</span>
         <span class="fd">{i.description}</span>
         {i.getHref
-          ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get</a>
+          ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get free</a>
           : <span class="ff">Free</span>}
       </li>))}
     </ul>
@@ -149,7 +153,25 @@ const freebies = presets
     border-radius: 3px;
     white-space: nowrap;
   }
-  .freelist a.fg-get:hover { background: #b3360f; text-decoration: none; }
+  .freelist a.fg-get:hover { background: var(--accent-hover); text-decoration: none; }
+  .pl-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.55rem 1.15rem;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 0.95rem;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .pl-cta:hover { background: var(--accent-hover); text-decoration: none; }
+  @media (max-width: 820px) {
+    .pl-cta { grid-column: 1 / -1; justify-self: start; margin-top: 0.25rem; }
+  }
   /* Taller tap area on the heading links without moving the text. */
   .feature-title a, #h-fun a { padding-block: 4px; }
 </style>
