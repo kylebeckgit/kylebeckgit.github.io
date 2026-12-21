@@ -15,6 +15,13 @@ import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from 
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
 import { extractWavetableFromAudio } from '../audio-source/resynth.js';
 import { encodeWavetableWav } from './dsp.js';
+import {
+  MODIFIER_CONTROLS, MODIFIER_DEFAULTS, PAINTER_HARMONICS,
+  appendModifiersToScript, buildPaintedScript, harmonicMacro,
+  hasActiveModifiers, normalizeModifiers,
+} from './sculpt.js';
+import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
+import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
 
 const KEY_SEMITONES = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7,
@@ -48,11 +55,14 @@ export function mount(root) {
 
   const initialParams = decodeParamsFromSearch(window.location.search) || normalizeParams(DEFAULTS);
   let params = initialParams;
+  let mods = normalizeModifiers(MODIFIER_DEFAULTS);
   let custom = null; // null in built-in mode, or { title, summary, prompt, techniques, script }
   let frames = [];
   let position = 0; // 0..1 morph position
   let octave = 0;
   let volume = 0.7;
+  let voicePatch = 'dry'; // dry | pluck | pad
+  let voiceUnison = false;
 
   const status = $('[data-status]');
   const say = (text, { memberLink = false } = {}) => {
@@ -65,8 +75,8 @@ export function mount(root) {
   };
 
   function snapshot() {
-    if (custom) return { kind: 'script', ...custom, params: { ...params } };
-    return { kind: 'builtin', params: { ...params } };
+    if (custom) return { kind: 'script', ...custom, params: { ...params }, mods: { ...mods } };
+    return { kind: 'builtin', params: { ...params }, mods: { ...mods } };
   }
 
   const history = createHistory(snapshot());
@@ -85,9 +95,8 @@ export function mount(root) {
   function applySnapshot(snap, { record = false, settle = false } = {}) {
     if (!snap) return;
     if (snap.params) params = normalizeParams(snap.params);
+    mods = normalizeModifiers(snap.mods || MODIFIER_DEFAULTS);
     if (snap.kind === 'script' && snap.script) {
-      const checked = validateAndRender(snap.script);
-      if (!checked.ok) { say('Could not load saved script'); return; }
       custom = {
         title: snap.title || 'Custom wavetable',
         summary: snap.summary || '',
@@ -95,15 +104,16 @@ export function mount(root) {
         techniques: Array.isArray(snap.techniques) ? snap.techniques : [],
         script: snap.script,
       };
-      frames = checked.frames;
-      currentScript = snap.script;
-      syncAfterRender();
+      if (!renderActive({ record, settle })) {
+        say('Could not load saved script');
+        return;
+      }
     } else {
       custom = null;
       update({ record: false, settle: false });
+      if (record) history.commit(snapshot());
+      else if (settle) history.settle(snapshot());
     }
-    if (record) history.commit(snapshot());
-    else if (settle) history.settle(snapshot());
     syncHistoryUi();
   }
 
@@ -122,7 +132,28 @@ export function mount(root) {
       const out = root.querySelector(`[data-out="${c.id}"]`);
       if (out) out.textContent = c.step === 1 ? String(params[c.id]) : params[c.id].toFixed(2);
     }
-    for (const b of root.querySelectorAll('[data-mode]')) {
+    for (const c of MODIFIER_CONTROLS) {
+      const input = root.querySelector(`[data-mod="${c.id}"]`);
+      if (input) input.value = String(mods[c.id]);
+      const out = root.querySelector(`[data-mod-out="${c.id}"]`);
+      if (out) out.textContent = mods[c.id].toFixed(2);
+    }
+    for (const input of root.querySelectorAll('[data-mod]')) {
+    input.addEventListener('input', () => {
+      mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
+      scheduleUpdate();
+    });
+    input.addEventListener('change', () => {
+      mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
+      renderActive({ record: true });
+    });
+  }
+  $('[data-mod-reset]')?.addEventListener('click', () => {
+    mods = normalizeModifiers(MODIFIER_DEFAULTS);
+    renderActive({ record: true });
+    say('Modifiers reset');
+  });
+  for (const b of root.querySelectorAll('[data-mode]')) {
       b.setAttribute('aria-pressed', String(!custom && b.dataset.mode === params.mode));
     }
     if (seedInput) {
@@ -175,6 +206,21 @@ export function mount(root) {
       update({ record: true });
     });
   }
+  for (const input of root.querySelectorAll('[data-mod]')) {
+    input.addEventListener('input', () => {
+      mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
+      scheduleUpdate();
+    });
+    input.addEventListener('change', () => {
+      mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
+      renderActive({ record: true });
+    });
+  }
+  $('[data-mod-reset]')?.addEventListener('click', () => {
+    mods = normalizeModifiers(MODIFIER_DEFAULTS);
+    renderActive({ record: true });
+    say('Modifiers reset');
+  });
   for (const b of root.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {
       custom = null;
@@ -201,6 +247,7 @@ export function mount(root) {
   $('[data-reset]')?.addEventListener('click', () => {
     custom = null;
     params = normalizeParams({ ...DEFAULTS, mode: params.mode });
+    mods = normalizeModifiers(MODIFIER_DEFAULTS);
     setPosition(0);
     update({ record: true });
     say('Reset');
@@ -315,17 +362,19 @@ export function mount(root) {
     return memberToken;
   }
 
-  function loadCustomScript({ title, summary, prompt, techniques, script }) {
-    const checked = validateAndRender(script);
+  function loadCustomScript({ title, summary, prompt, techniques, script }, { record = true } = {}) {
+    const effective = appendModifiersToScript(script, mods);
+    const checked = validateAndRender(effective);
     if (!checked.ok) {
       say(`Script error: ${checked.errors[0]}`);
       return false;
     }
     custom = { title, summary: summary || '', prompt: prompt || '', techniques: techniques || [], script };
     frames = checked.frames;
-    currentScript = script;
+    currentScript = effective;
     syncAfterRender();
-    history.commit(snapshot());
+    if (record) history.commit(snapshot());
+    else history.settle(snapshot());
     syncHistoryUi();
     return true;
   }
@@ -413,8 +462,203 @@ export function mount(root) {
       for (const pane of aiPanes) {
         pane.hidden = pane.dataset.aiPane !== targetTab;
       }
+      if (targetTab === 'paint') drawAllPaintCanvases();
     });
   }
+
+  // ---------- 32-Partial Harmonic Painter (Start A -> End B) ----------
+  let barsA = harmonicMacro('saw', PAINTER_HARMONICS);
+  let barsB = harmonicMacro('vocal', PAINTER_HARMONICS);
+  let paintSpread = 0.15;
+  const paintCanvases = {
+    a: root.querySelector('[data-paint-canvas="a"]'),
+    b: root.querySelector('[data-paint-canvas="b"]'),
+  };
+
+  function drawPaintCanvas(which) {
+    const canvas = paintCanvases[which];
+    if (!canvas) return;
+    const bars = which === 'a' ? barsA : barsB;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || 400;
+    const h = canvas.clientHeight || 124;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bg = css('--bg') || '#f2ede3';
+    const line = css('--line') || '#d8d0c1';
+    const fg = css('--fg') || '#1a1916';
+    const muted = css('--muted') || '#6a655c';
+    const accent = css('--accent') || '#d4421c';
+
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    const padL = 6;
+    const padR = 6;
+    const padT = 8;
+    const padB = 18;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+    const n = bars.length;
+    const slotW = plotW / n;
+    const barW = Math.max(2, slotW - 2);
+
+    // Subtle 50% horizontal guide
+    g.strokeStyle = line;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(padL, padT + plotH * 0.5);
+    g.lineTo(w - padR, padT + plotH * 0.5);
+    g.stroke();
+
+    for (let i = 0; i < n; i += 1) {
+      const val = Math.max(0, Math.min(1, bars[i]));
+      const x = padL + i * slotW + 1;
+      const bh = Math.max(val > 0.005 ? 2 : 0, val * plotH);
+      const y = padT + plotH - bh;
+      // Track slot
+      g.fillStyle = line;
+      g.globalAlpha = 0.25;
+      g.fillRect(x, padT, barW, plotH);
+      g.globalAlpha = 1;
+      // Active bar (highlight odd harmonics in accent, even in fg)
+      g.fillStyle = i % 2 === 0 ? accent : fg;
+      g.globalAlpha = i % 2 === 0 ? 0.9 : 0.72;
+      g.fillRect(x, y, barW, bh);
+      g.globalAlpha = 1;
+
+      const k = i + 1;
+      if (k === 1 || k === 4 || k === 8 || k === 16 || k === 24 || k === 32) {
+        g.fillStyle = muted;
+        g.font = '10px sans-serif';
+        g.textAlign = 'center';
+        g.fillText(String(k), x + barW * 0.5, h - 4);
+      }
+    }
+  }
+
+  function drawAllPaintCanvases() {
+    drawPaintCanvas('a');
+    drawPaintCanvas('b');
+  }
+
+  function applyPaintedMorph({ record = true } = {}) {
+    const targetFrames = Math.max(8, Math.min(128, params.frames || 64));
+    const script = buildPaintedScript(barsA, barsB, {
+      numFrames: targetFrames,
+      phaseSpread: paintSpread,
+      title: 'Painted Harmonic Morph',
+    });
+    if (loadCustomScript({
+      title: 'Painted Harmonic Morph',
+      summary: `32-partial Start → End additive morph (${targetFrames} frames)`,
+      prompt: '',
+      techniques: ['Harmonic painter', 'Additive morph'],
+      script,
+    }, { record })) {
+      if (record) say('Applied painted harmonic morph');
+    }
+  }
+
+  let paintRaf = 0;
+  function schedulePaintApply() {
+    if (paintRaf) return;
+    paintRaf = requestAnimationFrame(() => {
+      paintRaf = 0;
+      applyPaintedMorph({ record: false });
+    });
+  }
+
+  for (const which of ['a', 'b']) {
+    const canvas = paintCanvases[which];
+    if (!canvas) continue;
+    let painting = false;
+    let lastIdx = -1;
+    let lastVal = 0;
+    const paintAt = (ev) => {
+      const bars = which === 'a' ? barsA : barsB;
+      const rect = canvas.getBoundingClientRect();
+      const padL = 6;
+      const padR = 6;
+      const padT = 8;
+      const padB = 18;
+      const plotW = Math.max(1, rect.width - padL - padR);
+      const plotH = Math.max(1, rect.height - padT - padB);
+      const relX = (ev.clientX - rect.left - padL) / plotW;
+      const relY = 1 - (ev.clientY - rect.top - padT) / plotH;
+      const idx = Math.max(0, Math.min(bars.length - 1, Math.floor(relX * bars.length)));
+      const val = Math.max(0, Math.min(1, relY < 0.04 ? 0 : relY));
+      if (lastIdx >= 0 && Math.abs(idx - lastIdx) > 1) {
+        const steps = Math.abs(idx - lastIdx);
+        const dir = idx > lastIdx ? 1 : -1;
+        for (let s = 1; s <= steps; s += 1) {
+          const interp = lastVal + (val - lastVal) * (s / steps);
+          bars[lastIdx + dir * s] = interp;
+        }
+      } else {
+        bars[idx] = val;
+      }
+      lastIdx = idx;
+      lastVal = val;
+      drawPaintCanvas(which);
+      schedulePaintApply();
+    };
+    canvas.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      painting = true;
+      lastIdx = -1;
+      try { canvas.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      paintAt(ev);
+    });
+    canvas.addEventListener('pointermove', (ev) => {
+      if (painting) paintAt(ev);
+    });
+    const endPaint = () => {
+      if (!painting) return;
+      painting = false;
+      lastIdx = -1;
+      applyPaintedMorph({ record: true });
+    };
+    canvas.addEventListener('pointerup', endPaint);
+    canvas.addEventListener('pointercancel', endPaint);
+  }
+
+  for (const btn of root.querySelectorAll('[data-paint-macro]')) {
+    btn.addEventListener('click', () => {
+      const [which, preset] = String(btn.dataset.paintMacro || '').split(':');
+      if (which === 'a') barsA = harmonicMacro(preset, PAINTER_HARMONICS);
+      else if (which === 'b') barsB = harmonicMacro(preset, PAINTER_HARMONICS);
+      drawAllPaintCanvases();
+      applyPaintedMorph({ record: true });
+    });
+  }
+  $('[data-paint-apply]')?.addEventListener('click', () => applyPaintedMorph({ record: true }));
+  $('[data-paint-copy-ab]')?.addEventListener('click', () => {
+    barsB = new Float32Array(barsA);
+    drawAllPaintCanvases();
+    applyPaintedMorph({ record: true });
+  });
+  $('[data-paint-swap]')?.addEventListener('click', () => {
+    const tmp = barsA;
+    barsA = barsB;
+    barsB = tmp;
+    drawAllPaintCanvases();
+    applyPaintedMorph({ record: true });
+  });
+  const paintSpreadInput = $('[data-paint-spread]');
+  paintSpreadInput?.addEventListener('input', () => {
+    paintSpread = Number(paintSpreadInput.value) || 0;
+    const out = $('[data-paint-spread-out]');
+    if (out) out.textContent = paintSpread.toFixed(2);
+    schedulePaintApply();
+  });
+  paintSpreadInput?.addEventListener('change', () => applyPaintedMorph({ record: true }));
 
   const audioPane = root.querySelector('[data-uhm-audio-source]');
   if (audioPane) {
@@ -636,7 +880,7 @@ export function mount(root) {
     }
   }
   function draw() { if (frames.length) { draw2d(); draw3d(); } }
-  window.addEventListener('resize', draw);
+  window.addEventListener('resize', () => { draw(); drawAllPaintCanvases(); });
 
   // ---------- script and export limit ----------
   const scriptBox = $('[data-script]');
@@ -693,19 +937,52 @@ export function mount(root) {
   const downloadWavBtn = $('[data-download-wav]');
   downloadWavBtn?.addEventListener('click', () => gatedExport(() => {
     if (!frames.length) return;
-    const wavBytes = encodeWavetableWav(frames, 48000);
+    const tonverkFrames = resampleFrameCount(frames, 64);
+    const wavBytes = encodeWavetableWav(tonverkFrames, 48000);
     const blob = new Blob([wavBytes], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = currentFileName().replace(/\.uhm$/i, '') + '.wav';
+    a.download = currentFileName().replace(/\.uhm$/i, '') + '-tonverk-64f.wav';
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    const tonverkNote = frames.length > 64 ? ' (set Frames <= 64 for Tonverk)' : '';
-    say(`Downloaded ${a.download}${tonverkNote}`);
+    say(`Downloaded ${a.download} (64f · 48 kHz mono float32 for Tonverk)`);
   }));
+  const downloadWtBtn = $('[data-download-wt]');
+  downloadWtBtn?.addEventListener('click', () => gatedExport(() => {
+    if (!frames.length) return;
+    const wtFrames = frames.length > 512 ? resampleFrameCount(frames, 256) : frames;
+    const wtBytes = encodeBitwigWt(wtFrames);
+    const blob = new Blob([wtBytes], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = currentFileName().replace(/\.uhm$/i, '') + '.wt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    say(`Downloaded ${a.download} (${wtFrames.length}f native Bitwig .wt)`);
+  }));
+  for (const sendBtn of root.querySelectorAll('[data-send-bridge]')) {
+    sendBtn.addEventListener('click', async () => {
+      if (!frames.length) return;
+      try {
+        const title = custom ? custom.title : `${modeName(params.mode)} (seed ${params.seed})`;
+        await saveHandoffWavetable({
+          name: title,
+          source: 'generator',
+          frames,
+          script: currentScript,
+        });
+        window.location.href = '/tools/wavetable-bridge/?handoff=1';
+      } catch {
+        window.location.href = '/tools/wavetable-bridge/';
+      }
+    });
+  }
   $('[data-copy]').addEventListener('click', () => gatedExport(async () => {
     try { await navigator.clipboard.writeText(currentScript); say('Script copied'); }
     catch { scriptBox.select(); say('Select and copy the script'); }
@@ -766,33 +1043,102 @@ export function mount(root) {
       v.oscB.setPeriodicWave(b);
       v.mixA.gain.setTargetAtTime(gainA, ctx.currentTime, 0.01);
       v.mixB.gain.setTargetAtTime(gainB, ctx.currentTime, 0.01);
+      if (v.oscA2 && v.oscB2) {
+        v.oscA2.setPeriodicWave(a);
+        v.oscB2.setPeriodicWave(b);
+        v.mixA2.gain.setTargetAtTime(gainA, ctx.currentTime, 0.01);
+        v.mixB2.gain.setTargetAtTime(gainB, ctx.currentTime, 0.01);
+      }
     }
   }
   function noteOn(key, midi, velocity = 0.85) {
     ensureAudio();
     if (!ctx || voices.has(key)) return;
     const { a, b, t } = wavePair();
+    const baseHz = midiHz(midi);
     const oscA = ctx.createOscillator();
     const oscB = ctx.createOscillator();
     oscA.setPeriodicWave(a);
     oscB.setPeriodicWave(b);
-    oscA.frequency.value = midiHz(midi);
-    oscB.frequency.value = midiHz(midi);
+    oscA.frequency.value = baseHz;
+    oscB.frequency.value = baseHz;
+    if (voiceUnison) {
+      oscA.detune.value = -9;
+      oscB.detune.value = -9;
+    }
     const mixA = ctx.createGain();
     const mixB = ctx.createGain();
     mixA.gain.value = 1 - t;
     mixB.gain.value = t;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
     const gain = ctx.createGain();
     const now = ctx.currentTime;
-    const peak = 0.24 * Math.max(0.15, Math.min(1, velocity));
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.008);
-    oscA.connect(mixA).connect(gain);
-    oscB.connect(mixB).connect(gain);
+    const peak = (voiceUnison ? 0.17 : 0.24) * Math.max(0.15, Math.min(1, velocity));
+
+    if (voicePatch === 'pluck') {
+      filter.Q.value = 2.4;
+      filter.frequency.setValueAtTime(5400, now);
+      filter.frequency.exponentialRampToValueAtTime(420, now + 0.42);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(peak * 1.15, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(peak * 0.22, now + 0.5);
+    } else if (voicePatch === 'pad') {
+      filter.Q.value = 1.4;
+      filter.frequency.setValueAtTime(520, now);
+      filter.frequency.exponentialRampToValueAtTime(3800, now + 0.65);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.28);
+    } else {
+      filter.Q.value = 0.7;
+      filter.frequency.setValueAtTime(18000, now);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.008);
+    }
+
+    const extras = [];
+    let oscA2 = null;
+    let oscB2 = null;
+    let mixA2 = null;
+    let mixB2 = null;
+
+    if (voiceUnison && typeof ctx.createStereoPanner === 'function') {
+      const panL = ctx.createStereoPanner();
+      panL.pan.value = -0.45;
+      oscA.connect(mixA).connect(panL).connect(filter);
+      oscB.connect(mixB).connect(panL);
+      extras.push(panL);
+
+      oscA2 = ctx.createOscillator();
+      oscB2 = ctx.createOscillator();
+      oscA2.setPeriodicWave(a);
+      oscB2.setPeriodicWave(b);
+      oscA2.frequency.value = baseHz;
+      oscB2.frequency.value = baseHz;
+      oscA2.detune.value = 9;
+      oscB2.detune.value = 9;
+      mixA2 = ctx.createGain();
+      mixB2 = ctx.createGain();
+      mixA2.gain.value = 1 - t;
+      mixB2.gain.value = t;
+      const panR = ctx.createStereoPanner();
+      panR.pan.value = 0.45;
+      oscA2.connect(mixA2).connect(panR).connect(filter);
+      oscB2.connect(mixB2).connect(panR);
+      oscA2.start();
+      oscB2.start();
+      extras.push(oscA2, oscB2, mixA2, mixB2, panR);
+    } else {
+      oscA.connect(mixA).connect(filter);
+      oscB.connect(mixB).connect(filter);
+    }
+
+    filter.connect(gain);
     gain.connect(master);
     oscA.start();
     oscB.start();
-    voices.set(key, { oscA, oscB, mixA, mixB, gain, midi });
+    voices.set(key, { oscA, oscB, mixA, mixB, oscA2, oscB2, mixA2, mixB2, filter, gain, extras, midi });
     markKey(midi, true);
   }
   function noteOff(key) {
@@ -800,16 +1146,24 @@ export function mount(root) {
     if (!v) return;
     voices.delete(key);
     const now = ctx.currentTime;
+    const relTau = voicePatch === 'pad' ? 0.14 : 0.035;
+    const stopAfter = voicePatch === 'pad' ? 0.85 : 0.3;
     v.gain.gain.cancelScheduledValues(now);
-    v.gain.gain.setTargetAtTime(0, now, 0.03);
-    v.oscA.stop(now + 0.3);
-    v.oscB.stop(now + 0.3);
+    v.gain.gain.setTargetAtTime(0, now, relTau);
+    v.oscA.stop(now + stopAfter);
+    v.oscB.stop(now + stopAfter);
+    if (v.oscA2) v.oscA2.stop(now + stopAfter);
+    if (v.oscB2) v.oscB2.stop(now + stopAfter);
     const release = () => {
       try { v.oscA.disconnect(); } catch { /* already gone */ }
       try { v.oscB.disconnect(); } catch { /* already gone */ }
       try { v.mixA.disconnect(); } catch { /* already gone */ }
       try { v.mixB.disconnect(); } catch { /* already gone */ }
+      try { v.filter?.disconnect(); } catch { /* already gone */ }
       try { v.gain.disconnect(); } catch { /* already gone */ }
+      for (const node of v.extras || []) {
+        try { node.disconnect(); } catch { /* already gone */ }
+      }
     };
     v.oscA.addEventListener('ended', release, { once: true });
     const stillHeld = [...voices.values()].some((other) => other.midi === v.midi);
@@ -817,6 +1171,14 @@ export function mount(root) {
   }
   function stopAll() { for (const k of [...voices.keys()]) noteOff(k); }
   $('[data-stop]').addEventListener('click', stopAll);
+  $('[data-voice-patch]')?.addEventListener('change', (e) => {
+    voicePatch = e.target.value || 'dry';
+  });
+  const unisonBtn = $('[data-voice-unison]');
+  unisonBtn?.addEventListener('click', () => {
+    voiceUnison = !voiceUnison;
+    unisonBtn.setAttribute('aria-pressed', String(voiceUnison));
+  });
   $('[data-volume]').addEventListener('input', (e) => {
     volume = Number(e.target.value) / 100;
     $('[data-vol-out]').textContent = `${e.target.value}%`;
@@ -963,16 +1325,61 @@ export function mount(root) {
     buildWaves();
   }
 
-  function update({ record = false, settle = false } = {}) {
-    frames = renderFrames(params);
-    currentScript = generateScript(params);
+  function renderActive({ record = false, settle = false } = {}) {
+    const baseScript = custom ? custom.script : generateScript(params);
+    const effective = appendModifiersToScript(baseScript, mods);
+    if (!custom && !hasActiveModifiers(mods)) {
+      frames = renderFrames(params);
+      currentScript = baseScript;
+    } else {
+      const checked = validateAndRender(effective);
+      if (!checked.ok) return false;
+      frames = checked.frames;
+      currentScript = effective;
+    }
     if (record) history.commit(snapshot());
     else if (settle) history.settle(snapshot());
     syncAfterRender();
+    return true;
+  }
+
+  function update({ record = false, settle = false } = {}) {
+    renderActive({ record, settle });
   }
 
   buildKeys();
   refreshPresets();
   update({ settle: true });
+
+  // Receive 1-click handoff from Wavetable Bridge (/tools/uhm-generator/?handoff=1)
+  if (new URLSearchParams(window.location.search).get('handoff') === '1') {
+    loadHandoffWavetable().then((rec) => {
+      if (!rec) return;
+      let scriptToLoad = rec.script;
+      if (!scriptToLoad || !validateAndRender(scriptToLoad).ok) {
+        const conv = framesToUhm(rec.frames, {
+          keyframes: Math.min(8, Math.max(2, rec.frames.length)),
+          harmonics: 28,
+          numFrames: rec.frames.length === 1 ? 1 : 64,
+          name: rec.name,
+        });
+        scriptToLoad = conv.script;
+      }
+      if (loadCustomScript({
+        title: rec.name,
+        summary: `Sent from Wavetable Bridge (${rec.frames.length} frames)`,
+        prompt: '',
+        techniques: ['Wavetable Bridge handoff'],
+        script: scriptToLoad,
+      }, { record: true })) {
+        say(`Loaded "${rec.name}" from Wavetable Bridge`);
+      }
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('handoff');
+        window.history.replaceState(null, '', url.pathname + url.search);
+      } catch { /* ignore */ }
+    });
+  }
   void renderScript;
 }

@@ -609,10 +609,16 @@ export function framesToUhm(frames, {
   const total = frames.length;
   const targetFrames = Math.max(1, Math.min(256, Math.round(numFrames)));
   const kCount = total === 1 ? 1 : Math.max(2, Math.min(total, Math.min(16, Math.round(keyframes))));
-  const safeName = String(name || 'Zebra 3 Morph').replace(/"/g, '').trim() || 'Zebra 3 Morph';
+  const safeName = String(name || 'Zebra 3 Morph')
+    .replace(/→/g, 'to')
+    .replace(/[—–]/g, '-')
+    .replace(/[^\x20-\x7e]/g, ' ')
+    .replace(/"/g, '')
+    .replace(/\s+/g, ' ')
+    .trim() || 'Zebra 3 Morph';
 
   const lines = [
-    `Info "${safeName} — converted from Zebra 3"`,
+    `Info "${safeName} - converted via Wavetable Bridge"`,
     `NumFrames=${targetFrames}`,
   ];
 

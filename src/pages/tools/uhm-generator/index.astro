@@ -4,18 +4,20 @@ import membership from '../../../data/membership.json';
 import '../../../tools/uhm-generator/uhm.css';
 import '../../../tools/audio-source/source.css';
 import { MODES, CONTROLS, DEFAULTS } from '../../../tools/uhm-generator/engine.js';
+import { MODIFIER_CONTROLS, MODIFIER_DEFAULTS } from '../../../tools/uhm-generator/sculpt.js';
 import { LLM_EXAMPLES } from '../../../tools/uhm-generator/samples.js';
 
 const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
 ---
-<Base title="Hive 2 wavetable generator" path="/tools/uhm-generator/" description="Design a Hive 2 wavetable in the browser, hear it, and download the .uhm script.">
+<Base title="Wavetable Studio (Hive 2 .uhm, Tonverk .wav & Bitwig .wt)" path="/tools/uhm-generator/" description="Design wavetables in the browser with procedural modes, a 32-partial harmonic painter, AI or audio resynthesis, and animated modifiers — then export native Hive 2 .uhm, Tonverk .wav, and Bitwig .wt.">
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
-  <h1>Hive 2 wavetable generator</h1>
-  <p class="lede">Build a wavetable for u-he Hive 2, hear it, and download the .uhm script Hive reads.</p>
+  <h1>Wavetable generator</h1>
+  <p class="lede">Design morphing wavetables with procedural modes, a 32-harmonic painter, AI, or audio resynthesis — play them live with filter &amp; unison, and export native Hive 2 <code>.uhm</code>, Tonverk <code>.wav</code>, and Bitwig <code>.wt</code>.</p>
 
   <div id="uhm-app" class="uhm-panel" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="uhm-head">
       <span class="uhm-head-title">Wavetable generator</span>
+      <button type="button" class="uhm-head-link" data-send-bridge>Open in Wavetable Bridge →</button>
       <span class="uhm-status" data-status role="status" aria-live="polite"></span>
     </div>
 
@@ -55,9 +57,10 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
     </div>
 
     <section class="uhm-ai" aria-labelledby="uhm-ai-h">
-      <div class="uhm-ai-tabs" role="tablist" aria-label="AI and audio wavetable sources">
+      <div class="uhm-ai-tabs" role="tablist" aria-label="AI, audio, and harmonic wavetable sources">
         <button type="button" class="btn" role="tab" id="uhm-tab-llm" data-ai-tab="llm" aria-controls="uhm-pane-llm" aria-selected="true" aria-pressed="true">Describe a wavetable</button>
         <button type="button" class="btn" role="tab" id="uhm-tab-audio" data-ai-tab="audio" aria-controls="uhm-pane-audio" aria-selected="false" aria-pressed="false">Audio &rarr; wavetable (Lyria 4 / File)</button>
+        <button type="button" class="btn" role="tab" id="uhm-tab-paint" data-ai-tab="paint" aria-controls="uhm-pane-paint" aria-selected="false" aria-pressed="false">Paint harmonics (Start &rarr; End)</button>
       </div>
 
       <div id="uhm-pane-llm" data-ai-pane="llm" role="tabpanel" aria-labelledby="uhm-tab-llm">
@@ -135,6 +138,51 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <p class="asrc-status" data-asrc-status role="status" aria-live="polite"></p>
       </div>
 
+      <div id="uhm-pane-paint" class="uhm-paint-pane" data-ai-pane="paint" role="tabpanel" aria-labelledby="uhm-tab-paint" hidden>
+        <div class="uhm-ai-head">
+          <h2 class="uhm-h">Paint harmonics (Start &rarr; End morph)</h2>
+          <span class="uhm-ai-tag">32 partials · Additive .uhm</span>
+        </div>
+        <p class="uhm-note uhm-ai-lede">Click or drag across the 32 partial bars for Start (Frame 1) and End (last frame). Hive 2, Tonverk, and Bitwig morph smoothly between both spectra.</p>
+        <div class="uhm-paint-grid">
+          <div class="uhm-paint-stop">
+            <div class="uhm-paint-top">
+              <strong>Start (Frame 1)</strong>
+              <div class="uhm-paint-macros">
+                <button type="button" class="btn uhm-chip" data-paint-macro="a:saw">Saw</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="a:square">Square</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="a:octaves">Octaves</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="a:sub-air">Sub + air</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="a:random">Rand</button>
+              </div>
+            </div>
+            <canvas class="uhm-paint-canvas" data-paint-canvas="a" width="440" height="128" role="img" aria-label="Start frame 32-harmonic amplitude editor — drag to paint partials"></canvas>
+          </div>
+          <div class="uhm-paint-stop">
+            <div class="uhm-paint-top">
+              <strong>End (Last frame)</strong>
+              <div class="uhm-paint-macros">
+                <button type="button" class="btn uhm-chip" data-paint-macro="b:vocal">Vocal</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="b:bell">Bell</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="b:saw">Saw</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="b:clear">Sine</button>
+                <button type="button" class="btn uhm-chip" data-paint-macro="b:random">Rand</button>
+              </div>
+            </div>
+            <canvas class="uhm-paint-canvas" data-paint-canvas="b" width="440" height="128" role="img" aria-label="End frame 32-harmonic amplitude editor — drag to paint partials"></canvas>
+          </div>
+        </div>
+        <div class="uhm-paint-actions">
+          <button type="button" class="btn solid" data-paint-apply>Use painted morph</button>
+          <button type="button" class="btn" data-paint-copy-ab>Copy Start &rarr; End</button>
+          <button type="button" class="btn" data-paint-swap>Swap Start &harr; End</button>
+          <label class="uhm-lfo-rate" for="uhm-paint-spread">Phase drift
+            <input id="uhm-paint-spread" data-paint-spread type="range" min="0" max="1" step="0.05" value="0.15" />
+            <output data-paint-spread-out>0.15</output>
+          </label>
+        </div>
+      </div>
+
       <div class="uhm-ai-active" data-ai-banner hidden>
         <div class="uhm-ai-active-text">
           <strong data-ai-title></strong>
@@ -158,6 +206,22 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           ))}
         </div>
         <p class="uhm-note" data-mode-note></p>
+
+        <div class="uhm-mods">
+          <div class="uhm-mods-head">
+            <h3 class="uhm-h" style="margin:0;font-size:.92rem">Modifier rack</h3>
+            <button type="button" class="btn uhm-chip" data-mod-reset>Reset FX</button>
+          </div>
+          <div class="uhm-knobs">
+            {MODIFIER_CONTROLS.map((c) => (
+              <label class="uhm-knob" for={`uhm-mod-${c.id}`}>
+                <span class="uhm-knob-name">{c.name}</span>
+                <output data-mod-out={c.id}>{MODIFIER_DEFAULTS[c.id].toFixed(2)}</output>
+                <input id={`uhm-mod-${c.id}`} data-mod={c.id} type="range" min={c.min} max={c.max} step={c.step} value={MODIFIER_DEFAULTS[c.id]} />
+              </label>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section class="uhm-views" aria-labelledby="uhm-views-h">
@@ -193,6 +257,14 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <h2 id="uhm-play-h" class="uhm-h">Play</h2>
         <p class="uhm-note">Click or slide keys, use computer keys A to ; (Z/X octave), or plug in a MIDI keyboard.</p>
         <span class="uhm-midi" data-midi-status hidden></span>
+        <label class="uhm-vol">Voice
+          <select class="uhm-select" data-voice-patch aria-label="Audition voice patch">
+            <option value="dry" selected>Dry</option>
+            <option value="pluck">Pluck</option>
+            <option value="pad">Warm pad</option>
+          </select>
+        </label>
+        <button type="button" class="btn" data-voice-unison aria-pressed="false" title="Toggle stereo 2-voice unison detune">Unison</button>
         <label class="uhm-vol">Volume <output data-vol-out>70%</output>
           <input data-volume type="range" min="0" max="100" step="1" value="70" aria-label="Volume" />
         </label>
@@ -206,14 +278,16 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
 
     <section class="uhm-script" aria-labelledby="uhm-script-h">
       <div class="uhm-script-head">
-        <h2 id="uhm-script-h" class="uhm-h">.uhm script</h2>
+        <h2 id="uhm-script-h" class="uhm-h">Export &amp; .uhm script</h2>
         <span class="uhm-spacer"></span>
-        <button type="button" class="btn" data-copy>Copy script</button>
-        <button type="button" class="btn" data-download-wav title="Export 32-bit float 48 kHz mono WAV wavetable for Elektron Tonverk, Serum, Vital, or Bitwig">Download .wav</button>
+        <button type="button" class="btn" data-copy>Copy .uhm</button>
+        <button type="button" class="btn" data-download-wav title="Export clean 64-frame, 48 kHz mono 32-bit float WAV for Elektron Tonverk">Tonverk .wav (64f)</button>
+        <button type="button" class="btn" data-download-wt title="Export native Bitwig Studio .wt binary wavetable (2048 samples/frame, float32)">Bitwig .wt</button>
         <button type="button" class="btn solid" data-download>Download .uhm</button>
+        <button type="button" class="btn" data-send-bridge>Open in Wavetable Bridge →</button>
       </div>
       <textarea data-script readonly spellcheck="false" aria-label=".uhm script" rows="12"></textarea>
-      <p class="uhm-note">Save the .uhm in Hive's wavetable folder, or drop the 32-bit float 48 kHz .wav into Elektron Tonverk (up to 64 frames), Serum, Vital, or Bitwig.</p>
+      <p class="uhm-note"><strong>Hive 2:</strong> save <code>.uhm</code> to Hive’s wavetable folder · <strong>Tonverk:</strong> resampled cleanly to 64 frames × 2048 at 48 kHz · <strong>Bitwig:</strong> native <code>.wt</code> header so Polymer &amp; The Grid never mis-slice frames · Or open in <strong>Wavetable Bridge</strong> for phase-align, ping-pong mirror, and Zebra 3 OSC splines.</p>
     </section>
   </div>
 </Base>

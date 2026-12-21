@@ -13,6 +13,12 @@ import {
 } from './panel-state.js';
 import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
 import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
+import {
+  PAINTER_HARMONICS, appendModifiersToScript, buildPaintedScript,
+  harmonicMacro, hasActiveModifiers, normalizeModifiers,
+} from './sculpt.js';
+import { packHandoffFrames, unpackHandoffFrames } from '../wavetable-shared/handoff.js';
+import { framesToUhm } from '../spline-studio/uhm-bridge.js';
 
 const variants = [];
 for (const m of MODES) {
@@ -436,4 +442,57 @@ test('encodeWavetableWav emits a 32-bit float 48 kHz mono WAV matching rendered 
   assert.equal(view.getUint32(24, true), 48000, '48 kHz');
   assert.equal(view.getUint16(34, true), 32, '32-bit float');
   assert.ok(Math.abs(view.getFloat32(44, true) - frames[0][0]) < 1e-6);
+});
+
+test('Harmonic Painter emits valid <=800-char Hive 2 .uhm scripts for every macro pair', () => {
+  const pairs = [
+    ['saw', 'vocal'],
+    ['square', 'bell'],
+    ['octaves', 'sub-air'],
+    ['clear', 'random'],
+  ];
+  for (const [aName, bName] of pairs) {
+    const a = harmonicMacro(aName, PAINTER_HARMONICS);
+    const b = harmonicMacro(bName, PAINTER_HARMONICS);
+    const script = buildPaintedScript(a, b, { numFrames: 32, phaseSpread: 0.25 });
+    for (const line of script.split('\n')) {
+      assert.ok(line.length <= STRICT_MAX_LINE_LENGTH, `${aName}->${bName} line too long: ${line.length}`);
+    }
+    const res = validateAndRender(script);
+    assert.ok(res.ok, `${aName}->${bName}: ${res.errors.join('; ')}`);
+    assert.equal(res.frames.length, 32);
+  }
+});
+
+test('Animated Modifier Rack appends valid native Hive 2 .uhm commands and alters the rendered table', () => {
+  const base = generateScript({ ...DEFAULTS, mode: 'harmonic-morph', frames: 16 });
+  assert.equal(hasActiveModifiers({ fold: 0, tilt: 0, sub: 0, grit: 0 }), false);
+  assert.equal(appendModifiersToScript(base, normalizeModifiers({})), base);
+
+  const modded = appendModifiersToScript(base, { fold: 0.65, tilt: 0.4, sub: 0.5, grit: 0.35 });
+  assert.notEqual(modded, base);
+  const baseRes = validateAndRender(base);
+  const modRes = validateAndRender(modded);
+  assert.ok(modRes.ok, modRes.errors.join('; '));
+  assert.equal(modRes.frames.length, 16);
+  // Last frame should clearly differ after Wavefold + Tilt + Sub + Grit
+  let maxDiff = 0;
+  for (let i = 0; i < 2048; i += 1) {
+    maxDiff = Math.max(maxDiff, Math.abs(baseRes.frames[15][i] - modRes.frames[15][i]));
+  }
+  assert.ok(maxDiff > 0.15, `expected audible frame difference, got ${maxDiff}`);
+});
+
+test('Handoff binary pack/unpack preserves frames and Bridge framesToUhm passes Generator strict validator', () => {
+  const frames = renderFrames({ ...DEFAULTS, mode: 'fm-bell', frames: 8 });
+  const packed = packHandoffFrames(frames);
+  const unpacked = unpackHandoffFrames(packed);
+  assert.equal(unpacked.length, 8);
+  assert.equal(unpacked[0].length, 2048);
+  assert.ok(Math.abs(unpacked[3][512] - frames[3][512]) < 1e-6);
+
+  const bridgeUhm = framesToUhm(unpacked, { keyframes: 4, harmonics: 20, numFrames: 16, name: 'Bridge Handoff' });
+  const checked = validateAndRender(bridgeUhm.script);
+  assert.ok(checked.ok, `Bridge -> Generator .uhm must pass strict validator: ${checked.errors.join('; ')}`);
+  assert.equal(checked.frames.length, 16);
 });

@@ -13,13 +13,52 @@
 @media (min-width: 980px) { #uhm-app.uhm-panel { --ctl-h: 2.1rem; } }
 
 #uhm-app .uhm-head {
-  display: flex; align-items: center; gap: .75rem;
-  padding: 0 .9rem; min-height: 2.75rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem;
+  padding: .35rem .9rem; min-height: 2.75rem;
   border-bottom: 1px solid var(--line); background: var(--bg);
 }
 #uhm-app .uhm-head-title { font-weight: 650; font-size: .95rem; }
+#uhm-app .uhm-head-link {
+  border: 0; background: transparent; padding: .2rem 0;
+  color: var(--accent); font-family: var(--body); font-size: .88rem; font-weight: 600;
+  cursor: pointer;
+}
+#uhm-app .uhm-head-link:hover { text-decoration: underline; }
 #uhm-app .uhm-status { margin-left: auto; color: var(--muted); font-size: .82rem; }
 #uhm-app .uhm-status a { color: var(--accent); font-weight: 600; }
+
+/* Harmonic Painter & Modifier Rack */
+#uhm-app .uhm-paint-grid {
+  display: grid; gap: .75rem; margin-bottom: .65rem;
+}
+@media (min-width: 780px) {
+  #uhm-app .uhm-paint-grid { grid-template-columns: 1fr 1fr; }
+}
+#uhm-app .uhm-paint-stop {
+  display: flex; flex-direction: column; gap: .35rem;
+}
+#uhm-app .uhm-paint-top {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem;
+  font-size: .86rem;
+}
+#uhm-app .uhm-paint-macros {
+  display: flex; flex-wrap: wrap; gap: .25rem;
+}
+#uhm-app canvas.uhm-paint-canvas {
+  height: 124px; cursor: crosshair; touch-action: none;
+  background: var(--bg);
+}
+#uhm-app .uhm-paint-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem;
+}
+#uhm-app .uhm-mods {
+  margin-top: .95rem; padding-top: .8rem;
+  border-top: 1px solid var(--line);
+}
+#uhm-app .uhm-mods-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: .55rem;
+}
 
 #uhm-app .uhm-bar,
 #uhm-app .uhm-util {

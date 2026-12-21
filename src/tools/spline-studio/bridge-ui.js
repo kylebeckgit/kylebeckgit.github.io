@@ -9,6 +9,7 @@ import {
   fft, framesToUhm, parseWavToFrames, parseWtToFrames, processWavetableFrames,
   resampleFrameCount, uhmFrameToZebraSvg,
 } from './uhm-bridge.js';
+import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
 
 function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -772,6 +773,39 @@ export function mountWavetableBridge(app) {
     recomputeWavetable({ preserveIdx: true });
   });
 
+  q('[data-wt-send-gen]')?.addEventListener('click', async () => {
+    if (!wtState.frames.length) return;
+    try {
+      await saveHandoffWavetable({
+        name: wtState.sourceName || 'Wavetable',
+        source: 'bridge',
+        frames: wtState.frames,
+        script: wtState.uhmOut?.script || '',
+      });
+      window.location.href = '/tools/uhm-generator/?handoff=1';
+    } catch {
+      window.location.href = '/tools/uhm-generator/';
+    }
+  });
+
   recomputeWavetable();
   window.addEventListener('resize', drawBridgeCanvas);
+
+  // Receive 1-click handoff from Wavetable Generator (/tools/wavetable-bridge/?handoff=1)
+  if (new URLSearchParams(window.location.search).get('handoff') === '1') {
+    loadHandoffWavetable().then((rec) => {
+      if (!rec?.frames?.length) return;
+      wtState.rawFrames = rec.frames;
+      wtState.sourceName = rec.name || 'From Generator';
+      wtState.sourceKind = 'Generator handoff';
+      if (rec.script && wtPasteBox) wtPasteBox.value = rec.script;
+      recomputeWavetable();
+      if (wtStatus) wtStatus.textContent = `Loaded "${wtState.sourceName}" (${rec.frames.length} frames) from Wavetable Generator.`;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('handoff');
+        window.history.replaceState(null, '', url.pathname + url.search);
+      } catch { /* ignore */ }
+    });
+  }
 }

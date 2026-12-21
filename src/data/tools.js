@@ -31,11 +31,11 @@ export const tools = [
   {
     slug: 'uhm-generator',
     href: '/tools/uhm-generator/',
-    title: 'Hive 2 wavetable generator',
-    badge: 'Hive 2',
+    title: 'Wavetable generator',
+    badge: 'Hive 2 · Tonverk · Bitwig',
     kind: 'wavetable',
     publicHome: true,
-    description: 'Design a wavetable for u-he Hive 2 in the browser, play it live, and download the .uhm script Hive reads.',
+    description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and animated modifiers — play live and export .uhm, Tonverk .wav, and Bitwig .wt.',
   },
   {
     slug: 'design-zebra-theme',
