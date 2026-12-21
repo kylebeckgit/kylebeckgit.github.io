@@ -2,6 +2,7 @@
 import Base from '../../../layouts/Base.astro';
 import '../../../tools/spline-studio/spline.css';
 import { MSEG_DEFAULTS, MSEG_MODES } from '../../../tools/spline-studio/mseg.js';
+import { UHE_MORPH_TYPES } from '../../../tools/spline-studio/svg.js';
 import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
 ---
 <Base
@@ -173,12 +174,12 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
         </details>
       </section>
 
-      <!-- TAB 2: UHM <-> ZEBRA 3 SPLINE CONVERTER -->
+      <!-- TAB 2: UHM / WAV <-> ZEBRA 3 SPLINE MOVEMENT CONVERTER -->
       <section id="panel-bridge" role="tabpanel" aria-labelledby="tab-bridge" hidden>
         <div class="sp-row">
           <div class="sp-modes" role="group" aria-label="Conversion direction" style="margin-bottom:0">
-            <button type="button" class="sp-btn" data-bridge-dir="uhm-to-svg" aria-pressed="true">Hive 2 .uhm → Zebra 3 spline</button>
-            <button type="button" class="sp-btn" data-bridge-dir="svg-to-uhm" aria-pressed="false">Zebra 3 spline → Hive 2 .uhm</button>
+            <button type="button" class="sp-btn" data-bridge-dir="uhm-to-svg" aria-pressed="true">Wavetable (.uhm / .wav) → Zebra 3 spline</button>
+            <button type="button" class="sp-btn" data-bridge-dir="svg-to-uhm" aria-pressed="false">Zebra 3 spline / movement → .uhm &amp; .wav</button>
           </div>
           <span class="sp-badge" data-bridge-match></span>
         </div>
@@ -188,6 +189,7 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
           <div class="sp-row">
             <button type="button" class="sp-btn" data-bridge-hear-orig>Hear original</button>
             <button type="button" class="sp-btn solid" data-bridge-hear-conv>Hear converted</button>
+            <button type="button" class="sp-btn" data-bridge-hear-sweep>Hear full morph sweep</button>
             <button type="button" class="sp-btn" data-bridge-stop>Stop</button>
             <div class="sp-legend">
               <span><i class="sp-dot orig"></i>Original</span>
@@ -197,12 +199,12 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
           <p class="sp-status" data-bridge-status role="status" aria-live="polite"></p>
         </div>
 
-        <!-- Direction A: .uhm -> Zebra 3 SVG -->
+        <!-- Direction A: .uhm or .wav -> Zebra 3 Curve(s) -->
         <div class="sp-bridge-panes" data-bridge-pane="uhm-to-svg">
           <div class="sp-pane">
             <div class="sp-row">
-              <strong>Hive 2 .uhm input</strong>
-              <label class="sp-btn">Load .uhm file<input type="file" accept=".uhm,.txt,text/plain" data-uhm-file hidden></label>
+              <strong>Wavetable input (.uhm or .wav)</strong>
+              <label class="sp-btn">Load .uhm / .wav<input type="file" accept=".uhm,.txt,.wav,audio/wav,text/plain" data-uhm-file hidden></label>
             </div>
             <div class="sp-row">
               {UHM_SAMPLES.map((s) => (
@@ -212,8 +214,24 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
             <textarea class="sp-textarea" data-uhm-input spellcheck="false" aria-label="Hive 2 .uhm script input"></textarea>
             <div class="sp-controls">
               <label class="sp-field wide">
-                <span class="sp-field-top"><span>Frame to convert</span><output data-uhm-frame-out>1 / 16</output></span>
+                <span class="sp-field-top"><span>Preview frame</span><output data-uhm-frame-out>1 / 16</output></span>
                 <input type="range" min="0" max="15" step="1" value="0" data-uhm-frame>
+              </label>
+              <label class="sp-field">
+                <span class="sp-field-top"><span>Movement keyframes</span></span>
+                <select data-uhm-keyframes>
+                  <option value="1">1 (single curve)</option>
+                  <option value="4" selected>4 keyframes</option>
+                  <option value="6">6 keyframes</option>
+                  <option value="8">8 keyframes</option>
+                </select>
+              </label>
+              <label class="sp-field">
+                <span class="sp-field-top"><span>Paste format</span></span>
+                <select data-uhm-format>
+                  <option value="uhe" selected>Native Zebra 3 (Copy/Paste)</option>
+                  <option value="svg">Zebra 3 SVG</option>
+                </select>
               </label>
               <label class="sp-field">
                 <span class="sp-field-top"><span>Max anchors</span><output data-uhm-anchors-out>16</output></span>
@@ -223,55 +241,85 @@ import { UHM_SAMPLES } from '../../../tools/spline-studio/uhm-bridge.js';
                 <span class="sp-field-top"><span>Pre-smooth</span><output data-uhm-smooth-out>0.00</output></span>
                 <input type="range" min="0" max="1" step="0.05" value="0" data-uhm-smooth>
               </label>
-            </div>
-          </div>
-
-          <div class="sp-pane">
-            <strong>Zebra 3 Oscillator SVG output</strong>
-            <div class="sp-row">
-              <button type="button" class="sp-btn solid" data-uhm-copy-svg>Copy SVG for Zebra 3</button>
-              <button type="button" class="sp-btn" data-uhm-download-svg>Download .svg</button>
-            </div>
-            <textarea class="sp-textarea" data-uhm-svg-out readonly spellcheck="false" aria-label="Zebra 3 Oscillator SVG output" style="min-height:14rem"></textarea>
-            <p class="sp-note">In Zebra 3’s Oscillator editor, right-click the curve canvas and choose <strong>Paste</strong>.</p>
-          </div>
-        </div>
-
-        <!-- Direction B: Zebra 3 SVG -> .uhm (+ .wav) -->
-        <div class="sp-bridge-panes" data-bridge-pane="svg-to-uhm" hidden>
-          <div class="sp-pane">
-            <div class="sp-row">
-              <strong>Zebra 3 CopySVG input</strong>
-              <button type="button" class="sp-btn" data-svg-example>Load example</button>
-              <label class="sp-btn">Load .svg file(s)<input type="file" accept=".svg,image/svg+xml" multiple data-svg-files hidden></label>
-            </div>
-            <textarea class="sp-textarea" data-svg-input spellcheck="false" aria-label="Zebra 3 SVG input" style="min-height:11rem"></textarea>
-            <p class="sp-note">Paste output from <strong>CopySVG</strong> in Zebra 3’s Oscillator editor, or load multiple .svg files to build a morphing wavetable.</p>
-            <div class="sp-controls">
-              <label class="sp-field">
-                <span class="sp-field-top"><span>Harmonics</span><output data-svg-harmonics-out>32</output></span>
-                <input type="range" min="4" max="64" step="1" value="32" data-svg-harmonics>
-              </label>
-              <label class="sp-field">
-                <span class="sp-field-top"><span>Frames</span></span>
-                <select data-svg-frames>
-                  <option value="1">1 frame (static)</option>
-                  <option value="16" selected>16 frames</option>
-                  <option value="64">64 frames (Tonverk / Hive)</option>
+              <label class="sp-field wide">
+                <span class="sp-field-top"><span>Zebra 3 MorphType (native format)</span></span>
+                <select data-uhm-morphtype>
+                  {UHE_MORPH_TYPES.map((mt) => (
+                    <option value={mt} selected={mt === 'Peaks And Valleys'}>{mt}</option>
+                  ))}
                 </select>
               </label>
             </div>
           </div>
 
           <div class="sp-pane">
-            <strong>Hive 2 .uhm output</strong>
+            <strong>Zebra 3 Oscillator curve output</strong>
+            <div class="sp-kf-strip" data-uhm-keystrip></div>
+            <div class="sp-row">
+              <button type="button" class="sp-btn solid" data-uhm-copy-svg>Copy current curve</button>
+              <button type="button" class="sp-btn" data-uhm-download-svg>Download .svg</button>
+            </div>
+            <textarea class="sp-textarea" data-uhm-svg-out readonly spellcheck="false" aria-label="Zebra 3 Oscillator curve output" style="min-height:11rem"></textarea>
+            <p class="sp-note">To capture the full movement in Zebra 3’s OSC editor: paste <strong>Copy #1</strong> onto Curve 1, add Curve 2 on the timeline and paste <strong>Copy #2</strong>, and so on — Zebra 3 morphs smoothly between them.</p>
+          </div>
+        </div>
+
+        <!-- Direction B: Zebra 3 Spline(s) or 101-frame WAV -> .uhm + .wav -->
+        <div class="sp-bridge-panes" data-bridge-pane="svg-to-uhm" hidden>
+          <div class="sp-pane">
+            <div class="sp-row">
+              <strong>Zebra 3 input (Copy, CopySVG, or 101-frame .wav)</strong>
+              <button type="button" class="sp-btn" data-svg-example>Load example</button>
+              <label class="sp-btn solid">Load .wav / .svg<input type="file" accept=".wav,.svg,.txt,audio/wav,image/svg+xml,text/plain" multiple data-svg-files hidden></label>
+            </div>
+            <div class="sp-wav-banner" data-svg-wav-banner hidden>
+              <span data-svg-wav-label></span>
+              <button type="button" class="sp-btn" data-svg-wav-clear>Back to curve paste</button>
+            </div>
+            <div class="sp-row" data-svg-curvestrip></div>
+            <div class="sp-row">
+              <button type="button" class="sp-btn" data-svg-add-curve>+ Add curve to movement</button>
+            </div>
+            <textarea class="sp-textarea" data-svg-input spellcheck="false" aria-label="Zebra 3 curve input (Copy or CopySVG)" style="min-height:9.5rem"></textarea>
+            <p class="sp-note">Paste native <strong>Copy</strong> (<code>// u-he Bezier Curve</code>) or <strong>CopySVG</strong> from Zebra 3, add extra curves to morph between them, or load a full 101-frame wavetable <strong>.wav</strong> exported from Zebra 3 OSC.</p>
+            <div class="sp-controls">
+              <label class="sp-field wide">
+                <span class="sp-field-top"><span>Preview morph position</span><output data-svg-preview-out>1 / 64</output></span>
+                <input type="range" min="0" max="63" step="1" value="0" data-svg-preview-frame>
+              </label>
+              <label class="sp-field">
+                <span class="sp-field-top"><span>Harmonics</span><output data-svg-harmonics-out>28</output></span>
+                <input type="range" min="4" max="64" step="1" value="28" data-svg-harmonics>
+              </label>
+              <label class="sp-field">
+                <span class="sp-field-top"><span>.uhm keyframes (from .wav)</span></span>
+                <select data-svg-wav-kfs>
+                  <option value="4">4 keyframes</option>
+                  <option value="8" selected>8 keyframes</option>
+                  <option value="12">12 keyframes</option>
+                  <option value="16">16 keyframes</option>
+                </select>
+              </label>
+              <label class="sp-field wide">
+                <span class="sp-field-top"><span>Output .uhm frames</span></span>
+                <select data-svg-frames>
+                  <option value="1">1 frame (static)</option>
+                  <option value="16">16 frames</option>
+                  <option value="64" selected>64 frames (Hive 2 / Tonverk)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="sp-pane">
+            <strong>Hive 2 .uhm &amp; Tonverk .wav output</strong>
             <div class="sp-row">
               <button type="button" class="sp-btn solid" data-svg-copy-uhm>Copy .uhm</button>
               <button type="button" class="sp-btn" data-svg-download-uhm>Download .uhm</button>
-              <button type="button" class="sp-btn" data-svg-download-wav>Download .wav</button>
+              <button type="button" class="sp-btn" data-svg-download-wav>Download 64f .wav</button>
             </div>
             <textarea class="sp-textarea" data-svg-uhm-out readonly spellcheck="false" aria-label="Generated Hive 2 .uhm script" style="min-height:14rem"></textarea>
-            <p class="sp-note">.uhm loads directly in u-he Hive 2. The .wav export is 32-bit float 48 kHz mono (ready for Elektron Tonverk, Serum, Vital, and Bitwig).</p>
+            <p class="sp-note">The <strong>.uhm</strong> loads directly in u-he Hive 2 with full morphing. <strong>Download 64f .wav</strong> exports a 64-frame, 32-bit float, 48 kHz mono wavetable ready for Elektron Tonverk Wavefinder, Serum, Vital, and Bitwig.</p>
           </div>
         </div>
       </section>
