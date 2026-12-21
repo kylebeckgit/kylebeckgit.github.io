@@ -1,6 +1,9 @@
-// Checks a generated .uhm script against the documented Hive 2 script language
-// (u-he Hive-Wavetables reference) and evaluates its Wave formulas, so tests can
-// confirm the script computes the same frames as the browser preview.
+// Checks a .uhm script against the documented Hive 2 script language
+// (u-he Hive-Wavetables reference) and renders multi-technique scripts
+// (Wave, Spectrum, Phase, all 9 Blend modes, aux1/aux2 buffers, Envelope,
+// SVF filters, Move, Interpolate, Normalize) for the browser preview and tests.
+
+import { frameSpectrum, fromSpectrum } from './dsp.js';
 
 export const COMMANDS = ['Info', 'NumFrames', 'Seed', 'Wave', 'Spectrum', 'Phase', 'Import', 'Export', 'Move', 'Interpolate', 'Normalize', 'Envelope'];
 
@@ -25,13 +28,19 @@ export const FUNCTIONS = {
 };
 export const VARIABLES = ['e', 'pi', 'x', 'y', 'frame', 'table', 'index', 'phase', 'rand', 'randf', 'rands', 'main', 'aux1', 'aux2'];
 
-const BLENDS = ['replace', 'add', 'sub', 'multiply', 'multiplyabs', 'divide', 'divideabs', 'min', 'max'];
+export const BLENDS = ['replace', 'add', 'sub', 'multiply', 'multiplyabs', 'divide', 'divideabs', 'min', 'max'];
+const INTERPOLATE_TYPES = ['switch', 'crossfade', 'morph', 'morph1', 'morph2', 'zerophase'];
+const ENVELOPE_CURVES = ['linear', 'logarithmic', 'exponential', 'quadric'];
+const BUFFERS = ['main', 'aux1', 'aux2'];
+const DIRECTIONS = ['forward', 'backward'];
+const FRAME_SIZE = 2048;
 
 // Tokenizer and recursive-descent parser for formula strings.
 export function parseFormula(src) {
   let i = 0;
+  let nextSite = 0;
   const s = src;
-  const skip = () => { while (i < s.length && s[i] === ' ') i++; };
+  const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
   function primary() {
     skip();
     const c = s[i];
@@ -43,7 +52,7 @@ export function parseFormula(src) {
       i++;
       return e;
     }
-    const numMatch = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+    const numMatch = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(s.slice(i));
     if (numMatch) { i += numMatch[0].length; return { t: 'num', v: Number(numMatch[0]) }; }
     const idMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i));
     if (idMatch) {
@@ -63,7 +72,7 @@ export function parseFormula(src) {
         if (s[i] !== ')') throw new Error(`missing ) after ${name}`);
         i++;
         if (args.length !== FUNCTIONS[name]) throw new Error(`${name} expects ${FUNCTIONS[name]} argument(s)`);
-        return { t: 'call', name, args };
+        return { t: 'call', name, args, site: nextSite++ };
       }
       if (!VARIABLES.includes(name)) throw new Error(`unknown variable ${name}`);
       return { t: 'var', name };
@@ -112,38 +121,163 @@ export function parseFormula(src) {
   return ast;
 }
 
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const frac = (x) => x - Math.floor(x);
+function factorial(n) {
+  const k = Math.max(0, Math.min(170, Math.floor(n)));
+  let r = 1;
+  for (let j = 2; j <= k; j++) r *= j;
+  return r;
+}
+
 const FN = {
-  sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
-  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, abs: Math.abs, ceil: Math.ceil, floor: Math.floor, frac,
-  round: Math.round, exp: Math.exp, ln: Math.log, log: Math.log, log10: Math.log10, pow: Math.pow, sqrt: Math.sqrt,
-  select: (x, y, z) => (x === 1 ? y : z),
+  sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: (x) => Math.asin(clamp(x, -1, 1)),
+  acos: (x) => Math.acos(clamp(x, -1, 1)), atan: Math.atan, atan2: Math.atan2,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, abs: Math.abs, ceil: Math.ceil,
+  floor: Math.floor, frac, round: Math.round, exp: Math.exp, fac: factorial,
+  ln: (x) => Math.log(Math.max(1e-12, x)), log: (x) => Math.log(Math.max(1e-12, x)),
+  log10: (x) => Math.log10(Math.max(1e-12, x)),
+  pow: (a, b) => (a < 0 && !Number.isInteger(b) ? -Math.pow(-a, b) : Math.pow(a, b)),
+  sqrt: (x) => Math.sqrt(Math.max(0, x)),
+  lin_db: (x) => 20 * Math.log10(Math.max(1e-6, Math.abs(x))),
+  db_lin: (x) => Math.pow(10, x / 20),
+  select: (x, y, z) => (x > 0 ? y : z),
 };
 
-export function evalAst(ast, vars) {
+function mulberry32(seed) {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function readBufferSample(bufs, name, frameVal, sampleVal) {
+  const arr = bufs[name];
+  if (!arr || !arr.length) return 0;
+  const f = clamp(Math.round(frameVal), 0, arr.length - 1);
+  const fr = arr[f];
+  const n = fr.length;
+  const wrapped = ((sampleVal % n) + n) % n;
+  const i0 = Math.floor(wrapped);
+  const i1 = (i0 + 1) % n;
+  const t = wrapped - i0;
+  return fr[i0] * (1 - t) + fr[i1] * t;
+}
+
+function evalEnvelope(env, pos) {
+  if (!env || !env.times.length) return 0;
+  const x = clamp(Number.isFinite(pos) ? pos : 0, 0, 1);
+  const { times, levels, curve } = env;
+  const total = times[times.length - 1];
+  const target = total > 0 ? x * total : 0;
+  for (let i = 1; i < times.length; i++) {
+    if (target <= times[i] || i === times.length - 1) {
+      const span = times[i] - times[i - 1];
+      let t = span > 0 ? clamp((target - times[i - 1]) / span, 0, 1) : 1;
+      if (curve === 'exponential') t = t * t;
+      else if (curve === 'logarithmic') t = Math.sqrt(t);
+      else if (curve === 'quadric') t = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+      return levels[i - 1] + (levels[i] - levels[i - 1]) * t;
+    }
+  }
+  return levels[levels.length - 1] || 0;
+}
+
+function stepSvf(state, input, cutoff, resonance, mode) {
+  const c = clamp(Number.isFinite(cutoff) ? cutoff : 0.5, 0.002, 0.96);
+  const r = clamp(Number.isFinite(resonance) ? resonance : 0, 0, 0.98);
+  const g = Math.tan(Math.PI * c * 0.48);
+  const k = 2 * (1 - r * 0.96);
+  const a1 = 1 / (1 + g * (g + k));
+  const a2 = g * a1;
+  const a3 = g * a2;
+  const v3 = input - state.ic2;
+  const v1 = a1 * state.ic1 + a2 * v3;
+  const v2 = state.ic2 + a2 * state.ic1 + a3 * v3;
+  state.ic1 = 2 * v1 - state.ic1;
+  state.ic2 = 2 * v2 - state.ic2;
+  if (mode === 'lowpass') return v2;
+  if (mode === 'bandpass') return v1;
+  return input - k * v1 - v2;
+}
+
+function astUsesFilter(ast) {
+  if (!ast) return false;
+  if (ast.t === 'call') {
+    if (ast.name === 'lowpass' || ast.name === 'bandpass' || ast.name === 'highpass') return true;
+    return ast.args.some(astUsesFilter);
+  }
+  if (ast.t === 'neg') return astUsesFilter(ast.a);
+  if (ast.t === 'bin') return astUsesFilter(ast.a) || astUsesFilter(ast.b);
+  return false;
+}
+
+function astUsesVar(ast, name) {
+  if (!ast) return false;
+  if (ast.t === 'var') return ast.name === name;
+  if (ast.t === 'call') return ast.args.some((a) => astUsesVar(a, name));
+  if (ast.t === 'neg') return astUsesVar(ast.a, name);
+  if (ast.t === 'bin') return astUsesVar(ast.a, name) || astUsesVar(ast.b, name);
+  return false;
+}
+
+export function evalAst(ast, vars, ctx = null) {
   switch (ast.t) {
     case 'num': return ast.v;
     case 'var':
       if (ast.name === 'pi') return Math.PI;
       if (ast.name === 'e') return Math.E;
+      if (ast.name === 'rand') return ctx?.rand ? ctx.rand() * 2 - 1 : 0;
+      if (ast.name === 'randf') return vars.randf ?? 0;
+      if (ast.name === 'rands') return vars.rands ?? 0;
       if (!(ast.name in vars)) throw new Error(`variable ${ast.name} not provided`);
       return vars[ast.name];
-    case 'neg': return -evalAst(ast.a, vars);
+    case 'neg': return -evalAst(ast.a, vars, ctx);
     case 'call': {
-      const f = FN[ast.name];
-      if (!f) throw new Error(`function ${ast.name} not evaluated`);
-      return f(...ast.args.map((a) => evalAst(a, vars)));
+      const name = ast.name;
+      if (name === 'env') {
+        const p = evalAst(ast.args[0], vars, ctx);
+        return evalEnvelope(ctx?.envelope, p);
+      }
+      if (name === 'lowpass' || name === 'bandpass' || name === 'highpass') {
+        const input = evalAst(ast.args[0], vars, ctx);
+        const cutoff = evalAst(ast.args[1], vars, ctx);
+        const res = evalAst(ast.args[2], vars, ctx);
+        if (!ctx?.svf) return input;
+        let st = ctx.svf.get(ast.site);
+        if (!st) { st = { ic1: 0, ic2: 0 }; ctx.svf.set(ast.site, st); }
+        return stepSvf(st, input, cutoff, res, name);
+      }
+      if (name === 'main_fi' || name === 'aux1_fi' || name === 'aux2_fi') {
+        const bufName = name.slice(0, -3);
+        const fi = evalAst(ast.args[0], vars, ctx);
+        const si = evalAst(ast.args[1], vars, ctx);
+        return ctx?.buffers ? readBufferSample(ctx.buffers, bufName, fi, si) : 0;
+      }
+      if (name === 'main_fp' || name === 'aux1_fp' || name === 'aux2_fp') {
+        const bufName = name.slice(0, -3);
+        const fi = evalAst(ast.args[0], vars, ctx);
+        const ph = evalAst(ast.args[1], vars, ctx);
+        return ctx?.buffers ? readBufferSample(ctx.buffers, bufName, fi, ph * FRAME_SIZE) : 0;
+      }
+      const f = FN[name];
+      if (!f) throw new Error(`function ${name} not evaluated`);
+      return f(...ast.args.map((a) => evalAst(a, vars, ctx)));
     }
     case 'bin': {
-      const a = evalAst(ast.a, vars);
-      const b = evalAst(ast.b, vars);
+      const a = evalAst(ast.a, vars, ctx);
+      const b = evalAst(ast.b, vars, ctx);
       switch (ast.op) {
         case '+': return a + b;
         case '-': return a - b;
         case '*': return a * b;
-        case '/': return a / b;
-        case '%': return a - b * Math.floor(a / b);
-        case '^': return a ** b;
+        case '/': return b === 0 ? 0 : a / b;
+        case '%': return b === 0 ? 0 : a - b * Math.floor(a / b);
+        case '^': return a < 0 && !Number.isInteger(b) ? -Math.pow(-a, b) : a ** b;
         case '<': return a < b ? 1 : 0;
         case '>': return a > b ? 1 : 0;
         case '<=': return a <= b ? 1 : 0;
@@ -177,16 +311,23 @@ function splitArgs(line) {
 
 // Hive 2 rejects script lines around 1,000 characters; stay well under that.
 export const MAX_LINE_LENGTH = 900;
+export const STRICT_MAX_LINE_LENGTH = 800;
 
-export function validateScript(text) {
+export function validateScript(text, options = {}) {
+  const maxLineLength = options.maxLineLength ?? MAX_LINE_LENGTH;
+  const disallowIO = Boolean(options.disallowIO);
+  const requireSource = Boolean(options.requireSource);
   const errors = [];
   const commands = [];
+  if (typeof text !== 'string' || !text.trim()) {
+    return { ok: false, errors: ['empty script'], commands: [], numFrames: 0 };
+  }
   if (/[\u201c\u201d\u2018\u2019]/.test(text)) errors.push('curly quotes');
   if (/[^\x00-\x7f]/.test(text)) errors.push('non-ASCII characters');
   if ((text.match(/\/\*/g) || []).length !== (text.match(/\*\//g) || []).length) errors.push('unbalanced block comment');
   let numFrames = 256;
   text.split(/\r?\n/).forEach((raw, idx) => {
-    if (raw.length > MAX_LINE_LENGTH) errors.push(`line ${idx + 1}: ${raw.length} characters, over the ${MAX_LINE_LENGTH} limit`);
+    if (raw.length > maxLineLength) errors.push(`line ${idx + 1}: ${raw.length} characters, over the ${maxLineLength} limit`);
   });
   const lines = stripComments(text);
   lines.forEach((raw, idx) => {
@@ -204,6 +345,10 @@ export function validateScript(text) {
       else assign = parts[2] ?? '';
     }
     if (!COMMANDS.includes(name)) { errors.push(`${where}: unknown command ${name}`); return; }
+    if (disallowIO && (name === 'Import' || name === 'Export')) {
+      errors.push(`${where}: ${name} is not allowed`);
+      return;
+    }
     const rec = { name, params: {}, formula: null, line: idx + 1 };
     if (name === 'NumFrames' || name === 'Seed') {
       if (assign == null || !/^\d+$/.test(assign)) { errors.push(`${where}: ${name} needs = integer`); return; }
@@ -223,7 +368,7 @@ export function validateScript(text) {
         rec.formula = tok.slice(1, -1);
         continue;
       }
-      const m = /^([A-Za-z]+)=(\S+)$/.exec(tok);
+      const m = /^([A-Za-z0-9_]+)=(\S+)$/.exec(tok);
       if (!m) { errors.push(`${where}: bad token ${tok}`); continue; }
       const key = m[1].toLowerCase();
       if (!(PARAMS[name] || []).includes(key)) { errors.push(`${where}: ${name} has no parameter ${m[1]}`); continue; }
@@ -242,57 +387,358 @@ export function validateScript(text) {
         if (!Number.isInteger(v) || v < 0 || v > numFrames - 1) errors.push(`${where}: ${key}=${rec.params[key]} outside frames 0-${numFrames - 1}`);
       }
     }
+    if ('lowest' in rec.params || 'highest' in rec.params) {
+      const lo = 'lowest' in rec.params ? Number(rec.params.lowest) : 0;
+      const hi = 'highest' in rec.params ? Number(rec.params.highest) : 1024;
+      if (!Number.isInteger(lo) || lo < 0 || lo > 1024) errors.push(`${where}: lowest out of range 0-1024`);
+      if (!Number.isInteger(hi) || hi < 0 || hi > 1024) errors.push(`${where}: highest out of range 0-1024`);
+      if (Number.isInteger(lo) && Number.isInteger(hi) && lo > hi) errors.push(`${where}: lowest > highest`);
+    }
     if ('blend' in rec.params && !BLENDS.includes(rec.params.blend.toLowerCase())) errors.push(`${where}: unknown blend ${rec.params.blend}`);
-    if ('target' in rec.params && !['main', 'aux1', 'aux2'].includes(rec.params.target.toLowerCase())) errors.push(`${where}: unknown target`);
+    if ('direction' in rec.params && !DIRECTIONS.includes(rec.params.direction.toLowerCase())) errors.push(`${where}: unknown direction ${rec.params.direction}`);
+    if ('target' in rec.params && !BUFFERS.includes(rec.params.target.toLowerCase())) errors.push(`${where}: unknown target`);
+    if ('source' in rec.params && !BUFFERS.includes(rec.params.source.toLowerCase())) errors.push(`${where}: unknown source`);
     if (name === 'Normalize') {
       if ('metric' in rec.params && !['rms', 'peak', 'average', 'ptp'].includes(rec.params.metric.toLowerCase())) errors.push(`${where}: unknown metric`);
       if ('base' in rec.params && !['all', 'each'].includes(rec.params.base.toLowerCase())) errors.push(`${where}: unknown base`);
+      if ('db' in rec.params && !Number.isFinite(Number(rec.params.db))) errors.push(`${where}: bad db value`);
+    }
+    if (name === 'Interpolate') {
+      if ('type' in rec.params && !INTERPOLATE_TYPES.includes(rec.params.type.toLowerCase())) errors.push(`${where}: unknown interpolate type ${rec.params.type}`);
+    }
+    if (name === 'Envelope') {
+      if ('curve' in rec.params && !ENVELOPE_CURVES.includes(rec.params.curve.toLowerCase())) errors.push(`${where}: unknown envelope curve ${rec.params.curve}`);
+      for (const [k, v] of Object.entries(rec.params)) {
+        if (k === 'curve') continue;
+        if (!Number.isFinite(Number(v))) errors.push(`${where}: Envelope ${k} must be numeric`);
+      }
     }
     commands.push(rec);
   });
+  if (requireSource && !commands.some((c) => c.name === 'Wave' || c.name === 'Spectrum')) {
+    errors.push('script must contain at least one Wave or Spectrum command');
+  }
   return { ok: errors.length === 0, errors, commands, numFrames };
 }
 
-// Render frames from a validated script (supports the subset the generator
-// emits: NumFrames, Wave, Spectrum DC removal, Normalize metric=Peak).
-export function renderScript(text) {
-  const v = validateScript(text);
+function applyBlend(prev, next, blend) {
+  switch (blend) {
+    case 'replace': return next;
+    case 'add': return prev + next;
+    case 'sub': return prev - next;
+    case 'multiply': return prev * next;
+    case 'multiplyabs': return prev * Math.abs(next);
+    case 'divide': return Math.abs(next) > 1e-12 ? prev / next : prev;
+    case 'divideabs': return Math.abs(next) > 1e-12 ? prev / Math.abs(next) : prev;
+    case 'min': return Math.min(prev, next);
+    case 'max': return Math.max(prev, next);
+    default: return next;
+  }
+}
+
+function buildEnvelope(params) {
+  const curve = (params.curve || 'linear').toLowerCase();
+  const times = [0];
+  const levels = [Number(params.l0 ?? 0)];
+  let tAcc = 0;
+  for (let k = 1; k <= 8; k++) {
+    const tk = params[`t${k}`];
+    const lk = params[`l${k}`];
+    if (tk == null && lk == null) continue;
+    const dt = Math.max(0, Number(tk ?? 0));
+    tAcc += dt;
+    times.push(tAcc);
+    levels.push(Number(lk ?? levels[levels.length - 1]));
+  }
+  if (times.length === 1) {
+    times.push(1);
+    levels.push(levels[0]);
+  }
+  return { times, levels, curve };
+}
+
+function frameMetric(fr, metric) {
+  const n = fr.length;
+  if (metric === 'peak') {
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(fr[i]));
+    return peak;
+  }
+  if (metric === 'rms') {
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += fr[i] * fr[i];
+    return Math.sqrt(sum / n);
+  }
+  if (metric === 'average') {
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += Math.abs(fr[i]);
+    return sum / n;
+  }
+  // ptp (peak-to-peak / 2)
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (fr[i] < lo) lo = fr[i];
+    if (fr[i] > hi) hi = fr[i];
+  }
+  return (hi - lo) * 0.5;
+}
+
+// Render all frames from a validated Hive 2 .uhm script.
+export function renderScript(text, options = {}) {
+  const v = validateScript(text, options);
   if (!v.ok) throw new Error(v.errors.join('; '));
   const n = v.numFrames;
-  const size = 2048;
-  let frames = Array.from({ length: n }, () => new Float64Array(size));
+  const size = FRAME_SIZE;
+  const buffers = {
+    main: Array.from({ length: n }, () => new Float64Array(size)),
+    aux1: Array.from({ length: n }, () => new Float64Array(size)),
+    aux2: Array.from({ length: n }, () => new Float64Array(size)),
+  };
+  let seed = 1234;
+  let rand = mulberry32(seed);
+  let envelope = null;
+
   for (const c of v.commands) {
+    if (c.name === 'Seed') {
+      seed = c.value || 1;
+      rand = mulberry32(seed);
+      continue;
+    }
+    if (c.name === 'Envelope') {
+      envelope = buildEnvelope(c.params);
+      continue;
+    }
     if (c.name === 'Wave') {
       const ast = parseFormula(c.formula);
       const start = c.params.start != null ? Number(c.params.start) : 0;
       const end = c.params.end != null ? Number(c.params.end) : n - 1;
+      const blend = (c.params.blend || 'replace').toLowerCase();
+      const targetName = (c.params.target || 'main').toLowerCase();
+      const target = buffers[targetName];
+      const backward = (c.params.direction || 'forward').toLowerCase() === 'backward';
+      const usesSvf = astUsesFilter(ast);
+      const rands = rand() * 2 - 1;
       for (let f = start; f <= end; f++) {
         const table = end > start ? (f - start) / (end - start) : 0;
-        const blend = (c.params.blend || 'replace').toLowerCase();
-        if (blend !== 'replace' && blend !== 'add') throw new Error(`unsupported blend ${blend} in test renderer`);
-        for (let i = 0; i < size; i++) {
-          const y = evalAst(ast, { phase: i / size, index: i, frame: f, table, x: frames[f][i] });
-          frames[f][i] = blend === 'add' ? frames[f][i] + y : y;
+        const randf = rand() * 2 - 1;
+        const ctx = { rand, envelope, buffers, svf: new Map() };
+        const fr = target[f];
+        const nextFrame = new Float64Array(size);
+        // Pre-warm SVF filters over 1 cycle so periodic wave filtering closes smoothly.
+        if (usesSvf) {
+          let warmY = 0;
+          for (let step = 0; step < size; step++) {
+            const i = backward ? size - 1 - step : step;
+            warmY = evalAst(ast, {
+              phase: i / size, index: i, frame: f, table,
+              x: fr[i], y: warmY,
+              main: buffers.main[f][i], aux1: buffers.aux1[f][i], aux2: buffers.aux2[f][i],
+              randf, rands,
+            }, ctx);
+          }
         }
+        let y = 0;
+        for (let step = 0; step < size; step++) {
+          const i = backward ? size - 1 - step : step;
+          const out = evalAst(ast, {
+            phase: i / size, index: i, frame: f, table,
+            x: fr[i], y,
+            main: buffers.main[f][i], aux1: buffers.aux1[f][i], aux2: buffers.aux2[f][i],
+            randf, rands,
+          }, ctx);
+          y = Number.isFinite(out) ? out : 0;
+          nextFrame[i] = applyBlend(fr[i], y, blend);
+        }
+        target[f] = nextFrame;
       }
-    } else if (c.name === 'Spectrum') {
-      if (c.params.lowest === '0' && c.params.highest === '0' && c.formula.trim() === '0') {
-        for (const fr of frames) {
+      continue;
+    }
+    if (c.name === 'Spectrum' || c.name === 'Phase') {
+      const ast = parseFormula(c.formula);
+      const start = c.params.start != null ? Number(c.params.start) : 0;
+      const end = c.params.end != null ? Number(c.params.end) : n - 1;
+      const lowest = c.params.lowest != null ? Number(c.params.lowest) : 0;
+      const highest = c.params.highest != null ? Number(c.params.highest) : size / 2;
+      const blend = (c.params.blend || 'replace').toLowerCase();
+      const targetName = (c.params.target || 'main').toLowerCase();
+      const target = buffers[targetName];
+      const backward = (c.params.direction || 'forward').toLowerCase() === 'backward';
+      const isPhase = c.name === 'Phase';
+      const rands = rand() * 2 - 1;
+      const half = size >>> 1;
+
+      // Fast path for DC removal: Spectrum lowest=0 highest=0 "0"
+      if (!isPhase && lowest === 0 && highest === 0 && blend === 'replace' && c.formula.trim() === '0') {
+        for (let f = start; f <= end; f++) {
+          const fr = target[f];
           let mean = 0;
-          for (const x of fr) mean += x;
+          for (let i = 0; i < size; i++) mean += fr[i];
           mean /= size;
           for (let i = 0; i < size; i++) fr[i] -= mean;
         }
-      } else throw new Error('unsupported Spectrum in test renderer');
-    } else if (c.name === 'Normalize') {
-      if ((c.params.metric || 'rms').toLowerCase() !== 'peak') throw new Error('unsupported Normalize metric');
-      const target = 10 ** (Number(c.params.db || 0) / 20);
-      for (const fr of frames) {
-        let peak = 0;
-        for (const x of fr) peak = Math.max(peak, Math.abs(x));
-        if (peak > 0) for (let i = 0; i < size; i++) fr[i] = (fr[i] / peak) * target;
+        continue;
+      }
+
+      const needMain = targetName !== 'main' && astUsesVar(ast, 'main');
+      const needAux1 = targetName !== 'aux1' && astUsesVar(ast, 'aux1');
+      const needAux2 = targetName !== 'aux2' && astUsesVar(ast, 'aux2');
+
+      for (let f = start; f <= end; f++) {
+        const table = end > start ? (f - start) / (end - start) : 0;
+        const randf = rand() * 2 - 1;
+        const ctx = { rand, envelope, buffers, svf: new Map() };
+        const { mag, phase } = frameSpectrum(target[f]);
+        const auxMain = targetName === 'main' ? { mag, phase } : (needMain ? frameSpectrum(buffers.main[f]) : null);
+        const aux1Sp = targetName === 'aux1' ? { mag, phase } : (needAux1 ? frameSpectrum(buffers.aux1[f]) : null);
+        const aux2Sp = targetName === 'aux2' ? { mag, phase } : (needAux2 ? frameSpectrum(buffers.aux2[f]) : null);
+        const arr = isPhase ? phase : mag;
+        const count = highest - lowest + 1;
+        let y = 0;
+        for (let step = 0; step < count; step++) {
+          const bin = backward ? highest - step : lowest + step;
+          const out = evalAst(ast, {
+            phase: bin / half, index: bin, frame: f, table,
+            x: arr[bin], y,
+            main: auxMain ? (isPhase ? auxMain.phase : auxMain.mag)[bin] : 0,
+            aux1: aux1Sp ? (isPhase ? aux1Sp.phase : aux1Sp.mag)[bin] : 0,
+            aux2: aux2Sp ? (isPhase ? aux2Sp.phase : aux2Sp.mag)[bin] : 0,
+            randf, rands,
+          }, ctx);
+          y = Number.isFinite(out) ? out : 0;
+          arr[bin] = applyBlend(arr[bin], y, blend);
+        }
+        target[f] = fromSpectrum(mag, phase, size);
+      }
+      continue;
+    }
+    if (c.name === 'Move') {
+      const start = c.params.start != null ? Number(c.params.start) : 0;
+      const end = c.params.end != null ? Number(c.params.end) : n - 1;
+      const to = c.params.to != null ? Number(c.params.to) : 0;
+      const blend = (c.params.blend || 'replace').toLowerCase();
+      const srcName = (c.params.source || 'main').toLowerCase();
+      const dstName = (c.params.target || 'main').toLowerCase();
+      const snap = [];
+      for (let f = start; f <= end; f++) snap.push(new Float64Array(buffers[srcName][f]));
+      for (let k = 0; k < snap.length; k++) {
+        const destIdx = to + k;
+        if (destIdx < 0 || destIdx >= n) break;
+        const srcFr = snap[k];
+        const dstFr = buffers[dstName][destIdx];
+        for (let i = 0; i < size; i++) dstFr[i] = applyBlend(dstFr[i], srcFr[i], blend);
+      }
+      continue;
+    }
+    if (c.name === 'Interpolate') {
+      const start = c.params.start != null ? Number(c.params.start) : 0;
+      const end = c.params.end != null ? Number(c.params.end) : n - 1;
+      const type = (c.params.type || 'crossfade').toLowerCase();
+      const targetName = (c.params.target || 'main').toLowerCase();
+      const target = buffers[targetName];
+      if (end - start <= 1) continue;
+      const first = target[start];
+      const last = target[end];
+      if (type === 'switch') {
+        const mid = (start + end) / 2;
+        for (let f = start + 1; f < end; f++) {
+          target[f] = new Float64Array(f < mid ? first : last);
+        }
+      } else if (type === 'crossfade') {
+        for (let f = start + 1; f < end; f++) {
+          const t = (f - start) / (end - start);
+          const out = new Float64Array(size);
+          for (let i = 0; i < size; i++) out[i] = first[i] * (1 - t) + last[i] * t;
+          target[f] = out;
+        }
+      } else {
+        // morph / morph1 / morph2 / zerophase
+        const spA = frameSpectrum(first);
+        const spB = frameSpectrum(last);
+        const zeroPhase = type === 'zerophase';
+        const bins = spA.mag.length;
+        for (let f = start + 1; f < end; f++) {
+          const t = (f - start) / (end - start);
+          const mag = new Float64Array(bins);
+          const ph = new Float64Array(bins);
+          for (let k = 0; k < bins; k++) {
+            mag[k] = spA.mag[k] * (1 - t) + spB.mag[k] * t;
+            if (zeroPhase) {
+              ph[k] = 0;
+            } else {
+              let diff = spB.phase[k] - spA.phase[k];
+              while (diff > Math.PI) diff -= 2 * Math.PI;
+              while (diff < -Math.PI) diff += 2 * Math.PI;
+              ph[k] = spA.phase[k] + diff * t;
+            }
+          }
+          target[f] = fromSpectrum(mag, ph, size);
+        }
+      }
+      continue;
+    }
+    if (c.name === 'Normalize') {
+      const start = c.params.start != null ? Number(c.params.start) : 0;
+      const end = c.params.end != null ? Number(c.params.end) : n - 1;
+      const metric = (c.params.metric || 'rms').toLowerCase();
+      const base = (c.params.base || 'each').toLowerCase();
+      const targetName = (c.params.target || 'main').toLowerCase();
+      const target = buffers[targetName];
+      const gainTarget = 10 ** (Number(c.params.db || 0) / 20);
+      if (base === 'all') {
+        let maxLevel = 0;
+        for (let f = start; f <= end; f++) maxLevel = Math.max(maxLevel, frameMetric(target[f], metric));
+        if (maxLevel > 1e-12) {
+          const scale = gainTarget / maxLevel;
+          for (let f = start; f <= end; f++) {
+            const fr = target[f];
+            for (let i = 0; i < size; i++) fr[i] *= scale;
+          }
+        }
+      } else {
+        for (let f = start; f <= end; f++) {
+          const fr = target[f];
+          const level = frameMetric(fr, metric);
+          if (level > 1e-12) {
+            const scale = gainTarget / level;
+            for (let i = 0; i < size; i++) fr[i] *= scale;
+          }
+        }
       }
     }
   }
-  return frames;
+  return buffers.main;
+}
+
+// Strict validator + render sanity check (for AI-generated and custom .uhm scripts).
+export function validateAndRender(text, options = {}) {
+  const strictOpts = {
+    maxLineLength: options.maxLineLength ?? STRICT_MAX_LINE_LENGTH,
+    disallowIO: options.disallowIO ?? true,
+    requireSource: options.requireSource ?? true,
+  };
+  const v = validateScript(text, strictOpts);
+  if (!v.ok) return { ok: false, errors: v.errors, frames: null, numFrames: v.numFrames, commands: v.commands };
+  let frames;
+  try {
+    frames = renderScript(text, strictOpts);
+  } catch (err) {
+    return { ok: false, errors: [err.message || 'render failed'], frames: null, numFrames: v.numFrames, commands: v.commands };
+  }
+  let maxPeak = 0;
+  for (let f = 0; f < frames.length; f++) {
+    const fr = frames[f];
+    for (let i = 0; i < fr.length; i++) {
+      const sample = fr[i];
+      if (!Number.isFinite(sample)) {
+        return { ok: false, errors: [`frame ${f} produced non-finite sample`], frames: null, numFrames: v.numFrames, commands: v.commands };
+      }
+      const a = Math.abs(sample);
+      if (a > maxPeak) maxPeak = a;
+    }
+  }
+  if (maxPeak < 1e-4) {
+    return { ok: false, errors: ['rendered wavetable is silent'], frames: null, numFrames: v.numFrames, commands: v.commands };
+  }
+  return { ok: true, errors: [], frames, numFrames: v.numFrames, commands: v.commands };
 }

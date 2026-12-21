@@ -1,0 +1,225 @@
+/**
+ * Hive 2 .uhm multi-technique AI generator Worker (uhm-api.kyle-beck.com).
+ * Verifies site membership tokens against Polar active subscriptions and
+ * enforces daily rate limits in the UhmLedger Durable Object.
+ */
+
+import {
+  SITE_MEMBER_PRODUCT_IDS,
+  accessFromState,
+  verifyMemberToken,
+} from '../../../src/tools/zebra-theme/entitlement.js';
+import { polarFetch } from '../../zebra-theme/src/polar.js';
+import {
+  UHM_IP_DAILY,
+  UHM_MEMBER_DAILY,
+  UhmLedger,
+  durableLedger,
+} from './ledger.js';
+import { DEFAULT_LLM_MODEL, generateUhmWithLlm } from './llm.js';
+
+const MEMBERS_URL = 'https://kyle-beck.com/members/';
+
+const ORIGINS = new Set([
+  'https://kyle-beck.com',
+  'http://localhost:4321',
+  'http://127.0.0.1:4321',
+  'http://localhost:8788',
+  'http://127.0.0.1:8788',
+]);
+
+const bursts = new Map();
+
+function idList(value) {
+  return String(value || '').split(/[\s,]+/).map((id) => id.trim()).filter(Boolean);
+}
+
+export function configFromEnv(env = {}) {
+  const listed = idList(env.POLAR_MEMBER_PRODUCT_IDS);
+  const memberProductIds = listed.length
+    ? listed
+    : (env.POLAR_MEMBER_PRODUCT_ID ? idList(env.POLAR_MEMBER_PRODUCT_ID) : SITE_MEMBER_PRODUCT_IDS);
+  return {
+    server: env.POLAR_SERVER === 'production' ? 'production' : 'sandbox',
+    memberProductIds,
+    token: env.POLAR_ACCESS_TOKEN || '',
+    memberTokenSecret: env.MEMBER_TOKEN_SECRET || '',
+    allowDev: String(env.ALLOW_DEV_LLM || '').toLowerCase() === 'true',
+  };
+}
+
+function localOrigin(origin) {
+  try {
+    const host = new URL(origin).hostname;
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+function corsHeaders(origin) {
+  return {
+    'access-control-allow-origin': ORIGINS.has(origin) ? origin : 'https://kyle-beck.com',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+    vary: 'Origin',
+  };
+}
+
+function json(payload, status, origin) {
+  return Response.json(payload, { status, headers: corsHeaders(origin) });
+}
+
+function burstOk(ip) {
+  const now = Date.now();
+  const recent = (bursts.get(ip) || []).filter((time) => now - time < 60_000);
+  if (recent.length >= 30) return false;
+  recent.push(now);
+  bursts.set(ip, recent);
+  return true;
+}
+
+function utcDay() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function cleanIp(ip) {
+  return String(ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
+}
+
+async function verifyActiveMember(token, cfg, fetchImpl) {
+  if (!token || !cfg?.memberTokenSecret || !cfg?.token) return null;
+  const proof = await verifyMemberToken(token, cfg.memberTokenSecret);
+  if (!proof?.sub) return null;
+  try {
+    const state = await polarFetch(cfg, `/customers/${encodeURIComponent(proof.sub)}/state`, {
+      token: cfg.token,
+      fetchImpl,
+    });
+    const access = accessFromState(state, cfg);
+    if (!access.member) return null;
+    return { customerId: access.customerId || proof.sub };
+  } catch (error) {
+    if (error.status === 404) return null;
+    const polar = new Error('The membership check did not answer. Try again.');
+    polar.code = 'polar';
+    polar.status = 502;
+    throw polar;
+  }
+}
+
+export async function handle(request, deps = {}) {
+  const origin = request.headers.get('Origin') || '';
+  if (origin && !ORIGINS.has(origin)) return new Response('Forbidden', { status: 403 });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
+
+  const url = new URL(request.url);
+  const env = deps.env || {};
+  const cfg = deps.cfg || configFromEnv(env);
+  const fetchImpl = deps.fetchImpl || fetch;
+
+  if (request.method === 'GET' && url.pathname === '/config') {
+    return json({
+      ready: Boolean(env.LLM_API_KEY),
+      model: env.LLM_MODEL || DEFAULT_LLM_MODEL,
+      limits: { memberPerDay: UHM_MEMBER_DAILY, ipPerDay: UHM_IP_DAILY },
+      membersUrl: MEMBERS_URL,
+    }, 200, origin);
+  }
+
+  if (request.method === 'POST' && url.pathname === '/generate') {
+    const ip = request.headers.get('cf-connecting-ip') || 'local';
+    if (!burstOk(ip)) return json({ error: 'busy', detail: 'Too many requests. Wait a moment and try again.' }, 429, origin);
+
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'json', detail: 'Bad JSON payload.' }, 400, origin); }
+
+    const prompt = String(body?.prompt || '').trim().slice(0, 500);
+    if (prompt.length < 3) {
+      return json({ error: 'prompt', detail: 'Describe the wavetable you want in a few words.' }, 400, origin);
+    }
+
+    let member = null;
+    if (cfg.allowDev && localOrigin(origin)) {
+      member = { customerId: 'dev' };
+    } else {
+      try {
+        member = await verifyActiveMember(body?.memberToken, cfg, fetchImpl);
+      } catch (err) {
+        return json({ error: 'polar', detail: err.message }, 502, origin);
+      }
+    }
+    if (!member) {
+      return json({
+        error: 'member_required',
+        detail: 'AI multi-technique wavetables are for members. Sign in on the Members page to unlock them.',
+        membersUrl: MEMBERS_URL,
+      }, 403, origin);
+    }
+
+    if (!env.LLM_API_KEY) {
+      return json({ error: 'llm_not_configured', detail: 'AI wavetable generation is not configured yet.' }, 503, origin);
+    }
+
+    if (!deps.ledger?.takeLlm) {
+      return json({ error: 'ledger', detail: 'Rate limit ledger unavailable.' }, 500, origin);
+    }
+
+    let slot;
+    try {
+      slot = await deps.ledger.takeLlm({
+        ip: cleanIp(ip),
+        day: utcDay(),
+        customerId: member.customerId,
+        limit: UHM_MEMBER_DAILY,
+        ipLimit: UHM_IP_DAILY,
+      });
+    } catch {
+      return json({ error: 'ledger', detail: 'Could not check daily limit.' }, 500, origin);
+    }
+    if (!slot?.ok) {
+      return json({
+        error: 'rate_limit',
+        detail: slot?.reason === 'ip'
+          ? 'Daily request limit reached for this network. Try again tomorrow.'
+          : `You reached today's ${UHM_MEMBER_DAILY}-wavetable AI limit. Try again tomorrow.`,
+      }, 429, origin);
+    }
+
+    const result = await generateUhmWithLlm(prompt, env, fetchImpl, {
+      frames: body?.frames,
+      seed: body?.seed,
+    });
+    if (!result.ok) {
+      return json({
+        error: 'generation_failed',
+        detail: 'Could not build a valid Hive 2 script for that prompt. Try rephrasing it.',
+        reasons: result.errors?.slice(0, 4) || [],
+      }, 422, origin);
+    }
+
+    return json({
+      script: result.script,
+      title: result.title,
+      summary: result.summary,
+      techniques: result.techniques,
+      frames: result.frames,
+      repaired: result.repaired,
+      remaining: slot.remaining,
+    }, 200, origin);
+  }
+
+  return json({ error: 'not_found' }, 404, origin);
+}
+
+export default {
+  async fetch(request, env) {
+    const ledger = env.LEDGER
+      ? durableLedger(env.LEDGER.get(env.LEDGER.idFromName('uhm-llm')))
+      : null;
+    if (!ledger) return Response.json({ error: 'ledger' }, { status: 500 });
+    return handle(request, { env, cfg: configFromEnv(env), ledger });
+  },
+};
+
+export { UhmLedger };

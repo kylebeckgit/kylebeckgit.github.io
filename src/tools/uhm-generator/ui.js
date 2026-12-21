@@ -1,8 +1,15 @@
 // Browser UI for the Hive 2 .uhm wavetable generator.
 import {
-  CONTROLS, DEFAULTS, MODES, FRAME_SIZE, normalizeParams, randomize, renderFrames,
+  CONTROLS, DEFAULTS, FRAME_SIZE, normalizeParams, randomize, renderFrames,
   generateScript, fileName, harmonics, modeName,
 } from './engine.js';
+import { renderScript, validateAndRender } from './validate.js';
+import { LLM_EXAMPLES } from './samples.js';
+import {
+  createHistory, createAB, switchAB, copyAB,
+  encodeParamsToQuery, decodeParamsFromSearch, scriptFileName,
+  readUhmPresets, saveUhmPreset, deleteUhmPreset,
+} from './panel-state.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
 
@@ -18,8 +25,8 @@ const midiName = (m) => `${NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}
 const MODE_NOTES = {
   'harmonic-morph': 'Starts as a sine and adds harmonics across the table. Brightness sets how fast they roll off.',
   'fm-bell': 'Two-operator FM. Fold/FM amount sets the index, brightness sets the modulator ratio.',
-  'formant-sweep': 'A windowed sine whose formant rises across the table. Fold/FM amount narrows the window.',
-  'wavefold-pwm': 'A pulse that narrows across the table, folded and blended with a saw. Brightness favors the folded pulse.',
+  'formant-sweep': 'Integer harmonics weighted by a Gaussian formant that rises across the table. Fold/FM amount narrows the formant.',
+  'wavefold-pwm': 'A centered pulse that narrows across the table, folded and blended with a triangle. Brightness favors the folded pulse.',
   'additive-organ': 'Drawbar harmonics whose levels move across the table.',
   'evolving-pad': 'Harmonics that fade in and out at different rates across the table, set by the seed.',
 };
@@ -35,56 +42,417 @@ function isTyping(t) {
 export function mount(root) {
   if (!root) return;
   const $ = (s) => root.querySelector(s);
-  let params = normalizeParams(DEFAULTS);
+
+  const initialParams = decodeParamsFromSearch(window.location.search) || normalizeParams(DEFAULTS);
+  let params = initialParams;
+  let custom = null; // null in built-in mode, or { title, summary, prompt, techniques, script }
   let frames = [];
   let position = 0; // 0..1 morph position
   let octave = 0;
   let volume = 0.7;
 
   const status = $('[data-status]');
-  const say = (t) => { status.textContent = t; };
+  const say = (text, { memberLink = false } = {}) => {
+    if (!status) return;
+    if (!memberLink) { status.textContent = text; return; }
+    const link = document.createElement('a');
+    link.href = '/members/';
+    link.textContent = 'Members page';
+    status.replaceChildren(document.createTextNode(`${text} `), link);
+  };
+
+  function snapshot() {
+    if (custom) return { kind: 'script', ...custom, params: { ...params } };
+    return { kind: 'builtin', params: { ...params } };
+  }
+
+  const history = createHistory(snapshot());
+  let ab = createAB();
+
+  function syncHistoryUi() {
+    const undoBtn = $('[data-undo]');
+    const redoBtn = $('[data-redo]');
+    if (undoBtn) undoBtn.disabled = !history.canUndo();
+    if (redoBtn) redoBtn.disabled = !history.canRedo();
+    for (const b of root.querySelectorAll('[data-ab]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.ab === ab.active));
+    }
+  }
+
+  function applySnapshot(snap, { record = false, settle = false } = {}) {
+    if (!snap) return;
+    if (snap.params) params = normalizeParams(snap.params);
+    if (snap.kind === 'script' && snap.script) {
+      const checked = validateAndRender(snap.script);
+      if (!checked.ok) { say('Could not load saved script'); return; }
+      custom = {
+        title: snap.title || 'Custom wavetable',
+        summary: snap.summary || '',
+        prompt: snap.prompt || '',
+        techniques: Array.isArray(snap.techniques) ? snap.techniques : [],
+        script: snap.script,
+      };
+      frames = checked.frames;
+      currentScript = snap.script;
+      syncAfterRender();
+    } else {
+      custom = null;
+      update({ record: false, settle: false });
+    }
+    if (record) history.commit(snapshot());
+    else if (settle) history.settle(snapshot());
+    syncHistoryUi();
+  }
 
   // ---------- controls ----------
+  const controlsSection = root.querySelector('.uhm-controls');
+  const aiBanner = $('[data-ai-banner]');
+  const aiTitle = $('[data-ai-title]');
+  const aiSummary = $('[data-ai-summary]');
+  const aiTechs = $('[data-ai-techs]');
+  const seedInput = $('[data-seed]');
+
   function syncControls() {
     for (const c of CONTROLS) {
       const input = root.querySelector(`[data-ctl="${c.id}"]`);
-      input.value = String(params[c.id]);
-      root.querySelector(`[data-out="${c.id}"]`).textContent = c.step === 1 ? String(params[c.id]) : params[c.id].toFixed(2);
+      if (input) input.value = String(params[c.id]);
+      const out = root.querySelector(`[data-out="${c.id}"]`);
+      if (out) out.textContent = c.step === 1 ? String(params[c.id]) : params[c.id].toFixed(2);
     }
-    for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === params.mode));
-    $('[data-seed]').textContent = String(params.seed);
-    $('[data-mode-note]').textContent = MODE_NOTES[params.mode] || '';
+    for (const b of root.querySelectorAll('[data-mode]')) {
+      b.setAttribute('aria-pressed', String(!custom && b.dataset.mode === params.mode));
+    }
+    if (seedInput) {
+      if (seedInput.tagName === 'INPUT') seedInput.value = String(params.seed);
+      else seedInput.textContent = String(params.seed);
+    }
+    const modeNote = $('[data-mode-note]');
+    if (modeNote) {
+      modeNote.textContent = custom
+        ? 'Showing a multi-technique .uhm script. Move any control or pick a mode to return to built-in generation.'
+        : (MODE_NOTES[params.mode] || '');
+    }
+    if (controlsSection) controlsSection.classList.toggle('dimmed', Boolean(custom));
+    if (aiBanner) {
+      aiBanner.hidden = !custom;
+      if (custom) {
+        if (aiTitle) aiTitle.textContent = custom.title;
+        if (aiSummary) aiSummary.textContent = custom.summary || '';
+        if (aiTechs) {
+          aiTechs.replaceChildren(...(custom.techniques || []).map((t) => {
+            const pill = document.createElement('span');
+            pill.className = 'uhm-tech-pill';
+            pill.textContent = t;
+            return pill;
+          }));
+        }
+      }
+    }
+    syncHistoryUi();
+  }
+
+  let pendingFrame = 0;
+  function scheduleUpdate() {
+    if (pendingFrame) return;
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = 0;
+      update({ record: false });
+    });
   }
 
   for (const input of root.querySelectorAll('[data-ctl]')) {
     input.addEventListener('input', () => {
+      custom = null;
       params = normalizeParams({ ...params, [input.dataset.ctl]: Number(input.value) });
-      update();
+      scheduleUpdate();
+    });
+    input.addEventListener('change', () => {
+      custom = null;
+      params = normalizeParams({ ...params, [input.dataset.ctl]: Number(input.value) });
+      update({ record: true });
     });
   }
   for (const b of root.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {
+      custom = null;
       params = normalizeParams({ ...params, mode: b.dataset.mode });
-      update();
+      update({ record: true });
+      say(modeName(params.mode));
     });
   }
-  $('[data-random]').addEventListener('click', () => {
-    const seed = (Math.floor(Math.random() * 2147483646) + 1);
+  if (seedInput && seedInput.tagName === 'INPUT') {
+    seedInput.addEventListener('change', () => {
+      custom = null;
+      params = normalizeParams({ ...params, seed: Number(seedInput.value) });
+      update({ record: true });
+      say(`Seed ${params.seed}`);
+    });
+  }
+  $('[data-random]')?.addEventListener('click', () => {
+    custom = null;
+    const seed = Math.floor(Math.random() * 2147483646) + 1;
     params = randomize(params, seed);
-    update();
+    update({ record: true });
     say(`Randomized, seed ${params.seed}`);
   });
-  $('[data-reset]').addEventListener('click', () => {
+  $('[data-reset]')?.addEventListener('click', () => {
+    custom = null;
     params = normalizeParams({ ...DEFAULTS, mode: params.mode });
-    position = 0;
-    $('[data-position]').value = '0';
-    update();
+    setPosition(0);
+    update({ record: true });
     say('Reset');
   });
-  $('[data-position]').addEventListener('input', (e) => {
-    position = Number(e.target.value) / 100;
+  $('[data-back-builtin]')?.addEventListener('click', () => {
+    custom = null;
+    update({ record: true });
+    say(`Built-in: ${modeName(params.mode)}`);
+  });
+
+  // Undo / Redo / A/B / Share / Saved presets
+  $('[data-undo]')?.addEventListener('click', () => {
+    const prev = history.undo();
+    if (prev) { applySnapshot(prev, { settle: true }); say('Undo'); }
+  });
+  $('[data-redo]')?.addEventListener('click', () => {
+    const next = history.redo();
+    if (next) { applySnapshot(next, { settle: true }); say('Redo'); }
+  });
+  for (const b of root.querySelectorAll('[data-ab]')) {
+    b.addEventListener('click', () => {
+      const res = switchAB(ab, snapshot(), b.dataset.ab);
+      ab = res.ab;
+      if (res.load) { applySnapshot(res.load, { settle: true }); say(`Loaded slot ${ab.active.toUpperCase()}`); }
+      else syncHistoryUi();
+    });
+  }
+  $('[data-ab-copy]')?.addEventListener('click', () => {
+    const other = ab.active === 'a' ? 'B' : 'A';
+    ab = copyAB(ab, snapshot());
+    syncHistoryUi();
+    say(`Copied to slot ${other}`);
+  });
+  $('[data-share]')?.addEventListener('click', async () => {
+    if (custom) {
+      say('Share links work for built-in settings. Save or download custom .uhm scripts.');
+      return;
+    }
+    const url = `${window.location.origin}${window.location.pathname}${encodeParamsToQuery(params)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      say('Link copied');
+    } catch {
+      window.history.replaceState(null, '', encodeParamsToQuery(params));
+      say('Updated address bar with share link');
+    }
+  });
+
+  const presetSelect = $('[data-preset-select]');
+  const presetDel = $('[data-preset-del]');
+  function refreshPresets(selectedName = '') {
+    if (!presetSelect) return;
+    const list = readUhmPresets(window.localStorage);
+    presetSelect.replaceChildren();
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = list.length ? `Saved presets (${list.length})` : 'Saved presets';
+    presetSelect.append(blank);
+    for (const item of list) {
+      const opt = document.createElement('option');
+      opt.value = item.name;
+      opt.textContent = item.state?.kind === 'script' ? `${item.name} (multi-tech)` : item.name;
+      if (item.name === selectedName) opt.selected = true;
+      presetSelect.append(opt);
+    }
+    if (presetDel) presetDel.disabled = !presetSelect.value;
+  }
+  presetSelect?.addEventListener('change', () => {
+    const name = presetSelect.value;
+    if (presetDel) presetDel.disabled = !name;
+    if (!name) return;
+    const found = readUhmPresets(window.localStorage).find((p) => p.name === name);
+    if (found) {
+      applySnapshot(found.state, { record: true });
+      say(`Loaded "${found.name}"`);
+    }
+  });
+  $('[data-preset-save]')?.addEventListener('click', () => {
+    const suggested = custom ? custom.title : `${modeName(params.mode)} ${params.seed}`;
+    const name = window.prompt('Save preset to this browser:', suggested);
+    if (!name || !name.trim()) return;
+    const saved = saveUhmPreset(window.localStorage, { name, state: snapshot() });
+    refreshPresets(saved);
+    say(`Saved "${saved}"`);
+  });
+  presetDel?.addEventListener('click', () => {
+    const name = presetSelect?.value;
+    if (!name) return;
+    if (deleteUhmPreset(window.localStorage, name)) {
+      refreshPresets('');
+      say(`Deleted "${name}"`);
+    }
+  });
+
+  // ---------- AI multi-technique composer ----------
+  const host = window.location.hostname;
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  const uhmApi = (root.dataset.api || (isLocal ? 'http://127.0.0.1:8788' : '')).replace(/\/$/, '');
+  const membersApi = (root.dataset.members || 'https://members.kyle-beck.com').replace(/\/$/, '');
+  const aiPrompt = $('[data-ai-prompt]');
+  const aiBtn = $('[data-ai-generate]');
+  let memberToken = '';
+  let generating = false;
+
+  async function refreshMemberToken() {
+    try {
+      const res = await fetch(`${membersApi}/session`, { method: 'GET', credentials: 'include', cache: 'no-store' });
+      if (!res.ok) return memberToken;
+      const json = await res.json();
+      memberToken = json?.isMember === true && json.memberToken ? json.memberToken : '';
+    } catch { /* keep existing token */ }
+    return memberToken;
+  }
+
+  function loadCustomScript({ title, summary, prompt, techniques, script }) {
+    const checked = validateAndRender(script);
+    if (!checked.ok) {
+      say(`Script error: ${checked.errors[0]}`);
+      return false;
+    }
+    custom = { title, summary: summary || '', prompt: prompt || '', techniques: techniques || [], script };
+    frames = checked.frames;
+    currentScript = script;
+    syncAfterRender();
+    history.commit(snapshot());
+    syncHistoryUi();
+    return true;
+  }
+
+  for (const chip of root.querySelectorAll('[data-example-id]')) {
+    chip.addEventListener('click', () => {
+      const ex = LLM_EXAMPLES.find((item) => item.id === chip.dataset.exampleId);
+      if (!ex) return;
+      if (aiPrompt) aiPrompt.value = ex.prompt;
+      if (loadCustomScript({
+        title: ex.label,
+        summary: ex.prompt,
+        prompt: ex.prompt,
+        techniques: ex.techniques,
+        script: ex.script,
+      })) {
+        say(`Loaded example: ${ex.label}`);
+      }
+    });
+  }
+
+  aiBtn?.addEventListener('click', async () => {
+    if (generating) return;
+    const prompt = String(aiPrompt?.value || '').trim();
+    if (prompt.length < 3) {
+      say('Describe the wavetable you want first.');
+      aiPrompt?.focus();
+      return;
+    }
+    if (!uhmApi) {
+      say('AI wavetable endpoint is not configured.');
+      return;
+    }
+    generating = true;
+    aiBtn.disabled = true;
+    say('Generating multi-technique .uhm script...');
+    try {
+      await refreshMemberToken();
+      const res = await fetch(`${uhmApi}/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          frames: Math.max(16, Math.min(128, params.frames)),
+          seed: params.seed,
+          memberToken: memberToken || undefined,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.script) {
+        if (loadCustomScript({
+          title: body.title || 'AI wavetable',
+          summary: body.summary || prompt,
+          prompt,
+          techniques: body.techniques || [],
+          script: body.script,
+        })) {
+          const left = typeof body.remaining === 'number' ? ` (${body.remaining} left today)` : '';
+          say(`Generated ${body.title || 'wavetable'}${left}`);
+        }
+      } else if (body?.error === 'member_required' || res.status === 403) {
+        say('AI wavetables are for members. Sign in on the', { memberLink: true });
+      } else {
+        say(body?.detail || 'Could not generate a wavetable right now. Try again.');
+      }
+    } catch {
+      say('Could not reach the AI wavetable server. Try again later.');
+    } finally {
+      generating = false;
+      aiBtn.disabled = false;
+    }
+  });
+
+  // ---------- morph & auto-morph LFO ----------
+  const posInput = $('[data-position]');
+  const lfoToggle = $('[data-lfo-toggle]');
+  const lfoRateInput = $('[data-lfo-rate]');
+  const lfoOut = $('[data-lfo-out]');
+  let lfoOn = false;
+  let lfoRate = 0.25; // Hz (full ping-pong cycle per 1/rate sec)
+  let lfoPhase = 0; // 0..2 triangle phase
+  let lfoLastTs = 0;
+  let lfoRaf = 0;
+
+  function setPosition(nextPos) {
+    position = Math.max(0, Math.min(1, nextPos));
+    if (posInput) posInput.value = (position * 100).toFixed(1);
     draw();
     updateVoices();
+  }
+
+  posInput?.addEventListener('input', (e) => {
+    if (lfoOn) stopLfo();
+    position = Number(e.target.value) / 100;
+    lfoPhase = position;
+    draw();
+    updateVoices();
+  });
+
+  function lfoTick(ts) {
+    if (!lfoOn) return;
+    if (lfoLastTs) {
+      const dt = Math.min(0.1, (ts - lfoLastTs) / 1000);
+      lfoPhase = (lfoPhase + dt * lfoRate * 2) % 2;
+      const tri = lfoPhase <= 1 ? lfoPhase : 2 - lfoPhase;
+      setPosition(tri);
+    }
+    lfoLastTs = ts;
+    lfoRaf = requestAnimationFrame(lfoTick);
+  }
+  function startLfo() {
+    if (lfoOn) return;
+    lfoOn = true;
+    lfoPhase = position;
+    lfoLastTs = 0;
+    lfoToggle?.setAttribute('aria-pressed', 'true');
+    lfoRaf = requestAnimationFrame(lfoTick);
+  }
+  function stopLfo() {
+    if (!lfoOn) return;
+    lfoOn = false;
+    cancelAnimationFrame(lfoRaf);
+    lfoToggle?.setAttribute('aria-pressed', 'false');
+  }
+  lfoToggle?.addEventListener('click', () => {
+    if (lfoOn) stopLfo(); else startLfo();
+  });
+  lfoRateInput?.addEventListener('input', (e) => {
+    lfoRate = Number(e.target.value) || 0.25;
+    if (lfoOut) lfoOut.textContent = `${lfoRate.toFixed(2)} Hz`;
   });
 
   // ---------- drawing ----------
@@ -99,9 +467,9 @@ export function mount(root) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     }
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { ctx, w, h };
+    const ctx2d = canvas.getContext('2d');
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx2d, w, h };
   }
   function frameAt(pos) {
     const n = frames.length;
@@ -115,40 +483,37 @@ export function mount(root) {
     return { data: out, index: x };
   }
   function draw2d() {
-    const { ctx, w, h } = fit(c2);
+    const { ctx: g, w, h } = fit(c2);
     const line = css('--line') || '#d8d0c1';
-    const fg = css('--fg') || '#1a1916';
     const accent = css('--accent') || '#d4421c';
-    ctx.clearRect(0, 0, w, h);
-    ctx.strokeStyle = line;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, h / 2 + 0.5); ctx.lineTo(w, h / 2 + 0.5);
-    ctx.moveTo(w / 2 + 0.5, 0); ctx.lineTo(w / 2 + 0.5, h);
-    ctx.stroke();
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = line;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, h / 2 + 0.5); g.lineTo(w, h / 2 + 0.5);
+    g.moveTo(w / 2 + 0.5, 0); g.lineTo(w / 2 + 0.5, h);
+    g.stroke();
     const { data, index } = frameAt(position);
     const pad = 10;
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
+    g.strokeStyle = accent;
+    g.lineWidth = 1.8;
+    g.beginPath();
     for (let i = 0; i <= FRAME_SIZE; i++) {
       const x = (i / FRAME_SIZE) * w;
       const y = h / 2 - data[i % FRAME_SIZE] * (h / 2 - pad);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
     }
-    ctx.stroke();
+    g.stroke();
     const whole = Math.abs(index - Math.round(index)) < 1e-6;
     $('[data-frame-out]').textContent = whole ? String(Math.round(index) + 1) : `${Math.floor(index) + 1} to ${Math.floor(index) + 2}`;
     $('[data-pos-out]').textContent = `${Math.round(position * 100)}%`;
-    void fg;
   }
   function draw3d() {
-    const { ctx, w, h } = fit(c3);
-    const line = css('--line') || '#d8d0c1';
+    const { ctx: g, w, h } = fit(c3);
     const muted = css('--muted') || '#6a655c';
     const accent = css('--accent') || '#d4421c';
     const card = css('--card') || '#fbf8f2';
-    ctx.clearRect(0, 0, w, h);
+    g.clearRect(0, 0, w, h);
     const n = frames.length;
     const shown = Math.min(n, 64);
     const depthX = w * 0.22;
@@ -164,34 +529,33 @@ export function mount(root) {
       const ox = left + d * depthX;
       const oy = baseY - d * depthY;
       const data = frames[f];
-      ctx.beginPath();
+      g.beginPath();
       for (let i = 0; i <= 256; i++) {
         const k = Math.min(FRAME_SIZE - 1, Math.round((i / 256) * (FRAME_SIZE - 1)));
         const x = ox + (i / 256) * width;
         const y = oy - data[k] * amp;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       // Hide lines behind: paint the background under each trace.
-      ctx.lineTo(ox + width, oy + amp + 2);
-      ctx.lineTo(ox, oy + amp + 2);
-      ctx.closePath();
-      ctx.fillStyle = card;
-      ctx.fill();
+      g.lineTo(ox + width, oy + amp + 2);
+      g.lineTo(ox, oy + amp + 2);
+      g.closePath();
+      g.fillStyle = card;
+      g.fill();
       const near = Math.abs(f - cur) <= (n - 1) / Math.max(1, shown - 1) / 2 + 1e-9;
-      ctx.strokeStyle = near ? accent : muted;
-      ctx.lineWidth = near ? 1.8 : 1;
-      ctx.globalAlpha = near ? 1 : 0.75;
-      ctx.beginPath();
+      g.strokeStyle = near ? accent : muted;
+      g.lineWidth = near ? 1.8 : 1;
+      g.globalAlpha = near ? 1 : 0.75;
+      g.beginPath();
       for (let i = 0; i <= 256; i++) {
         const k = Math.min(FRAME_SIZE - 1, Math.round((i / 256) * (FRAME_SIZE - 1)));
         const x = ox + (i / 256) * width;
         const y = oy - data[k] * amp;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      g.stroke();
+      g.globalAlpha = 1;
     }
-    void line;
   }
   function draw() { if (frames.length) { draw2d(); draw3d(); } }
   window.addEventListener('resize', draw);
@@ -202,7 +566,11 @@ export function mount(root) {
   const exportLimit = pageUhmExportLimit(); // starts the members check at page load
   let currentScript = '';
 
-  function renderScript() {
+  function currentFileName() {
+    return custom ? scriptFileName(custom.title, frames.length) : fileName(params);
+  }
+
+  function renderScriptBox() {
     const locked = scriptLocked(exportLimit);
     scriptBox.value = locked ? lockedPreview(currentScript) : currentScript;
     scriptBox.classList.toggle('locked', locked);
@@ -218,26 +586,26 @@ export function mount(root) {
   }
   // Runs fn only if this export is within the free allowance or the visitor is a member.
   async function gatedExport(fn) {
-    const record = { filename: fileName(params), csv: currentScript };
+    const record = { filename: currentFileName(), csv: currentScript };
     const allowed = allowProfileExport(record, exportLimit);
     if (allowed !== true && !(await allowed)) {
-      renderScript();
+      renderScriptBox();
       showUhmLimit();
       say(UHM_LIMIT_TEXT);
       return;
     }
     hideExportLimitMessage(downloadBtn);
     fn();
-    renderScript();
+    renderScriptBox();
   }
-  exportLimit.ready.then(() => renderScript());
+  exportLimit.ready.then(() => renderScriptBox());
 
   downloadBtn.addEventListener('click', () => gatedExport(() => {
     const blob = new Blob([currentScript], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = fileName(params);
+    a.download = currentFileName();
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -251,14 +619,13 @@ export function mount(root) {
   // Copying the script text by hand counts as an export too.
   scriptBox.addEventListener('copy', (e) => {
     if (scriptLocked(exportLimit)) { e.preventDefault(); showUhmLimit(); return; }
-    const record = { filename: fileName(params), csv: currentScript };
+    const record = { filename: currentFileName(), csv: currentScript };
     const allowed = allowProfileExport(record, exportLimit);
     if (allowed !== true) {
-      // The session check is still pending: let this copy through only if it settles as allowed.
       e.preventDefault();
       Promise.resolve(allowed).then(async (ok) => {
-        if (ok) { try { await navigator.clipboard.writeText(currentScript); say('Script copied'); } catch { /* ignore */ } renderScript(); }
-        else { renderScript(); showUhmLimit(); }
+        if (ok) { try { await navigator.clipboard.writeText(currentScript); say('Script copied'); } catch { /* ignore */ } renderScriptBox(); }
+        else { renderScriptBox(); showUhmLimit(); }
       });
     }
   });
@@ -267,7 +634,7 @@ export function mount(root) {
   let ctx = null;
   let master = null;
   let waves = [];
-  const voices = new Map(); // key -> { oscA, oscB, gain, midi }
+  const voices = new Map(); // key -> { oscA, oscB, mixA, mixB, gain, midi }
 
   function ensureAudio() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -296,14 +663,18 @@ export function mount(root) {
   function updateVoices() {
     if (!ctx || !waves.length) return;
     const { a, b, t } = wavePair();
+    // Linear crossfade matches 2D frame interpolation and avoids the +3 dB
+    // equal-power bump on correlated adjacent wavetable frames.
+    const gainA = 1 - t;
+    const gainB = t;
     for (const v of voices.values()) {
       v.oscA.setPeriodicWave(a);
       v.oscB.setPeriodicWave(b);
-      v.mixA.gain.setTargetAtTime(Math.cos((t * Math.PI) / 2), ctx.currentTime, 0.01);
-      v.mixB.gain.setTargetAtTime(Math.sin((t * Math.PI) / 2), ctx.currentTime, 0.01);
+      v.mixA.gain.setTargetAtTime(gainA, ctx.currentTime, 0.01);
+      v.mixB.gain.setTargetAtTime(gainB, ctx.currentTime, 0.01);
     }
   }
-  function noteOn(key, midi) {
+  function noteOn(key, midi, velocity = 0.85) {
     ensureAudio();
     if (!ctx || voices.has(key)) return;
     const { a, b, t } = wavePair();
@@ -315,12 +686,13 @@ export function mount(root) {
     oscB.frequency.value = midiHz(midi);
     const mixA = ctx.createGain();
     const mixB = ctx.createGain();
-    mixA.gain.value = Math.cos((t * Math.PI) / 2);
-    mixB.gain.value = Math.sin((t * Math.PI) / 2);
+    mixA.gain.value = 1 - t;
+    mixB.gain.value = t;
     const gain = ctx.createGain();
     const now = ctx.currentTime;
+    const peak = 0.24 * Math.max(0.15, Math.min(1, velocity));
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + 0.008);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.008);
     oscA.connect(mixA).connect(gain);
     oscB.connect(mixB).connect(gain);
     gain.connect(master);
@@ -357,7 +729,37 @@ export function mount(root) {
     if (master) master.gain.setTargetAtTime(volume * 0.5, ctx.currentTime, 0.01);
   });
 
-  // ---------- piano strip ----------
+  // ---------- Web MIDI (optional) ----------
+  const midiStatus = $('[data-midi-status]');
+  if (typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function') {
+    navigator.requestMIDIAccess().then((access) => {
+      const bindInputs = () => {
+        let connected = 0;
+        for (const input of access.inputs.values()) {
+          if (input.state === 'connected') connected++;
+          input.onmidimessage = (ev) => {
+            const [st, d1, d2] = ev.data || [];
+            const cmd = st & 0xf0;
+            if (cmd === 0x90 && d2 > 0) noteOn(`m${d1}`, d1, d2 / 127);
+            else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(`m${d1}`);
+            else if (cmd === 0xb0 && d1 === 1) {
+              // Mod wheel controls morph position.
+              if (lfoOn) stopLfo();
+              setPosition(d2 / 127);
+            }
+          };
+        }
+        if (midiStatus) {
+          midiStatus.hidden = connected === 0;
+          midiStatus.textContent = connected ? `MIDI connected (${connected})` : '';
+        }
+      };
+      bindInputs();
+      access.onstatechange = bindInputs;
+    }).catch(() => { /* Web MIDI unavailable or denied */ });
+  }
+
+  // ---------- piano strip (pointer-capture touch & mouse glide) ----------
   const keysBox = $('[data-keys]');
   function buildKeys() {
     const low = 48 + octave * 12;
@@ -392,22 +794,38 @@ export function mount(root) {
     const el = keysBox.querySelector(`[data-midi="${midi}"]`);
     if (el) el.classList.toggle('on', on);
   }
-  let pointerMidi = null;
+
+  const pointerNotes = new Map(); // pointerId -> midi
+  function keyAtPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const key = el?.closest?.('[data-midi]');
+    return key && keysBox.contains(key) ? Number(key.dataset.midi) : null;
+  }
   keysBox.addEventListener('pointerdown', (e) => {
     const k = e.target.closest('[data-midi]');
     if (!k) return;
     e.preventDefault();
-    pointerMidi = Number(k.dataset.midi);
-    noteOn(`p${pointerMidi}`, pointerMidi);
-  });
-  keysBox.addEventListener('pointerover', (e) => {
-    if (pointerMidi == null || e.buttons === 0) return;
-    const k = e.target.closest('[data-midi]');
-    if (!k) return;
+    try { keysBox.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     const m = Number(k.dataset.midi);
-    if (m !== pointerMidi) { noteOff(`p${pointerMidi}`); pointerMidi = m; noteOn(`p${m}`, m); }
+    pointerNotes.set(e.pointerId, m);
+    noteOn(`p${e.pointerId}`, m);
   });
-  const endPointer = () => { if (pointerMidi != null) { noteOff(`p${pointerMidi}`); pointerMidi = null; } };
+  keysBox.addEventListener('pointermove', (e) => {
+    if (!pointerNotes.has(e.pointerId)) return;
+    const prev = pointerNotes.get(e.pointerId);
+    const next = keyAtPoint(e.clientX, e.clientY);
+    if (next == null || next === prev) return;
+    noteOff(`p${e.pointerId}`);
+    pointerNotes.set(e.pointerId, next);
+    noteOn(`p${e.pointerId}`, next);
+  });
+  const endPointer = (e) => {
+    if (!pointerNotes.has(e.pointerId)) return;
+    pointerNotes.delete(e.pointerId);
+    noteOff(`p${e.pointerId}`);
+  };
+  keysBox.addEventListener('pointerup', endPointer);
+  keysBox.addEventListener('pointercancel', endPointer);
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
 
@@ -419,6 +837,17 @@ export function mount(root) {
   for (const b of root.querySelectorAll('[data-oct]')) b.addEventListener('click', () => setOctave(Number(b.dataset.oct)));
 
   window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z' && !isTyping(e.target)) {
+      e.preventDefault();
+      if (e.shiftKey) {
+        const next = history.redo();
+        if (next) { applySnapshot(next, { settle: true }); say('Redo'); }
+      } else {
+        const prev = history.undo();
+        if (prev) { applySnapshot(prev, { settle: true }); say('Undo'); }
+      }
+      return;
+    }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
     if (e.code === 'KeyZ') { setOctave(-1); return; }
     if (e.code === 'KeyX') { setOctave(1); return; }
@@ -430,19 +859,26 @@ export function mount(root) {
   window.addEventListener('keyup', (e) => {
     if (Object.hasOwn(KEY_SEMITONES, e.code)) noteOff(`k${e.code}`);
   });
-  window.addEventListener('blur', stopAll);
+  window.addEventListener('blur', () => { stopAll(); stopLfo(); });
 
   // ---------- update ----------
-  function update() {
-    frames = renderFrames(params);
+  function syncAfterRender() {
     syncControls();
-    currentScript = generateScript(params);
-    renderScript();
+    renderScriptBox();
     draw();
     buildWaves();
   }
 
+  function update({ record = false, settle = false } = {}) {
+    frames = renderFrames(params);
+    currentScript = generateScript(params);
+    if (record) history.commit(snapshot());
+    else if (settle) history.settle(snapshot());
+    syncAfterRender();
+  }
+
   buildKeys();
-  update();
-  void modeName;
+  refreshPresets();
+  update({ settle: true });
+  void renderScript;
 }

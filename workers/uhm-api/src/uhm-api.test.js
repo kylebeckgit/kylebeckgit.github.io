@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { signMemberToken, SITE_MEMBER_PRODUCT_IDS } from '../../../src/tools/zebra-theme/entitlement.js';
+import { LLM_EXAMPLES } from '../../../src/tools/uhm-generator/samples.js';
+import { handle } from './index.js';
+import { memoryLedger, takeUhmLlmFrom, UHM_MEMBER_DAILY, UHM_IP_DAILY } from './ledger.js';
+
+const CFG = {
+  server: 'sandbox',
+  memberProductIds: SITE_MEMBER_PRODUCT_IDS,
+  token: 'polar-secret',
+  memberTokenSecret: 'member-secret',
+  allowDev: false,
+};
+
+const ENV = {
+  LLM_API_KEY: 'llm-secret',
+  LLM_MODEL: 'gemini-3.1-flash-lite',
+};
+
+function makeFetch({ active = true, polarStatus = 200, llmReplies = [] } = {}) {
+  let llmCall = 0;
+  return async (url) => {
+    const u = String(url);
+    if (u.includes('/customers/')) {
+      if (polarStatus !== 200) return new Response(JSON.stringify({ detail: 'err' }), { status: polarStatus });
+      return new Response(JSON.stringify({
+        id: 'cus_42',
+        active_subscriptions: active ? [{ id: 'sub_1', product_id: SITE_MEMBER_PRODUCT_IDS[0], status: 'active' }] : [],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    const reply = llmReplies[Math.min(llmCall, llmReplies.length - 1)] || { ok: true, json: {} };
+    llmCall++;
+    if (reply.status && reply.status !== 200) {
+      return new Response('upstream err', { status: reply.status });
+    }
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(reply.body) } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+}
+
+async function memberToken(sub = 'cus_42', expMs = 5 * 60 * 1000) {
+  return signMemberToken({ sub, exp: new Date(Date.now() + expMs).toISOString() }, CFG.memberTokenSecret);
+}
+
+function postReq(body, { origin = 'https://kyle-beck.com', ip = '203.0.113.9' } = {}) {
+  return new Request('https://uhm-api.kyle-beck.com/generate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin, 'cf-connecting-ip': ip },
+    body: JSON.stringify(body),
+  });
+}
+
+test('GET /config reports readiness and daily limits', async () => {
+  const res = await handle(new Request('https://uhm-api.kyle-beck.com/config', {
+    headers: { Origin: 'https://kyle-beck.com' },
+  }), { env: ENV, cfg: CFG, ledger: memoryLedger() });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ready, true);
+  assert.equal(body.model, 'gemini-3.1-flash-lite');
+  assert.equal(body.limits.memberPerDay, UHM_MEMBER_DAILY);
+  assert.equal(body.limits.ipPerDay, UHM_IP_DAILY);
+});
+
+test('non-members, expired tokens, and bad origins are refused without calling Gemini', async () => {
+  let calledLlm = false;
+  const fetchImpl = async (url) => {
+    if (String(url).includes('generativelanguage')) calledLlm = true;
+    return makeFetch({ active: false })(url);
+  };
+  const ledger = memoryLedger();
+
+  const badOrigin = await handle(postReq({ prompt: 'glassy bell' }, { origin: 'https://evil.example' }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(badOrigin.status, 403);
+
+  const noToken = await handle(postReq({ prompt: 'glassy bell' }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(noToken.status, 403);
+  assert.equal((await noToken.json()).error, 'member_required');
+
+  const expired = await memberToken('cus_42', -60_000);
+  const expRes = await handle(postReq({ prompt: 'glassy bell', memberToken: expired }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(expRes.status, 403);
+
+  const inactiveTok = await memberToken('cus_42');
+  const inactiveRes = await handle(postReq({ prompt: 'glassy bell', memberToken: inactiveTok }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(inactiveRes.status, 403);
+  assert.equal(calledLlm, false);
+});
+
+test('Polar outages surface as 502 polar instead of falsely blaming membership', async () => {
+  const tok = await memberToken();
+  const res = await handle(postReq({ prompt: 'warm organ', memberToken: tok }), {
+    env: ENV, cfg: CFG, ledger: memoryLedger(), fetchImpl: makeFetch({ polarStatus: 503 }),
+  });
+  assert.equal(res.status, 502);
+  assert.equal((await res.json()).error, 'polar');
+});
+
+test('active member gets a validated multi-technique script and automatic 1-pass repair works', async () => {
+  const tok = await memberToken();
+  const validScript = LLM_EXAMPLES[0].script;
+
+  // First try returns invalid syntax (Import), second repair pass returns valid multi-technique script
+  const fetchImpl = makeFetch({
+    active: true,
+    llmReplies: [
+      { body: { title: 'Broken', summary: 'Oops', script: 'NumFrames = 16\nImport "bad.wav"\nWave "sin(2*pi*phase)"\n' } },
+      { body: { title: 'Glassy Bell Pad', summary: 'FM bell into vocal pad.', script: validScript } },
+    ],
+  });
+  const res = await handle(postReq({ prompt: 'glassy FM bell to vocal pad', frames: 64, seed: 2041, memberToken: tok }), {
+    env: ENV, cfg: CFG, ledger: memoryLedger(), fetchImpl,
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.repaired, true);
+  assert.equal(body.title, 'Glassy Bell Pad');
+  assert.equal(body.frames, 64);
+  assert.ok(body.techniques.includes('Wave'));
+  assert.ok(body.techniques.includes('Spectrum'));
+  assert.equal(body.remaining, UHM_MEMBER_DAILY - 1);
+});
+
+test('failed repair returns 422 generation_failed', async () => {
+  const tok = await memberToken();
+  const fetchImpl = makeFetch({
+    active: true,
+    llmReplies: [
+      { body: { title: 'Bad1', script: 'NumFrames = 8\nWobble "sin(phase)"\n' } },
+      { body: { title: 'Bad2', script: 'NumFrames = 8\nWave "0"\n' } },
+    ],
+  });
+  const res = await handle(postReq({ prompt: 'silent broken wave', memberToken: tok }), {
+    env: ENV, cfg: CFG, ledger: memoryLedger(), fetchImpl,
+  });
+  assert.equal(res.status, 422);
+  assert.equal((await res.json()).error, 'generation_failed');
+});
+
+test('UhmLedger enforces 50/member and 60/IP daily rate limits', () => {
+  const map = new Map();
+  for (let i = 0; i < UHM_MEMBER_DAILY; i++) {
+    const ok = takeUhmLlmFrom(map, { ip: '198.51.100.1', day: '2026-12-21', customerId: 'cus_A' });
+    assert.equal(ok.ok, true);
+  }
+  const overMember = takeUhmLlmFrom(map, { ip: '198.51.100.1', day: '2026-12-21', customerId: 'cus_A' });
+  assert.equal(overMember.ok, false);
+  assert.equal(overMember.reason, 'member');
+
+  // Another member on the same IP can use the remaining 10 IP slots (50 -> 60)
+  for (let i = 0; i < UHM_IP_DAILY - UHM_MEMBER_DAILY; i++) {
+    const ok = takeUhmLlmFrom(map, { ip: '198.51.100.1', day: '2026-12-21', customerId: 'cus_B' });
+    assert.equal(ok.ok, true);
+  }
+  const overIp = takeUhmLlmFrom(map, { ip: '198.51.100.1', day: '2026-12-21', customerId: 'cus_B' });
+  assert.equal(overIp.ok, false);
+  assert.equal(overIp.reason, 'ip');
+});

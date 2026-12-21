@@ -10,6 +10,7 @@
 // u-he's Hive-Wavetables reference (Info, NumFrames, Seed, Wave, Spectrum,
 // Normalize; phase, table, frame; sin, cos, asin, abs, floor, frac, exp, pow,
 // tanh, sqrt).
+import { harmonicsFromFrame } from './dsp.js';
 
 export const FRAME_SIZE = 2048;
 export const MAX_FRAMES = 256;
@@ -182,7 +183,6 @@ function evolvingPad(p) {
   for (let k = 1; k <= 24; k++) {
     const shimmerRate = 1 + Math.floor(rand() * 2);
     const shimmerOff = r3(rand());
-    const open = r3(Math.min(1, ((k - 1) / 14) ** 1.2)); // 0 for the fundamental, 1 for high partials
     const startLevel = r3(Math.pow(k, -2.6));
     const endLevel = r3(Math.pow(k, -tilt));
     const amp = r3((k === 1 ? 1 : 0.9) * gainFor(k, g));
@@ -201,7 +201,6 @@ function evolvingPad(p) {
       const prev = baseJs;
       baseJs = (t) => prev(t) * (1 - shimmer + shimmer * (0.5 + 0.5 * Math.cos(2 * Math.PI * (shimmerRate * t + shimmerOff))));
     }
-    void open;
     terms.push(harmonicTerm(k, base, baseJs, s));
   }
   return terms;
@@ -289,15 +288,15 @@ function wavefoldPwm(p) {
   const triExpr = `(2/pi)*asin(sin(2*pi*${q1}))`;
   const triJs = (phase, table) => (2 / Math.PI) * Math.asin(Math.sin(2 * Math.PI * q1Js(phase, table)));
   const terms = [
-    { coef: r3(tilt * g.odd), expr: foldedExpr, js: foldedJs },
+    { coef: r3(tilt * (0.4 + 0.6 * g.odd)), expr: foldedExpr, js: foldedJs },
     { coef: r3((1 - tilt) * (0.5 + 0.5 * g.odd)), expr: triExpr, js: triJs },
   ];
-  if (g.even < 0.999) {
-    // Even-heavy balance: add an octave copy of the folded pulse.
+  if (g.odd < 0.999) {
+    // Even-heavy balance (balance < 0): add an octave copy of the folded pulse.
     const q2 = `(frac(2*phase${shift}))`;
     const octExpr = `sin(${d}*1.5708*${pulseExpr(q2)})`;
     const octJs = (phase, table) => Math.sin(dJs(table) * 1.5708 * pulseJs(frac(2 * phase + shiftJs * table), table));
-    terms.push({ coef: r3(0.6 * (1 - g.even) + 0.0001), expr: octExpr, js: octJs });
+    terms.push({ coef: r3(0.6 * (1 - g.odd)), expr: octExpr, js: octJs });
   }
   return terms;
 }
@@ -372,23 +371,9 @@ export function renderFrames(params) {
 }
 
 // Harmonic amplitudes (sine/cosine magnitude) for a frame, used to build the
-// playback PeriodicWave. Index 0 is DC.
+// playback PeriodicWave. Index 0 is DC. Uses radix-2 FFT for fast updates.
 export function harmonics(frame, count = MAX_HARMONICS) {
-  const real = new Float32Array(count + 1);
-  const imag = new Float32Array(count + 1);
-  const n = frame.length;
-  for (let k = 1; k <= count; k++) {
-    let re = 0;
-    let im = 0;
-    for (let i = 0; i < n; i++) {
-      const a = (2 * Math.PI * k * i) / n;
-      re += frame[i] * Math.cos(a);
-      im += frame[i] * Math.sin(a);
-    }
-    real[k] = (2 / n) * re; // cosine coefficient
-    imag[k] = (2 / n) * im; // sine coefficient
-  }
-  return { real, imag };
+  return harmonicsFromFrame(frame, count);
 }
 
 export function modeName(id) {

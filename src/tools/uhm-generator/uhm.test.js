@@ -2,7 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MODES, DEFAULTS, generateScript, renderFrames, normalizeParams, randomize, fileName, harmonics } from './engine.js';
-import { validateScript, renderScript, parseFormula, COMMANDS } from './validate.js';
+import { validateScript, renderScript, validateAndRender, parseFormula, COMMANDS, MAX_LINE_LENGTH, STRICT_MAX_LINE_LENGTH } from './validate.js';
+import { waveLines, MAX_WAVE_LINE } from './engine.js';
+import { fft, ifft, frameSpectrum, fromSpectrum } from './dsp.js';
+import { LLM_EXAMPLES } from './samples.js';
+import {
+  createHistory, createAB, switchAB, copyAB,
+  encodeParamsToQuery, decodeParamsFromSearch, scriptFileName,
+  readUhmPresets, saveUhmPreset, deleteUhmPreset,
+} from './panel-state.js';
+import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
+import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
 
 const variants = [];
 for (const m of MODES) {
@@ -73,19 +83,14 @@ test('the validator rejects invented syntax', () => {
   assert.equal(validateScript('Wave "sin(2*pi*phase"\n').ok, false);
   assert.equal(validateScript('Wave "warp(phase)"\n').ok, false);
   assert.equal(validateScript('Wave start=0 end=300 "x"\n').ok, false);
-  assert.equal(validateScript('Wave “sin(phase)”\n').ok, false);
+  assert.equal(validateScript('Wave \u201csin(phase)\u201d\n').ok, false);
   assert.equal(validateScript('NumFrames = 400\n').ok, false);
   assert.equal(validateScript('Wave foo=1 "x"\n').ok, false);
 });
 
 test('formula parser follows Hive operators', () => {
-  const ev = (f, vars = {}) => {
-    // reuse validator internals through a tiny script render is overkill; parse directly
-    return f;
-  };
   assert.doesNotThrow(() => parseFormula('select(phase<0.5,1,0)+pow(2,3)^1%2'));
   assert.throws(() => parseFormula('sin(phase, 2)'));
-  assert.equal(typeof ev, 'function');
 });
 
 test('download name comes from the settings and harmonics are finite', () => {
@@ -95,10 +100,158 @@ test('download name comes from the settings and harmonics are finite', () => {
   assert.ok(Math.abs(h.real[1]) + Math.abs(h.imag[1]) > 0.1);
 });
 
-// ---- Checks added after Sound Studio's Hive 2.1.2 test ----
-import { waveLines, MAX_WAVE_LINE } from './engine.js';
-import { MAX_LINE_LENGTH } from './validate.js';
+// ---- FFT accuracy & wavefold odd/even direction ----
+test('FFT harmonics matches direct DFT and spectrum roundtrips cleanly', () => {
+  const frame = renderFrames({ ...DEFAULTS, mode: 'fm-bell', frames: 8 })[3];
+  const fast = harmonics(frame, 32);
+  const n = frame.length;
+  for (let k = 1; k <= 32; k++) {
+    let re = 0; let im = 0;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * k * i) / n;
+      re += frame[i] * Math.cos(a);
+      im += frame[i] * Math.sin(a);
+    }
+    assert.ok(Math.abs(fast.real[k] - (2 / n) * re) < 1e-5, `real[${k}]`);
+    assert.ok(Math.abs(fast.imag[k] - (2 / n) * im) < 1e-5, `imag[${k}]`);
+  }
+  const { mag, phase } = frameSpectrum(frame);
+  const back = fromSpectrum(mag, phase, n);
+  let err = 0;
+  for (let i = 0; i < n; i++) err = Math.max(err, Math.abs(frame[i] - back[i]));
+  assert.ok(err < 1e-10, `spectrum roundtrip err ${err}`);
+  // Direct fft/ifft check
+  const r = Float64Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
+  const j = new Float64Array(8);
+  fft(r, j);
+  ifft(r, j);
+  for (let i = 0; i < 8; i++) assert.ok(Math.abs(r[i] - (i + 1)) < 1e-10);
+});
 
+test('wavefold-pwm odd/even balance adds the octave pulse for even-heavy (negative) balance, not odd-heavy', () => {
+  const oddScript = generateScript({ ...DEFAULTS, mode: 'wavefold-pwm', balance: 1 });
+  const evenScript = generateScript({ ...DEFAULTS, mode: 'wavefold-pwm', balance: -1 });
+  assert.ok(!oddScript.includes('frac(2*phase'), 'odd-heavy should not add octave even pulse');
+  assert.ok(evenScript.includes('frac(2*phase'), 'even-heavy should add octave even pulse');
+  const evenFrame = renderFrames({ ...DEFAULTS, mode: 'wavefold-pwm', balance: -1, frames: 8 })[4];
+  const oddFrame = renderFrames({ ...DEFAULTS, mode: 'wavefold-pwm', balance: 1, frames: 8 })[4];
+  const hEven = harmonics(evenFrame, 16);
+  const hOdd = harmonics(oddFrame, 16);
+  let evenRatioNeg = 0; let evenRatioPos = 0;
+  for (let k = 2; k <= 16; k += 2) {
+    evenRatioNeg += Math.hypot(hEven.real[k], hEven.imag[k]);
+    evenRatioPos += Math.hypot(hOdd.real[k], hOdd.imag[k]);
+  }
+  assert.ok(evenRatioNeg > evenRatioPos, `even balance should have more even-harmonic energy (${evenRatioNeg} vs ${evenRatioPos})`);
+});
+
+// ---- Multi-technique renderer & strict validator ----
+test('multi-technique renderer supports aux1/aux2, Envelope, SVF filters, Spectrum, Phase, Move, Interpolate, all 9 Blends, and Normalize', () => {
+  const script = [
+    'Info "Multi-technique integration test"',
+    'NumFrames = 8',
+    'Seed = 99',
+    'Envelope l0=0.2 t1=0.5 l1=1 t2=0.5 l2=0.4 curve=linear',
+    'Wave target=aux1 "sin(2*pi*phase) + 0.5*sin(4*pi*phase)"',
+    'Wave target=aux2 "lowpass(aux1, 0.2 + 0.4*table, 0.4)"',
+    'Wave "bandpass(aux1, 0.15 + 0.3*table, 0.5) + highpass(aux2, 0.2, 0.2) * env(table)"',
+    'Wave Blend=add "0.3*sin(2*pi*phase)"',
+    'Wave Blend=sub "0.05*sin(6*pi*phase)"',
+    'Wave Blend=multiply "0.8 + 0.2*cos(2*pi*phase)"',
+    'Wave Blend=multiplyabs "0.9 + 0.1*sin(2*pi*phase)"',
+    'Wave Blend=divide "1.1"',
+    'Wave Blend=divideabs "1.05"',
+    'Wave Blend=min "0.95"',
+    'Wave Blend=max "-0.95"',
+    'Spectrum lowest=1 highest=16 Blend=multiply "1/(1 + 0.05*index)"',
+    'Phase lowest=2 highest=16 Blend=add "0.2*table"',
+    'Move start=0 end=0 to=7 source=aux1 target=aux2 Blend=replace',
+    'Interpolate start=0 end=7 type=morph target=aux2',
+    'Wave Blend=add "0.2*aux2"',
+    'Spectrum lowest=0 highest=0 "0"',
+    'Normalize metric=rms db=-3 base=all',
+    'Normalize metric=Peak db=0 base=each',
+  ].join('\n') + '\n';
+  const res = validateAndRender(script);
+  assert.ok(res.ok, res.errors.join('; '));
+  assert.equal(res.frames.length, 8);
+  for (const fr of res.frames) {
+    let peak = 0;
+    for (const x of fr) {
+      assert.ok(Number.isFinite(x));
+      peak = Math.max(peak, Math.abs(x));
+    }
+    assert.ok(Math.abs(peak - 1) < 1e-6);
+  }
+});
+
+test('strict validator rejects Import/Export, silent scripts, and lines over 800 characters', () => {
+  assert.equal(STRICT_MAX_LINE_LENGTH, 800);
+  const io = validateAndRender('NumFrames = 4\nImport "foo.wav"\nWave "sin(2*pi*phase)"\n');
+  assert.equal(io.ok, false);
+  assert.ok(io.errors.some((e) => e.includes('Import is not allowed')));
+
+  const silent = validateAndRender('NumFrames = 4\nWave "0"\n');
+  assert.equal(silent.ok, false);
+  assert.ok(silent.errors.some((e) => e.includes('silent')));
+
+  const over800 = `NumFrames = 4\nWave "${Array.from({ length: 36 }, (_, k) => `0.01*sin(${k + 1}*2*pi*phase)`).join('+')}"\n`;
+  assert.ok(over800.split('\n')[1].length > 800);
+  assert.equal(validateAndRender(over800).ok, false);
+});
+
+test('all 4 curated multi-technique LLM_EXAMPLES pass strict validation and rendering', () => {
+  assert.equal(LLM_EXAMPLES.length, 4);
+  for (const ex of LLM_EXAMPLES) {
+    const res = validateAndRender(ex.script);
+    assert.ok(res.ok, `${ex.id}: ${res.errors.join('; ')}`);
+    assert.equal(res.frames.length, 64);
+    for (const line of ex.script.split('\n')) {
+      assert.ok(line.length <= STRICT_MAX_LINE_LENGTH, `${ex.id} line too long: ${line.length}`);
+    }
+  }
+});
+
+// ---- Panel state: history, A/B, share links, saved presets ----
+test('panel history, A/B compare, share query, and saved presets work cleanly', () => {
+  const s1 = { kind: 'builtin', params: { ...DEFAULTS, seed: 1 } };
+  const s2 = { kind: 'builtin', params: { ...DEFAULTS, seed: 2 } };
+  const h = createHistory(s1);
+  assert.equal(h.canUndo(), false);
+  assert.equal(h.commit(s2), true);
+  assert.equal(h.canUndo(), true);
+  assert.deepEqual(h.undo(), s1);
+  assert.equal(h.canRedo(), true);
+  assert.deepEqual(h.redo(), s2);
+
+  let ab = createAB();
+  const toB = switchAB(ab, s1, 'b');
+  ab = toB.ab;
+  assert.equal(ab.active, 'b');
+  assert.deepEqual(toB.load, s1);
+  const backA = switchAB(ab, s2, 'a');
+  ab = backA.ab;
+  assert.deepEqual(backA.load, s1);
+  ab = copyAB(ab, s2);
+  assert.deepEqual(ab.b, s2);
+
+  const q = encodeParamsToQuery({ ...DEFAULTS, mode: 'fm-bell', frames: 64, fold: 0.75, seed: 777 });
+  const decoded = decodeParamsFromSearch(q);
+  assert.equal(decoded.mode, 'fm-bell');
+  assert.equal(decoded.frames, 64);
+  assert.equal(decoded.fold, 0.75);
+  assert.equal(decoded.seed, 777);
+  assert.equal(decodeParamsFromSearch('?unrelated=1'), null);
+  assert.equal(scriptFileName('Glassy FM bell!', 64), 'kb-glassy-fm-bell-64f.uhm');
+
+  const store = memoryStorage();
+  saveUhmPreset(store, { name: 'My Bell', state: s2 });
+  assert.equal(readUhmPresets(store).length, 1);
+  assert.equal(deleteUhmPreset(store, 'My Bell'), true);
+  assert.equal(readUhmPresets(store).length, 0);
+});
+
+// ---- Checks added after Sound Studio's Hive 2.1.2 test ----
 const sampleSet = [];
 for (const m of MODES) {
   sampleSet.push({ ...DEFAULTS, mode: m.id });
@@ -166,7 +319,6 @@ test('multi-line Wave Blend=add scripts render the same frames as the preview', 
     assert.ok(d < 1e-9, `${p.mode}: ${d}`);
   }
   assert.ok(checked >= 3);
-  // Hand-written check: adding a second line doubles a sine.
   const manual = 'NumFrames = 2\nWave "sin(2*pi*phase)"\nWave Blend=add "sin(2*pi*phase)"\nNormalize metric=Peak db=0\n';
   const fr = renderScript(manual);
   assert.ok(Math.abs(fr[0][512] - 1) < 1e-9);
@@ -202,9 +354,6 @@ test('FM bell uses an integer modulator ratio', () => {
 });
 
 // ---- Export limit: same rule as the Modal Resonator Suite ----
-import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
-import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
-
 function memoryStorage() {
   const data = new Map();
   return { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), data };
@@ -265,9 +414,12 @@ test('the locked script view shows the header but no Wave formulas', () => {
   assert.ok(!locked.includes('sin('));
 });
 
-test('the generator UI hides the free-export message after a member unlock, disconnects stopped voices, and keeps a shared key highlight', () => {
+test('the generator UI keeps member unlock cleanup, voice cleanup, linear crossfade, and touch-glide keys', () => {
   const ui = readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   assert.match(ui, /else hideExportLimitMessage\(downloadBtn\)/);
   assert.match(ui, /v\.oscA\.disconnect\(\)/);
   assert.match(ui, /stillHeld/);
+  assert.match(ui, /const gainA = 1 - t;/);
+  assert.match(ui, /setPointerCapture/);
+  assert.ok(!ui.includes('blended with a saw'), 'wavefold-pwm note updated from saw to triangle');
 });

@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "uhm-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Live at https://uhm-api.kyle-beck.com
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "uhm-api.kyle-beck.com", "custom_domain": true }
+  ],
+  "vars": {
+    "POLAR_SERVER": "production",
+    "POLAR_MEMBER_PRODUCT_IDS": "404f0f0a-b563-412a-b4d3-042bb7ef2c07,f92799dc-4fef-4192-998a-21a00c175f36",
+    "ALLOW_DEV_LLM": "false",
+    "LLM_API_URL": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "LLM_MODEL": "gemini-3.1-flash-lite"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LEDGER", "class_name": "UhmLedger" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["UhmLedger"] }
+  ]
+}

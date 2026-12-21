@@ -1,7 +1,9 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import membership from '../../../data/membership.json';
 import '../../../tools/uhm-generator/uhm.css';
 import { MODES, CONTROLS, DEFAULTS } from '../../../tools/uhm-generator/engine.js';
+import { LLM_EXAMPLES } from '../../../tools/uhm-generator/samples.js';
 
 const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
 ---
@@ -10,23 +12,72 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
   <h1>Hive 2 wavetable generator</h1>
   <p class="lede">Build a wavetable for u-he Hive 2, hear it, and download the .uhm script Hive reads.</p>
 
-  <div id="uhm-app" class="uhm-panel">
+  <div id="uhm-app" class="uhm-panel" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="uhm-head">
       <span class="uhm-head-title">Wavetable generator</span>
       <span class="uhm-status" data-status role="status" aria-live="polite"></span>
     </div>
 
-    <div class="uhm-bar" role="toolbar" aria-label="Preset">
+    <div class="uhm-bar" role="toolbar" aria-label="Generator mode and seed">
       <div class="uhm-modes" role="group" aria-label="Generator mode">
         {MODES.map((m) => (
           <button type="button" class="btn" data-mode={m.id} aria-pressed={m.id === DEFAULTS.mode ? 'true' : 'false'}>{m.name}</button>
         ))}
       </div>
       <span class="uhm-spacer"></span>
-      <span class="uhm-seed">Seed <output data-seed>{DEFAULTS.seed}</output></span>
+      <label class="uhm-seed" for="uhm-seed-input">Seed
+        <input id="uhm-seed-input" data-seed type="number" min="1" max="2147483646" step="1" value={DEFAULTS.seed} />
+      </label>
       <button type="button" class="btn" data-random>Randomize</button>
       <button type="button" class="btn" data-reset>Reset</button>
     </div>
+
+    <div class="uhm-util" role="toolbar" aria-label="History, compare, and presets">
+      <div class="uhm-util-group" role="group" aria-label="Undo and redo">
+        <button type="button" class="btn" data-undo disabled aria-label="Undo">Undo</button>
+        <button type="button" class="btn" data-redo disabled aria-label="Redo">Redo</button>
+      </div>
+      <div class="uhm-util-group" role="group" aria-label="A/B compare">
+        <button type="button" class="btn" data-ab="a" aria-pressed="true">A</button>
+        <button type="button" class="btn" data-ab="b" aria-pressed="false">B</button>
+        <button type="button" class="btn" data-ab-copy title="Copy current sound to the other slot">Copy A/B</button>
+      </div>
+      <div class="uhm-util-group uhm-presets-group" role="group" aria-label="Saved presets">
+        <select class="uhm-select" data-preset-select aria-label="Saved presets">
+          <option value="">Saved presets</option>
+        </select>
+        <button type="button" class="btn" data-preset-save>Save</button>
+        <button type="button" class="btn" data-preset-del disabled>Delete</button>
+      </div>
+      <span class="uhm-spacer"></span>
+      <button type="button" class="btn" data-share>Copy link</button>
+    </div>
+
+    <section class="uhm-ai" aria-labelledby="uhm-ai-h">
+      <div class="uhm-ai-head">
+        <h2 id="uhm-ai-h" class="uhm-h">Describe a wavetable</h2>
+        <span class="uhm-ai-tag">Multi-technique .uhm</span>
+      </div>
+      <p class="uhm-note uhm-ai-lede">Try a multi-technique example below, or describe your own sound. <a href="/members/">Members</a> unlock custom AI multi-technique generation and unlimited exports.</p>
+      <div class="uhm-ai-row">
+        <label class="visually-hidden" for="uhm-ai-prompt">Describe the wavetable you want</label>
+        <textarea id="uhm-ai-prompt" data-ai-prompt rows="2" placeholder="Describe a wavetable, e.g. glassy FM bell melting into a warm vocal formant pad..."></textarea>
+        <button type="button" class="btn solid" data-ai-generate>Generate with AI</button>
+      </div>
+      <div class="uhm-examples" role="group" aria-label="Multi-technique examples">
+        {LLM_EXAMPLES.map((ex) => (
+          <button type="button" class="btn uhm-chip" data-example-id={ex.id}>{ex.label}</button>
+        ))}
+      </div>
+      <div class="uhm-ai-active" data-ai-banner hidden>
+        <div class="uhm-ai-active-text">
+          <strong data-ai-title></strong>
+          <span data-ai-summary></span>
+          <span class="uhm-techs" data-ai-techs></span>
+        </div>
+        <button type="button" class="btn" data-back-builtin>Back to built-in controls</button>
+      </div>
+    </section>
 
     <div class="uhm-body">
       <section class="uhm-controls" aria-labelledby="uhm-controls-h">
@@ -55,17 +106,27 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
             <figcaption>All frames</figcaption>
           </figure>
         </div>
-        <label class="uhm-morph" for="uhm-position"><span>Morph position</span>
-          <input id="uhm-position" data-position type="range" min="0" max="100" step="0.1" value="0" />
-          <output data-pos-out>0%</output>
-        </label>
+        <div class="uhm-morph-row">
+          <label class="uhm-morph" for="uhm-position"><span>Morph position</span>
+            <input id="uhm-position" data-position type="range" min="0" max="100" step="0.1" value="0" />
+            <output data-pos-out>0%</output>
+          </label>
+          <div class="uhm-lfo" role="group" aria-label="Auto-morph sweep">
+            <button type="button" class="btn" data-lfo-toggle aria-pressed="false">Auto-morph</button>
+            <label class="uhm-lfo-rate" for="uhm-lfo-rate">Rate
+              <input id="uhm-lfo-rate" data-lfo-rate type="range" min="0.05" max="1.5" step="0.05" value="0.25" aria-label="Auto-morph speed in Hz" />
+              <output data-lfo-out>0.25 Hz</output>
+            </label>
+          </div>
+        </div>
       </section>
     </div>
 
     <section class="uhm-play" aria-labelledby="uhm-play-h">
       <div class="uhm-play-head">
         <h2 id="uhm-play-h" class="uhm-h">Play</h2>
-        <p class="uhm-note">Click a key, or use computer keys A to ;. Z and X change octave.</p>
+        <p class="uhm-note">Click or slide keys, use computer keys A to ; (Z/X octave), or plug in a MIDI keyboard.</p>
+        <span class="uhm-midi" data-midi-status hidden></span>
         <label class="uhm-vol">Volume <output data-vol-out>70%</output>
           <input data-volume type="range" min="0" max="100" step="1" value="70" aria-label="Volume" />
         </label>
