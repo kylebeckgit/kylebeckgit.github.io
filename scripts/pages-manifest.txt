@@ -114,6 +114,7 @@ packs/tau-ceti-tonverk/cover-1056.webp
 packs/tau-ceti-tonverk/cover-224.webp
 packs/tau-ceti-tonverk/cover-480.webp
 packs/tau-ceti-tonverk/cover.webp
+packs/tau-ceti-tonverk/index.html
 packs/zebra3-themes-vol1/cover-square-1056.webp
 packs/zebra3-themes-vol1/cover-square-176.webp
 packs/zebra3-themes-vol1/cover-square-224.webp
