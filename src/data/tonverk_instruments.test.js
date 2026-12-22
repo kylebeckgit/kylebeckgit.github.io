@@ -20,6 +20,8 @@ test('lists nine public Polar instruments and omits the VSCO kit', () => {
     'Glocken Inharmonic',
     'Glocken Metallic',
   ]);
+  assert.equal(data.instruments.filter((i) => i.tier === 'free').length, 3);
+  assert.equal(data.instruments.filter((i) => i.tier === 'member').length, 6);
   for (const item of data.instruments) {
     assert.match(item.polarProductId, /^[0-9a-f-]{36}$/);
     assert.equal(item.minimumAmount, 0);
@@ -54,8 +56,11 @@ test('public Tonverk page hides unfinished UI and uses Polar only', () => {
   assert.doesNotMatch(page, /Pay what you want, \$0 minimum, \$2 suggested/);
 });
 
-test('each public instrument heading has a stable in-page id', () => {
-  assert.match(page, /id=\{instrumentAnchorId\(i\.name\)\}/);
+test('each public instrument heading or patch row has a stable in-page id', () => {
+  assert.match(page, /const id = instrumentAnchorId\(i\.name\);/);
+  assert.match(page, /const pid = instrumentAnchorId\(patch\.name\);/);
+  assert.match(page, /id=\{id\}/);
+  assert.match(page, /id=\{pid\}/);
   const ids = instrumentsDataIds();
   assert.equal(ids.length, 9);
   assert.deepEqual(ids, [

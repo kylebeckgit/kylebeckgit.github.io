@@ -33,6 +33,8 @@ astro/esm.BRsBttbU.js
 astro/export-limit.CGIEOdej.js
 astro/handoff.D9RBbQeO.js
 astro/index.1Sp3d3x2.css
+astro/index.B9xU84Gk.css
+astro/index.BvOcVjvx.css
 astro/index.Bz575x0Z.css
 astro/index.CBQ-PLZK.css
 astro/index.DH_AdlWf.css

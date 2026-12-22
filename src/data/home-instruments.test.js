@@ -40,16 +40,18 @@ test('every home instrument has a matching Tonverk page destination', () => {
   assert.equal(homeList.length, instruments.length);
 });
 
-test('home Get buttons use Tonverk page anchors and keep the Free wording', () => {
+test('home Get buttons feature 3 curated free picks and link the member vault to /tonverk/', () => {
   assert.match(home, /class="fg-get"/);
   assert.match(home, /aria-label=\{`Get \$\{i\.name\}`\}/);
   assert.match(home, /href=\{i\.getHref\}/);
   assert.match(home, /instrumentPagePath/);
-  assert.match(home, /<h2 id="h-free">Free Tonverk instruments<\/h2>/);
-  assert.match(home, /Free, or pay what you want/);
-  assert.match(tonverk, /id=\{instrumentAnchorId\(i\.name\)\}/);
+  assert.match(home, /<h2 id="h-free">Tonverk instruments<\/h2>/);
+  assert.match(home, /Download 3 free to test on your hardware/);
+  assert.match(home, /Become a member/);
+  assert.match(tonverk, /instrumentAnchorId\(i\.name\)/);
+  assert.match(tonverk, /instrumentAnchorId\(patch\.name\)/);
   // Name links and Get buttons share the on-page Tonverk destination.
-  assert.match(home, /i\.getHref \? <a href=\{i\.getHref\}>\{i\.name\}<\/a>/);
+  assert.match(home, /i\.getHref \? <a class="tv-card-title" href=\{i\.getHref\}>\{i\.name\}<\/a>/);
   assert.doesNotMatch(home, /href=\{i\.url\}/);
   assert.doesNotMatch(home, /fg-get[^>]*polar\.sh/);
 });

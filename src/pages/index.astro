@@ -52,13 +52,26 @@ const showHomeAbout = Boolean(aboutText || photoSrc);
 const showAbout = aboutInNav(copy);
 const demos = (f.demos || []).filter((d) => !isPlaceholder(d.name));
 const tonverkByName = new Map(instrumentsData.instruments.map((item) => [item.name, item]));
-const freebies = presets
+const homeCatalog = presets
   .flatMap((c) => c.subcategories.flatMap((s) => s.items.map((i) => ({ ...i, group: s.name, name: i.name.replace(/^Tonverk Multisample Instrument:\s*/, '') }))))
   .filter((i) => !/VSCO/i.test(i.name))
   .map((i) => {
     const match = tonverkByName.get(i.name);
-    return { ...i, getHref: match ? instrumentPagePath(match.name) : '' };
+    return {
+      ...i,
+      group: match?.group || i.group,
+      description: match?.description || i.description,
+      specs: match?.specs || '',
+      tier: match?.tier || 'free',
+      previewType: match?.previewType || 'grand',
+      getHref: match ? instrumentPagePath(match.name) : '',
+    };
   });
+const freePickOrder = ['Studio Grand Piano', 'Chip Pulse Bass', 'Pulse Pluck Delay at 120 BPM'];
+const freebies = freePickOrder
+  .map((name) => homeCatalog.find((item) => item.name === name))
+  .filter(Boolean);
+const memberVaultCount = homeCatalog.filter((item) => item.tier === 'member').length;
 const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($10)' : `Preview & buy (${p.price})`);
 const packMeta = {
   'zebra3-themes-vol1': { isNew: true, pills: ['13 themes', '1 free theme'] },
@@ -127,18 +140,36 @@ const packMeta = {
   </section>
 
   <section class="block" aria-labelledby="h-free">
-    <h2 id="h-free">Free Tonverk instruments</h2>
-    <p class="note">Multisample instruments I've made for the Tonverk. Free, or pay what you want. The same instruments, with Polar checkout, are on the <a href="/tonverk/">Tonverk page</a>.</p>
-    <ul class="freelist">{freebies.map((i) => (
-      <li>
-        {i.getHref ? <a href={i.getHref}>{i.name}</a> : i.name}
-        <span class="fg">{i.group}</span>
-        <span class="fd">{i.description}</span>
-        {i.getHref
-          ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get free</a>
-          : <span class="ff">Free</span>}
+    <h2 id="h-free">Tonverk instruments</h2>
+    <p class="note">Multisample instruments for the Elektron Tonverk. Download 3 free to test on your hardware, or join as a member to unlock all {homeCatalog.length} instruments on the <a href="/tonverk/">Tonverk page</a>.</p>
+    <ul class="tv-free-grid">{freebies.map((i) => (
+      <li class="tv-free-card">
+        <div class="tv-card-top">
+          <div class="tv-card-meta">
+            <span class="pl-platform">{i.group}</span>
+            <span class="pl-pill solid">Free</span>
+          </div>
+          {i.getHref ? <a class="tv-card-title" href={i.getHref}>{i.name}</a> : <span class="tv-card-title">{i.name}</span>}
+          <p class="tv-card-desc">{i.description}</p>
+        </div>
+        <div class="tv-card-foot">
+          {i.specs && <span class="tv-card-specs">{i.specs}</span>}
+          {i.getHref
+            ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get free</a>
+            : <span class="ff">Free</span>}
+        </div>
       </li>))}
     </ul>
+    <div class="tv-vault-teaser">
+      <div>
+        <h3>Want the full Tonverk vault?</h3>
+        <p>Members unlock {memberVaultCount} more instruments — Vintage Upright Piano, Sine Bass Stab, the 4-patch Synth Glockenspiel Collection — plus every new release as it drops.</p>
+      </div>
+      <div class="tv-vault-actions">
+        <a class="pl-cta" href="/members/?return=/tonverk/">Become a member</a>
+        <a class="sec-link" href="/tonverk/">Browse all {homeCatalog.length} instruments</a>
+      </div>
+    </div>
   </section>
 
   <section class="block" aria-labelledby="h-fun">
@@ -247,15 +278,72 @@ const packMeta = {
     text-transform: uppercase;
   }
   .pl-body p { margin-top: 0; }
-  .freelist li { grid-template-columns: minmax(0, 1fr) auto; }
-  .freelist a.fg-get {
+  .tv-free-grid {
+    list-style: none;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @media (max-width: 900px) {
+    .tv-free-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .tv-free-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1.15rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .tv-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.45rem;
+  }
+  .tv-card-title {
+    display: inline-block;
+    font-family: var(--head);
+    font-stretch: var(--head-stretch);
+    font-weight: var(--head-weight);
+    font-size: 1.15rem;
+    line-height: 1.25;
+    text-decoration: none;
+    margin-bottom: 0.35rem;
+  }
+  a.tv-card-title:hover {
+    text-decoration: underline;
+  }
+  .tv-card-desc {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.5;
+  }
+  .tv-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line);
+  }
+  .tv-card-specs {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+  a.fg-get {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    grid-column: 2;
-    grid-row: 2;
-    align-self: start;
-    justify-self: end;
     min-height: 44px;
     min-width: 44px;
     padding: 0 1rem;
@@ -263,11 +351,39 @@ const packMeta = {
     color: #fff;
     text-decoration: none;
     font-weight: 650;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     border-radius: 3px;
     white-space: nowrap;
   }
-  .freelist a.fg-get:hover { background: var(--accent-hover); text-decoration: none; }
+  a.fg-get:hover { background: var(--accent-hover); text-decoration: none; }
+  .tv-vault-teaser {
+    margin-top: 1rem;
+    padding: 1.25rem 1.4rem;
+    background: var(--card);
+    border: 1.5px solid var(--fg);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+  }
+  .tv-vault-teaser h3 {
+    font-size: 1.15rem;
+    margin: 0 0 0.25rem;
+  }
+  .tv-vault-teaser p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.93rem;
+    max-width: 44ch;
+  }
+  .tv-vault-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
   .pl-cta {
     display: inline-flex;
     align-items: center;

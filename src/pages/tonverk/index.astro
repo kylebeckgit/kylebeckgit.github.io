@@ -2,22 +2,27 @@
 import Base from '../../layouts/Base.astro';
 import { isPolarCheckoutUrl, POLAR_EMBED_SCRIPT } from '../../lib/polar.js';
 import data from '../../data/tonverk_instruments.json';
+import membership from '../../data/membership.json';
 import { instrumentAnchorId } from '../../lib/tonverk-anchors.js';
 
-const groups = [];
-for (const item of data.instruments) {
-  const last = groups[groups.length - 1];
-  if (!last || last.name !== item.group) groups.push({ name: item.group, items: [item] });
-  else last.items.push(item);
-}
+const freePickOrder = ['Studio Grand Piano', 'Chip Pulse Bass', 'Pulse Pluck Delay at 120 BPM'];
+const freeInstruments = freePickOrder
+  .map((name) => data.instruments.find((i) => i.name === name))
+  .filter(Boolean);
+
+const memberStandalone = data.instruments.filter((i) => i.tier === 'member' && !i.collection);
+const glockenPatches = data.instruments.filter((i) => i.collection === 'Synth Glockenspiel Collection');
+const memberTotalCount = memberStandalone.length + glockenPatches.length;
+
 const polarReady = data.instruments.filter((i) => isPolarCheckoutUrl(i.polarCheckoutUrl));
 const demoReady = isPolarCheckoutUrl(data.demo.polarCheckoutUrl);
 const loadPolarEmbed = demoReady || polarReady.length > 0;
+const workerUrl = membership.workerUrl || '';
 ---
 <Base title="Tonverk" path="/tonverk/" description="Multisample instruments and wavetables for the Elektron Tonverk, by Kyle Beck.">
   <p class="eyebrow">Elektron Tonverk</p>
   <h1>Tonverk</h1>
-  <p class="lede">Instruments and wavetables for the Elektron Tonverk. The instruments are free, or pay what you want.</p>
+  <p class="lede">Multisample instruments and wavetables for the Elektron Tonverk. Download 3 instruments free to test on your hardware, or join as a member to unlock the full vault.</p>
 
   <section class="tv-feature" aria-labelledby="h-chordspeak">
     <div class="tv-feature-card">
@@ -45,39 +50,271 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
     )}
   </section>
 
-  <section class="block" aria-labelledby="h-instruments">
-    <h2 id="h-instruments">Free instruments</h2>
-    <p class="note">{data.pricingNote}</p>
-    {groups.map((g) => (
-      <div class="inst-group">
-        <div class="sechead">
-          <h3>{g.name}</h3>
-          <span class="inst-count">{g.items.length} {g.items.length === 1 ? 'instrument' : 'instruments'}</span>
-        </div>
-        <ul class="inst-grid">
-          {g.items.map((i) => {
-            const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
-            return (
-              <li class="inst-card">
-                <div class="tv-meta">
-                  <span class="tv-platform">{g.name}</span>
-                  <span class="tv-pill solid">Free</span>
-                  <span class="tv-pill">Pay what you want</span>
-                </div>
-                <h3 id={instrumentAnchorId(i.name)}>{i.name}</h3>
-                <p>{i.description}</p>
-                {polar && (
-                  <div class="inst-foot">
-                    <a class="buy inst-btn" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+  <section class="block" aria-labelledby="h-instruments" data-tv-library data-worker-url={workerUrl}>
+    <h2 id="h-instruments">Tonverk instrument library</h2>
+    <p class="note">{data.pricingNote} Preview every instrument below before downloading.</p>
+
+    <div class="inst-group">
+      <div class="sechead">
+        <h3>Start here — 3 free instruments</h3>
+        <span class="inst-count">Free, or pay what you want</span>
       </div>
-    ))}
+      <ul class="inst-grid inst-grid-3">
+        {freeInstruments.map((i) => {
+          const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
+          const id = instrumentAnchorId(i.name);
+          return (
+            <li class="inst-card">
+              <div class="tv-meta">
+                <span class="tv-platform">{i.group}</span>
+                <span class="tv-pill solid">Free</span>
+              </div>
+              <div class="inst-title-row">
+                <button
+                  type="button"
+                  class="tv-play"
+                  data-preview-btn={id}
+                  data-preview-type={i.previewType || 'grand'}
+                  aria-label={`Preview ${i.name}`}
+                >
+                  <span class="tv-play-ico" aria-hidden="true"></span>
+                </button>
+                <h3 id={id}>{i.name}</h3>
+              </div>
+              <p>{i.description}</p>
+              <div class="inst-foot">
+                {i.specs && <span class="inst-specs">{i.specs}</span>}
+                {polar && (
+                  <a class="buy inst-btn" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+
+    <div class="vault-banner" data-vault-banner>
+      <div data-vault-out>
+        <h3>Unlock the full Tonverk vault</h3>
+        <p>Become a member for instant access to all {data.instruments.length} instruments — including Vintage Upright Piano, Sine Bass Stab, the 4-patch Synth Glockenspiel Collection — plus every future release.</p>
+      </div>
+      <div class="vault-banner-actions" data-vault-out-actions>
+        <a class="buy inst-btn" href="/members/?return=/tonverk/">Become a member</a>
+        <a class="sec-link" href="/members/?return=/tonverk/#h-account">Already a member? Sign in</a>
+      </div>
+
+      <div data-vault-in hidden>
+        <h3>Member access active — Full vault unlocked</h3>
+        <p>You're signed in as a member. Download any instrument in the vault below directly via Polar.</p>
+      </div>
+      <div class="vault-banner-actions" data-vault-in-actions hidden>
+        <a class="sec-link" href="/members/">Manage membership</a>
+      </div>
+    </div>
+
+    <div class="inst-group">
+      <div class="sechead">
+        <h3>Member vault</h3>
+        <span class="inst-count">{memberTotalCount} instruments · Previews unlocked</span>
+      </div>
+      <ul class="inst-grid inst-grid-3">
+        {memberStandalone.map((i) => {
+          const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
+          const id = instrumentAnchorId(i.name);
+          return (
+            <li class="inst-card">
+              <div class="tv-meta">
+                <span class="tv-platform">{i.group}</span>
+                <span class="tv-pill">Members</span>
+              </div>
+              <div class="inst-title-row">
+                <button
+                  type="button"
+                  class="tv-play"
+                  data-preview-btn={id}
+                  data-preview-type={i.previewType || 'upright'}
+                  aria-label={`Preview ${i.name}`}
+                >
+                  <span class="tv-play-ico" aria-hidden="true"></span>
+                </button>
+                <h3 id={id}>{i.name}</h3>
+              </div>
+              <p>{i.description}</p>
+              <div class="inst-foot">
+                {i.specs && <span class="inst-specs">{i.specs}</span>}
+                <a class="btn inst-unlock" data-member-locked href={`/members/?return=/tonverk/#${id}`}>Unlock with membership</a>
+                {polar && (
+                  <a class="buy inst-btn" data-member-unlocked hidden href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
+                )}
+              </div>
+            </li>
+          );
+        })}
+
+        {glockenPatches.length > 0 && (
+          <li class="inst-card">
+            <div class="tv-meta">
+              <span class="tv-platform">Mallets</span>
+              <span class="tv-pill">Members</span>
+              <span class="tv-pill">{glockenPatches.length} patches</span>
+            </div>
+            <div class="inst-title-row">
+              <button
+                type="button"
+                class="tv-play"
+                data-preview-btn="glocken-collection"
+                data-preview-type="glocken"
+                aria-label="Preview Synth Glockenspiel Collection"
+              >
+                <span class="tv-play-ico" aria-hidden="true"></span>
+              </button>
+              <h3 id="synth-glockenspiel-collection">Synth Glockenspiel Collection</h3>
+            </div>
+            <p>Four synthesized glockenspiel flavors bundled in one collection—from muted dark bells to bright metallic overtones.</p>
+            <ul class="patch-list">
+              {glockenPatches.map((patch) => {
+                const pid = instrumentAnchorId(patch.name);
+                const polar = isPolarCheckoutUrl(patch.polarCheckoutUrl);
+                return (
+                  <li id={pid} class="patch-row">
+                    <span class="patch-name">{patch.variant || patch.name}</span>
+                    {polar && (
+                      <a class="patch-dl" data-member-unlocked hidden href={patch.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div class="inst-foot">
+              <span class="inst-specs">4 instruments · One-shot</span>
+              <a class="btn inst-unlock" data-member-locked href="/members/?return=/tonverk/#synth-glockenspiel-collection">Unlock all 4</a>
+            </div>
+          </li>
+        )}
+      </ul>
+    </div>
+
+    <details class="install-guide">
+      <summary>How to load these instruments onto your Tonverk</summary>
+      <div class="install-steps">
+        <div>
+          <strong>1. Download &amp; unzip</strong>
+          <p>Unzip the instrument folder on your Mac or PC. Each download includes the <code>.elmulti</code> file and its sample folder.</p>
+        </div>
+        <div>
+          <strong>2. Transfer to SD card</strong>
+          <p>Connect your Tonverk in USB Storage mode (or insert the SD card) and drop the folder into <code>/User/Multisamples</code>.</p>
+        </div>
+        <div>
+          <strong>3. Load &amp; play</strong>
+          <p>Press <code>SRC</code> on any track, browse to your new multisample, and shape it with filter and FX macros.</p>
+        </div>
+      </div>
+    </details>
   </section>
+
+  <script>
+    // Live membership unlock via members.kyle-beck.com/session
+    const lib = document.querySelector('[data-tv-library]');
+    if (lib) {
+      const worker = lib.dataset.workerUrl;
+      const setMemberState = (isMember) => {
+        lib.querySelectorAll('[data-vault-out], [data-vault-out-actions], [data-member-locked]').forEach((el) => {
+          el.hidden = isMember;
+        });
+        lib.querySelectorAll('[data-vault-in], [data-vault-in-actions], [data-member-unlocked]').forEach((el) => {
+          el.hidden = !isMember;
+        });
+      };
+
+      if (worker) {
+        fetch(worker + '/session', { method: 'GET', credentials: 'include' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => {
+            if (json && json.isMember) setMemberState(true);
+          })
+          .catch(() => {});
+      }
+
+      window.addEventListener('kb-member-change', (event) => {
+        setMemberState(Boolean(event.detail && event.detail.isMember));
+      });
+
+      // Lightweight Web Audio API previews for every instrument
+      let audioCtx = null;
+      let activeBtn = null;
+      let stopTimer = null;
+
+      const stopAudio = () => {
+        clearTimeout(stopTimer);
+        if (audioCtx) {
+          audioCtx.close().catch(() => {});
+          audioCtx = null;
+        }
+        if (activeBtn) {
+          activeBtn.classList.remove('playing');
+          activeBtn.setAttribute('aria-pressed', 'false');
+          activeBtn = null;
+        }
+      };
+
+      lib.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-preview-btn]');
+        if (!btn) return;
+        if (activeBtn === btn) {
+          stopAudio();
+          return;
+        }
+        stopAudio();
+
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+        activeBtn = btn;
+        btn.classList.add('playing');
+        btn.setAttribute('aria-pressed', 'true');
+
+        const type = btn.dataset.previewType || 'grand';
+        const now = audioCtx.currentTime;
+        const playTone = (freq, start, dur, wave, vol, cutoff = 2400) => {
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, start);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(cutoff, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(start);
+          osc.stop(start + dur + 0.05);
+        };
+
+        if (type === 'grand' || type === 'upright') {
+          const notes = type === 'grand' ? [261.63, 329.63, 392.0, 493.88, 587.33] : [220, 261.63, 329.63, 392.0];
+          const cutoff = type === 'grand' ? 3200 : 1200;
+          notes.forEach((f, i) => playTone(f, now + i * 0.14, 1.8, 'triangle', 0.14, cutoff));
+        } else if (type === 'chipBass') {
+          [110, 110, 130.81, 146.83, 110, 98, 110].forEach((f, i) => playTone(f, now + i * 0.28, 0.22, 'square', 0.1, 1600));
+        } else if (type === 'sineStab') {
+          [65.41, 65.41, 77.78, 65.41, 98.0].forEach((f, i) => playTone(f, now + i * 0.38, 0.18, 'sine', 0.24, 600));
+        } else if (type === 'pulsePluck') {
+          [329.63, 329.63, 329.63, 392.0, 392.0, 493.88].forEach((f, i) => {
+            playTone(f, now + i * 0.25, 0.22, 'sawtooth', i % 2 === 0 ? 0.12 : 0.05, 2000);
+          });
+        } else if (type === 'glocken') {
+          [1046.5, 1318.5, 1568, 2093].forEach((f, i) => playTone(f, now + i * 0.35, 1.1, 'sine', 0.12, 8000));
+        }
+
+        stopTimer = setTimeout(stopAudio, 2600);
+      });
+    }
+  </script>
 
   {loadPolarEmbed && <script is:inline defer data-auto-init src={POLAR_EMBED_SCRIPT}></script>}
 </Base>
@@ -158,6 +395,9 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
     gap: 1rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .inst-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .inst-card {
     background: var(--card);
     border: 1px solid var(--line);
@@ -165,30 +405,190 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
     padding: 1.2rem 1.25rem 1.15rem;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.55rem;
+  }
+  .inst-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-top: 0.15rem;
   }
   .inst-card h3 {
-    font-size: 1.18rem;
-    margin: 0.1rem 0 0;
+    font-size: 1.14rem;
+    margin: 0;
     scroll-margin-top: 2rem;
   }
   .inst-card p {
     margin: 0;
     color: var(--muted);
-    font-size: 0.94rem;
+    font-size: 0.93rem;
     line-height: 1.5;
+  }
+  .tv-play {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .tv-play:hover {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .tv-play.playing {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .tv-play-ico {
+    width: 0;
+    height: 0;
+    border-left: 9px solid currentColor;
+    border-top: 5.5px solid transparent;
+    border-bottom: 5.5px solid transparent;
+    margin-left: 2px;
+  }
+  .tv-play.playing .tv-play-ico {
+    width: 9px;
+    height: 9px;
+    margin-left: 0;
+    border: 0;
+    background: currentColor;
+    border-radius: 1px;
   }
   .inst-foot {
     margin-top: auto;
     padding-top: 0.75rem;
+    border-top: 1px solid var(--line);
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .inst-specs {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
   }
   .inst-btn {
-    padding: 0.55rem 1.15rem;
-    font-size: 0.95rem;
+    padding: 0.5rem 1.05rem;
+    font-size: 0.92rem;
+  }
+  .inst-unlock {
+    padding: 0.45rem 0.95rem;
+    font-size: 0.88rem;
+  }
+  .vault-banner {
+    margin-top: 2rem;
+    padding: 1.4rem 1.5rem;
+    background: var(--card);
+    border: 1.5px solid var(--fg);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+  }
+  .vault-banner h3 {
+    font-size: 1.2rem;
+    margin: 0 0 0.25rem;
+  }
+  .vault-banner p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.94rem;
+    max-width: 48ch;
+  }
+  .vault-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .patch-list {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .patch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.55rem;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font-size: 0.82rem;
+    scroll-margin-top: 2rem;
+  }
+  .patch-name {
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .patch-dl {
+    font-weight: 650;
+    color: var(--accent-ink);
+    text-decoration: underline;
+    white-space: nowrap;
+  }
+  .install-guide {
+    margin-top: 2.5rem;
+    padding: 1.2rem 1.4rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+  .install-guide summary {
+    font-weight: 650;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  .install-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .install-steps strong {
+    display: block;
+    color: var(--fg);
+    margin-bottom: 0.25rem;
+  }
+  .install-steps p {
+    margin: 0;
+  }
+  .install-steps code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82em;
+    color: var(--fg);
+  }
+  @media (max-width: 960px) {
+    .inst-grid-3 {
+      grid-template-columns: 1fr;
+    }
   }
   @media (max-width: 720px) {
-    .inst-grid {
+    .inst-grid,
+    .install-steps {
       grid-template-columns: 1fr;
     }
   }
