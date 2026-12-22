@@ -15,7 +15,7 @@ export const tools = [
     badge: 'Zebra 3',
     kind: 'spline',
     publicHome: true,
-    description: '1-click Euclidean, bouncing ball, polyrhythm, sidechain pump, and audio-traced MSEG curves you can paste straight into Zebra 3.',
+    description: 'Trace audio loops into Zebra 3 MSEG splines, or generate bouncing ball, Euclidean, polyrhythm, and multi-slot morph sets you can paste straight into Zebra 3.',
   },
   {
     slug: 'wavetable-bridge',

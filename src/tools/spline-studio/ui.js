@@ -1,7 +1,15 @@
-// Interactive UI for Zebra 3 Spline Studio (MSEG & Curve Generator):
-// Euclidean, Bouncing ball, Polyrhythm, Pump & ratchet, and Audio envelope follower.
+// Interactive UI for Zebra 3 Spline Studio (Audio-to-MSEG & Procedural Morph Generator):
+// Audio-traced envelopes, Bouncing ball, Euclidean, Polyrhythm, Ratchet & gate, and multi-slot Morph sets.
 
-import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS, extractAudioEnvelope, generateMseg } from './mseg.js';
+import {
+  MSEG_DEFAULTS,
+  MSEG_MODES,
+  MSEG_STARTERS,
+  extractAudioEnvelope,
+  generateMseg,
+  generateMsegMorphSet,
+  morphSampledCurves,
+} from './mseg.js';
 import { sampleSegments } from './svg.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
 
@@ -62,10 +70,16 @@ export function mountSplineStudio(app) {
     showHandles: true,
     maxAnchors: 24,
     smooth: 0.25,
+    gate: 0.08,
     audioSamples: null,
     audioRate: 44100,
     result: null,
     sampled: null,
+    morphSlots: 4,
+    morphAudioAxis: 'slices',
+    morphSet: null,
+    morphPos: 0,
+    morphActiveIdx: -1,
     playing: false,
     playStart: 0,
     playRaf: 0,
@@ -84,6 +98,14 @@ export function mountSplineStudio(app) {
   const msegModeButtons = qa('[data-mseg-mode]');
   const msegPlayBtn = q('[data-mseg-play]');
   const msegStopBtn = q('[data-mseg-stop]');
+  const morphSlotsEl = q('[data-morph-slots]');
+  const morphAudioAxisEl = q('[data-morph-audio-axis]');
+  const morphGenBtn = q('[data-morph-generate]');
+  const morphClearBtn = q('[data-morph-clear]');
+  const morphBody = q('[data-morph-body]');
+  const morphStrip = q('[data-morph-strip]');
+  const morphPosEl = q('[data-morph-pos]');
+  const morphPosOut = q('[data-morph-pos-out]');
 
   function syncModeVisibility() {
     const mode = msegState.mode;
@@ -103,10 +125,11 @@ export function mountSplineStudio(app) {
           beats: msegState.beats,
           maxAnchors: msegState.maxAnchors,
           smooth: msegState.smooth,
+          gate: msegState.gate,
         });
       } else {
         // Fallback placeholder curve until audio is dropped or generated
-        msegState.result = generateMseg({ ...msegState, mode: 'euclidean' });
+        msegState.result = generateMseg({ ...msegState, mode: 'bounce' });
         msegState.result.summary = 'Drop an audio file, record mic, or generate an AI groove to extract an envelope';
       }
     } else {
@@ -118,7 +141,165 @@ export function mountSplineStudio(app) {
       msegSummary.textContent = `${msegState.result.summary} · ${msegState.result.segments.length} Bézier segments`;
     }
     if (msegSvgBox) msegSvgBox.value = msegState.result.svg;
+    if (msegState.morphSet) {
+      rebuildMorphSet(false);
+    } else {
+      drawMsegCanvas();
+    }
+  }
+
+  function drawMorphThumb(canvas, slot) {
+    const w = 160;
+    const h = 64;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const style = getComputedStyle(app);
+    const bg = style.getPropertyValue('--bg').trim() || '#f2ede3';
+    const line = style.getPropertyValue('--line').trim() || '#d8d0c1';
+    const accent = style.getPropertyValue('--accent').trim() || '#c13816';
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h - 6);
+    ctx.lineTo(w, h - 6);
+    ctx.stroke();
+
+    const arr = slot.sampled;
+    if (!arr?.length) return;
+    const padX = 5;
+    const padY = 6;
+    const plotW = w - padX * 2;
+    const plotH = h - padY * 2;
+    ctx.beginPath();
+    ctx.moveTo(padX, padY + plotH);
+    for (let i = 0; i < arr.length; i += 1) {
+      const x = padX + (i / (arr.length - 1)) * plotW;
+      const y = padY + (1 - arr[i]) * plotH;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(padX + plotW, padY + plotH);
+    ctx.closePath();
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.14;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.beginPath();
+    for (let i = 0; i < arr.length; i += 1) {
+      const x = padX + (i / (arr.length - 1)) * plotW;
+      const y = padY + (1 - arr[i]) * plotH;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.75;
+    ctx.stroke();
+  }
+
+  function applyMorphPosition(pos) {
+    if (!msegState.morphSet?.length) return;
+    const clamped = Math.max(0, Math.min(1, Number(pos) || 0));
+    msegState.morphPos = clamped;
+    const curves = msegState.morphSet.map((s) => s.sampled);
+    msegState.sampled = morphSampledCurves(curves, clamped);
+    const nearestIdx = Math.round(clamped * (msegState.morphSet.length - 1));
+    msegState.morphActiveIdx = nearestIdx;
+    const slot = msegState.morphSet[nearestIdx];
+    msegState.result = {
+      beats: slot.beats,
+      segments: slot.segments,
+      svg: slot.svg,
+      summary: `Morph Slot ${slot.slotIndex}/${slot.totalSlots} · ${slot.label}`,
+    };
+    if (msegSummary) {
+      msegSummary.textContent = `${msegState.result.summary} · ${slot.segments.length} Bézier segments`;
+    }
+    if (msegSvgBox) msegSvgBox.value = slot.svg;
+    if (morphPosOut) {
+      const exactSlot = 1 + clamped * (msegState.morphSet.length - 1);
+      morphPosOut.textContent = `Slot ${exactSlot.toFixed(1)} · ${slot.label}`;
+    }
+    if (morphStrip) {
+      [...morphStrip.querySelectorAll('.sp-kf-card')].forEach((card, idx) => {
+        card.classList.toggle('is-active', idx === nearestIdx);
+      });
+    }
     drawMsegCanvas();
+  }
+
+  function renderMorphStrip() {
+    if (!morphStrip || !morphBody) return;
+    if (!msegState.morphSet?.length) {
+      morphBody.hidden = true;
+      morphStrip.innerHTML = '';
+      return;
+    }
+    morphBody.hidden = false;
+    morphStrip.innerHTML = '';
+    msegState.morphSet.forEach((slot, idx) => {
+      const card = document.createElement('div');
+      card.className = 'sp-kf-card';
+      if (idx === msegState.morphActiveIdx) card.classList.add('is-active');
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'sp-kf-canvas';
+      canvas.width = 160;
+      canvas.height = 64;
+      canvas.title = `Preview Slot ${slot.slotIndex}: ${slot.label}`;
+      canvas.addEventListener('click', () => {
+        const pos = msegState.morphSet.length > 1 ? idx / (msegState.morphSet.length - 1) : 0;
+        if (morphPosEl) morphPosEl.value = String(pos);
+        applyMorphPosition(pos);
+      });
+
+      const meta = document.createElement('div');
+      meta.className = 'sp-kf-meta';
+      meta.textContent = `Slot ${slot.slotIndex} · ${slot.label}`;
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'sp-btn sp-kf-btn';
+      copyBtn.textContent = `Copy Slot ${slot.slotIndex}`;
+      copyBtn.addEventListener('click', async () => {
+        const ok = await copyText(
+          slot.svg,
+          msegStatus,
+          `Copied Slot ${slot.slotIndex}/${slot.totalSlots} (${slot.label}). Paste into Zebra 3 MSEG slot ${slot.slotIndex}.`,
+        );
+        if (ok) {
+          copyBtn.classList.add('is-copied');
+          copyBtn.textContent = `Copied ✓`;
+        }
+      });
+
+      card.append(canvas, meta, copyBtn);
+      morphStrip.append(card);
+      drawMorphThumb(canvas, slot);
+    });
+  }
+
+  function rebuildMorphSet(announce = true) {
+    const params = {
+      ...msegState,
+      mode: msegState.mode === 'envelope' && !msegState.audioSamples ? 'bounce' : msegState.mode,
+    };
+    msegState.morphSet = generateMsegMorphSet(params, {
+      slots: msegState.morphSlots,
+      audioSamples: msegState.audioSamples,
+      audioRate: msegState.audioRate,
+      audioAxis: msegState.morphAudioAxis,
+    });
+    renderMorphStrip();
+    applyMorphPosition(msegState.morphPos);
+    if (announce && msegStatus) {
+      msegStatus.textContent = `Built ${msegState.morphSet.length}-slot Zebra 3 morph set. Copy each slot in order and paste into Zebra 3’s MSEG timeline.`;
+    }
   }
 
   function drawMsegCanvas(playheadFrac = -1) {
@@ -457,6 +638,29 @@ export function mountSplineStudio(app) {
     recomputeMseg();
   });
 
+  morphSlotsEl?.addEventListener('change', (e) => {
+    msegState.morphSlots = Number(e.target.value) || 4;
+    if (msegState.morphSet) rebuildMorphSet(true);
+  });
+  morphAudioAxisEl?.addEventListener('change', (e) => {
+    msegState.morphAudioAxis = e.target.value;
+    if (msegState.morphSet) rebuildMorphSet(true);
+  });
+  morphGenBtn?.addEventListener('click', () => {
+    msegState.morphPos = 0;
+    if (morphPosEl) morphPosEl.value = '0';
+    rebuildMorphSet(true);
+  });
+  morphClearBtn?.addEventListener('click', () => {
+    msegState.morphSet = null;
+    msegState.morphActiveIdx = -1;
+    renderMorphStrip();
+    recomputeMseg();
+  });
+  morphPosEl?.addEventListener('input', (e) => {
+    applyMorphPosition(Number(e.target.value));
+  });
+
   msegPlayBtn?.addEventListener('click', startMsegAudition);
   msegStopBtn?.addEventListener('click', stopMsegAudition);
 
@@ -483,7 +687,7 @@ export function mountSplineStudio(app) {
         { label: 'Swung woodblock 120', prompt: 'Dry close-mic woodblock and rimshot polyrhythmic groove at 120 BPM with crisp silent gaps and strong accents' },
         { label: 'Tabla polyrhythm', prompt: 'Solo dry tabla percussion groove with alternating muted slaps and open resonant strikes, clear transient spaces' },
         { label: 'Shaker ghost groove', prompt: 'Tight 16th-note shaker and hi-hat groove with swung ghost accents and sharp dynamics, dry studio mic' },
-        { label: 'Sidechain tape swell', prompt: 'Pumping 4-on-the-floor rhythmic analog chord swell with deep sidechain ducking and crisp release' },
+        { label: 'Broken beat break', prompt: 'Dry acoustic broken-beat drum loop with syncopated rimshots, ghost snares, and crisp silent gaps' },
         { label: 'Glitch stutter hits', prompt: 'Sparse modular glitch percussion hits, short micro-ratchets and dry clicks with clean silent valleys' },
       ],
       refineChips: [

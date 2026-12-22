@@ -636,3 +636,46 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+.sp-morph-panel {
+  margin-top: 1.05rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.sp-morph-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+}
+
+.sp-morph-title {
+  margin: 0 0 .15rem;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--fg);
+}
+
+.sp-morph-body {
+  display: flex;
+  flex-direction: column;
+  gap: .7rem;
+  padding-top: .7rem;
+  border-top: 1px solid var(--line);
+}
+
+.sp-morph-body[hidden] {
+  display: none;
+}
+
+.sp-morph-scrub-row {
+  align-items: flex-end;
+  gap: .75rem;
+}

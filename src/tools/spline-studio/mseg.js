@@ -2,14 +2,14 @@
 // Every generator produces Zebra 3 SVG cubic Bézier segments (100 units per beat,
 // y=100 floor, y=0 peak) ready for CopySVG / Paste into Zebra 3's MSEG editor.
 
-import { fitWaveformToBezier, msegPointsToSegments, serializeZebraSvg } from './svg.js';
+import { fitWaveformToBezier, msegPointsToSegments, sampleSegments, serializeUheBezier, serializeZebraSvg } from './svg.js';
 
 export const MSEG_MODES = [
-  { id: 'euclidean', name: 'Euclidean groove', note: 'Evenly distributed rhythmic pulses with accent swing and adjustable decay curve.' },
+  { id: 'envelope', name: 'Audio to MSEG', note: 'Trace any drum loop, vocal phrase, mic recording, or AI groove into a clean Zebra 3 MSEG spline.' },
   { id: 'bounce', name: 'Bouncing ball', note: 'Gravity-accelerated or decelerated bounces with elastic amplitude decay.' },
+  { id: 'euclidean', name: 'Euclidean groove', note: 'Evenly distributed rhythmic pulses with accent swing and adjustable decay curve.' },
   { id: 'polyrhythm', name: 'Polyrhythm gate', note: 'Two competing pulse rates blended into one interlocking modulation shape.' },
-  { id: 'ratchet', name: 'Pump & ratchet', note: 'Sidechain pump, accelerating stutter ratchets, or stepped risers.' },
-  { id: 'envelope', name: 'Audio envelope', note: 'Extract a smooth Zebra 3 MSEG directly from any drum loop, hit, or voice recording.' },
+  { id: 'ratchet', name: 'Ratchet & gate', note: 'Accelerating stutter ratchets, stepped risers, and gated rhythmic bursts.' },
 ];
 
 export const MSEG_STARTERS = [
@@ -24,9 +24,9 @@ export const MSEG_STARTERS = [
     params: { mode: 'euclidean', beats: 4, steps: 16, pulses: 5, rotation: 0, tension: 0.5, accent: 0.45, floor: 0, bpm: 122, target: 'both' },
   },
   {
-    id: 'sidechain-pump',
-    label: 'Sidechain pump',
-    params: { mode: 'ratchet', beats: 4, ratchetStyle: 'pump', tension: 0.65, floor: 0.05, bpm: 124, target: 'both' },
+    id: 'poly-5-7',
+    label: '5:7 polyrhythm',
+    params: { mode: 'polyrhythm', beats: 4, polyA: 5, polyB: 7, polyMix: 0.5, tension: 0.5, floor: 0, bpm: 114, target: 'filter' },
   },
   {
     id: 'poly-3-4',
@@ -41,7 +41,7 @@ export const MSEG_STARTERS = [
 ];
 
 export const MSEG_DEFAULTS = {
-  mode: 'euclidean',
+  mode: 'bounce',
   beats: 4,
   steps: 16,
   pulses: 5,
@@ -55,7 +55,7 @@ export const MSEG_DEFAULTS = {
   polyA: 3,
   polyB: 4,
   polyMix: 0.55,
-  ratchetStyle: 'pump', // pump | trill | riser | stutter
+  ratchetStyle: 'trill', // trill | riser | stutter | pump
   seed: 1,
 };
 
@@ -308,7 +308,7 @@ export function generateMseg(params = {}) {
  * Extract a smooth unipolar envelope [0..1] from mono audio samples and fit it
  * into Zebra 3 MSEG cubic Bézier segments.
  */
-export function extractAudioEnvelope(samples, sampleRate, { beats = 4, maxAnchors = 24, smooth = 0.25 } = {}) {
+export function extractAudioEnvelope(samples, sampleRate, { beats = 4, maxAnchors = 24, smooth = 0.25, gate = 0 } = {}) {
   if (!samples?.length || !(sampleRate > 0)) {
     throw new Error('No audio samples to analyze.');
   }
@@ -332,8 +332,15 @@ export function extractAudioEnvelope(samples, sampleRate, { beats = 4, maxAnchor
     env[i] = val;
     if (val > peak) peak = val;
   }
+  const gateFloor = Math.max(0, Math.min(0.75, Number(gate) || 0));
   if (peak > 1e-6) {
-    for (let i = 0; i < bins; i += 1) env[i] = Math.min(1, env[i] / peak);
+    for (let i = 0; i < bins; i += 1) {
+      let norm = Math.min(1, env[i] / peak);
+      if (gateFloor > 0) {
+        norm = norm <= gateFloor ? 0 : (norm - gateFloor) / (1 - gateFloor);
+      }
+      env[i] = norm;
+    }
   }
   const segments = fitWaveformToBezier(env, { maxAnchors, mode: 'mseg', beats, smooth });
   return {
@@ -343,4 +350,124 @@ export function extractAudioEnvelope(samples, sampleRate, { beats = 4, maxAnchor
     svg: serializeZebraSvg(segments),
     summary: `Audio envelope (${segments.length} curves, ${beats} beats)`,
   };
+}
+
+/**
+ * Generate a multi-slot morph set (2..7 curves) for Zebra 3's MSEG timeline.
+ * Each slot evolves a meaningful musical axis (bounce gravity/density, Euclidean
+ * pulse density, polyrhythm meter crossfade, ratchet energy, or audio slices/detail)
+ * so the user can paste slots 1..N into Zebra 3 and sweep the MSEG Morph knob.
+ */
+export function generateMsegMorphSet(params = {}, {
+  slots = 4,
+  audioSamples = null,
+  audioRate = 44100,
+  audioAxis = 'slices', // slices | detail
+} = {}) {
+  const p = { ...MSEG_DEFAULTS, ...params };
+  const count = Math.max(2, Math.min(7, Math.round(slots) || 4));
+  const beats = Math.max(1, Math.min(16, Number(p.beats) || 4));
+  const widthX = beats * 100;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const out = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const t = count > 1 ? i / (count - 1) : 0;
+    let res;
+    let label;
+
+    if (p.mode === 'envelope' && audioSamples?.length) {
+      const maxAnchors = Math.max(6, Math.min(48, Math.round(p.maxAnchors) || 24));
+      const smooth = Math.max(0, Math.min(1, Number(p.smooth) ?? 0.25));
+      const gate = Math.max(0, Math.min(0.75, Number(p.gate) || 0));
+      if (audioAxis === 'slices' && audioSamples.length >= count * 256) {
+        const sliceLen = Math.floor(audioSamples.length / count);
+        const start = i * sliceLen;
+        const end = i === count - 1 ? audioSamples.length : start + sliceLen;
+        res = extractAudioEnvelope(audioSamples.subarray(start, end), audioRate, {
+          beats,
+          maxAnchors,
+          smooth,
+          gate,
+        });
+        label = `Slice ${i + 1}/${count}`;
+      } else {
+        const slotSmooth = Number(lerp(0.65, 0.04, t).toFixed(2));
+        const slotAnchors = Math.max(6, Math.round(lerp(Math.min(10, maxAnchors), maxAnchors, t)));
+        res = extractAudioEnvelope(audioSamples, audioRate, {
+          beats,
+          maxAnchors: slotAnchors,
+          smooth: slotSmooth,
+          gate,
+        });
+        label = `${Math.round(t * 100)}% detail`;
+      }
+    } else if (p.mode === 'bounce') {
+      const baseBounces = Math.max(2, Math.min(14, Math.round(p.bounces) || 7));
+      const baseGravity = Math.max(0.5, Math.min(0.9, Number(p.gravity) || 0.72));
+      const loB = Math.max(2, baseBounces - 3);
+      const hiB = Math.min(14, Math.max(loB + 2, baseBounces + 3));
+      const loG = Math.max(0.5, baseGravity - 0.14);
+      const hiG = Math.min(0.9, Math.max(loG + 0.12, baseGravity + 0.14));
+      const slotBounces = Math.round(lerp(loB, hiB, t));
+      const slotGravity = Number(lerp(loG, hiG, t).toFixed(2));
+      res = generateMseg({ ...p, bounces: slotBounces, gravity: slotGravity });
+      label = `${slotBounces}× · g=${slotGravity.toFixed(2)}`;
+    } else if (p.mode === 'polyrhythm') {
+      const mix = Number(t.toFixed(2));
+      res = generateMseg({ ...p, polyMix: mix });
+      label = `${p.polyA}:${p.polyB} (${Math.round(t * 100)}%)`;
+    } else if (p.mode === 'ratchet') {
+      const baseSteps = Math.max(3, Math.min(24, Math.round(p.steps) || 12));
+      const loS = Math.max(3, Math.round(baseSteps * 0.5));
+      const hiS = Math.min(24, Math.max(loS + 2, Math.round(baseSteps * 1.5)));
+      const slotSteps = Math.round(lerp(loS, hiS, t));
+      const slotTension = Number(lerp(-0.25, 0.75, t).toFixed(2));
+      res = generateMseg({ ...p, steps: slotSteps, tension: slotTension });
+      label = `${p.ratchetStyle} · ${slotSteps}st`;
+    } else {
+      // Euclidean (or envelope fallback): ramp pulse density from sparse to dense
+      const steps = Math.max(3, Math.min(24, Math.round(p.steps) || 16));
+      const basePulses = Math.max(1, Math.min(steps, Math.round(p.pulses) || 5));
+      const loP = Math.max(1, Math.min(steps - 1, Math.round(basePulses * 0.45)));
+      const hiP = Math.min(steps, Math.max(loP + 1, Math.round(basePulses * 1.65)));
+      const slotPulses = Math.max(1, Math.min(steps, Math.round(lerp(loP, hiP, t))));
+      res = generateMseg({ ...p, mode: 'euclidean', steps, pulses: slotPulses });
+      label = `E(${slotPulses},${steps})`;
+    }
+
+    const sampled = sampleSegments(res.segments, 256, { mode: 'mseg', xStart: 0, xEnd: widthX });
+    out.push({
+      slotIndex: i + 1,
+      totalSlots: count,
+      label,
+      beats: res.beats,
+      segments: res.segments,
+      svg: res.svg,
+      uhe: serializeUheBezier(res.segments, { curveId: i + 1, widthX }),
+      summary: res.summary,
+      sampled,
+    });
+  }
+
+  return out;
+}
+
+/** Linearly morph between an ordered array of sampled Float32Array curves at position `pos` in [0..1]. */
+export function morphSampledCurves(curves, pos = 0) {
+  if (!curves?.length) return new Float32Array(0);
+  if (curves.length === 1) return curves[0];
+  const clamped = Math.max(0, Math.min(1, Number(pos) || 0));
+  const scaled = clamped * (curves.length - 1);
+  const i0 = Math.floor(scaled);
+  const i1 = Math.min(curves.length - 1, i0 + 1);
+  const frac = scaled - i0;
+  const a = curves[i0];
+  const b = curves[i1];
+  const len = Math.min(a.length, b.length);
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i += 1) {
+    out[i] = a[i] * (1 - frac) + b[i] * frac;
+  }
+  return out;
 }

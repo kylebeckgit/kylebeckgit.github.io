@@ -6,18 +6,18 @@ import '../../../tools/audio-source/source.css';
 import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-studio/mseg.js';
 ---
 <Base
-  title="Zebra 3 Spline Studio (MSEG Generator)"
+  title="Zebra 3 Spline Studio (Audio-to-MSEG & Morph Generator)"
   path="/tools/zebra-spline-studio/"
-  description="Generate Euclidean grooves, bouncing balls, polyrhythms, sidechain pumps, and audio-traced MSEG envelopes you can paste straight into u-he Zebra 3."
+  description="Trace audio loops into Zebra 3 MSEG splines, or generate bouncing ball, Euclidean, polyrhythm, and multi-slot morph sets you can paste straight into u-he Zebra 3."
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Zebra 3 Spline Studio</h1>
-  <p class="lede">Generate rhythmic MSEG curves and audio-traced envelopes (from local audio, mic, or AI-generated grooves), audition them live, and paste straight into u-he Zebra 3.</p>
+  <p class="lede">Trace drum loops, mic recordings, or AI grooves into Zebra 3 MSEG splines — or generate physics, Euclidean, polyrhythm, and multi-slot morph sets you can’t quickly draw by hand.</p>
 
   <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="sp-head">
       <div class="sp-head-meta">
-        <span class="sp-head-title">MSEG &amp; curve generator</span>
+        <span class="sp-head-title">Audio-to-MSEG &amp; procedural morph generator</span>
         <span class="sp-note" style="margin:0">Local files &amp; curves stay in your browser; AI audio grooves unlock for <a href="/members/">members</a>.</span>
       </div>
       <div class="sp-head-links">
@@ -38,7 +38,7 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
             <button type="button" class="sp-btn" data-mseg-mode={m.id} aria-pressed={m.id === MSEG_DEFAULTS.mode ? 'true' : 'false'}>{m.name}</button>
           ))}
         </div>
-        <p class="sp-note" data-mseg-mode-note>{MSEG_MODES[0].note}</p>
+        <p class="sp-note" data-mseg-mode-note>{MSEG_MODES.find((m) => m.id === MSEG_DEFAULTS.mode)?.note || MSEG_MODES[0].note}</p>
 
         <section class="asrc-panel sp-audio-source" data-only-mode="envelope" data-spline-audio-source aria-labelledby="sp-asrc-h" hidden>
           <div class="asrc-head">
@@ -189,10 +189,10 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
             <label class="sp-field wide" data-only-mode="ratchet">
               <span class="sp-field-top"><span>Pattern style</span></span>
               <select data-mseg-ctl="ratchetStyle">
-                <option value="pump" selected>Sidechain pump</option>
-                <option value="trill">Accelerating ratchet trill</option>
+                <option value="trill" selected>Accelerating ratchet trill</option>
                 <option value="riser">Stepped riser</option>
                 <option value="stutter">Stutter gate</option>
+                <option value="pump">Sidechain pump</option>
               </select>
             </label>
 
@@ -210,8 +210,53 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
               <span class="sp-field-top"><span>Smoothing</span><output data-mseg-out="smooth">0.25</output></span>
               <input type="range" min="0" max="1" step="0.05" value="0.25" data-mseg-ctl="smooth">
             </label>
+
+            <label class="sp-field wide" data-only-mode="envelope" hidden>
+              <span class="sp-field-top"><span>Gate floor (cut room noise)</span><output data-mseg-out="gate">0.08</output></span>
+              <input type="range" min="0" max="0.6" step="0.02" value="0.08" data-mseg-ctl="gate">
+            </label>
           </div>
         </div>
+
+        <section class="sp-morph-panel" aria-labelledby="sp-morph-h">
+          <div class="sp-morph-head">
+            <div>
+              <h2 id="sp-morph-h" class="sp-morph-title">Zebra 3 Morph Set (multi-slot)</h2>
+              <p class="sp-note" style="margin:0">Generate 3–7 evolving curves to paste into Zebra 3’s MSEG timeline slots, then sweep Zebra’s Morph knob.</p>
+            </div>
+            <div class="sp-row">
+              <label class="sp-check">
+                <span>Slots</span>
+                <select data-morph-slots aria-label="Number of Zebra 3 morph slots">
+                  <option value="3">3 slots</option>
+                  <option value="4" selected>4 slots</option>
+                  <option value="5">5 slots</option>
+                  <option value="7">7 slots</option>
+                </select>
+              </label>
+              <label class="sp-check" data-only-mode="envelope" hidden>
+                <span>Audio morph</span>
+                <select data-morph-audio-axis aria-label="Audio morph axis">
+                  <option value="slices" selected>Consecutive slices</option>
+                  <option value="detail">Macro → micro detail</option>
+                </select>
+              </label>
+              <button type="button" class="sp-btn solid" data-morph-generate>Build morph set</button>
+            </div>
+          </div>
+
+          <div class="sp-morph-body" data-morph-body hidden>
+            <div class="sp-row sp-morph-scrub-row">
+              <label class="sp-wt-scrubber">
+                <span class="sp-field-top"><span>Audition Morph sweep</span><output data-morph-pos-out>Slot 1</output></span>
+                <input type="range" min="0" max="1" step="0.01" value="0" data-morph-pos aria-label="Audition morph position across generated Zebra 3 slots">
+              </label>
+              <button type="button" class="sp-btn" data-morph-clear>Close set</button>
+            </div>
+            <div class="sp-kf-strip" data-morph-strip></div>
+            <p class="sp-note" style="margin:0">Paste each slot in order into Zebra 3’s MSEG curve slots (right-click → Paste), then modulate MSEG Morph.</p>
+          </div>
+        </section>
 
         <details class="sp-details">
           <summary>Inspect generated Zebra 3 SVG</summary>

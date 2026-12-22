@@ -4,7 +4,14 @@ import {
   fitWaveformToBezier, float32ToHex, hexToFloat32, parseSvgToSegments, parseUheBezierToSegments,
   parseZebraCurve, sampleSegments, serializeUheBezier, serializeZebraSvg, waveformMatchPercent,
 } from './svg.js';
-import { MSEG_STARTERS, euclideanPattern, extractAudioEnvelope, generateMseg } from './mseg.js';
+import {
+  MSEG_STARTERS,
+  euclideanPattern,
+  extractAudioEnvelope,
+  generateMseg,
+  generateMsegMorphSet,
+  morphSampledCurves,
+} from './mseg.js';
 import {
   FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildBatchExportZip,
   buildDemoZebraWavFrames, encodeBitwigWt, encodeWav32Float, evaluateUhmScript,
@@ -279,4 +286,53 @@ test('buildBatchExportZip batch-converts multiple tables with prep toggles into 
   assert.equal(names.filter((n) => n.includes('/Bitwig/') && n.endsWith('-30f.wt')).length, 2, '16f ping-pong -> 30f Bitwig .wt');
   assert.equal(names.filter((n) => n.includes('/Hive2/') && n.endsWith('.uhm')).length, 2);
   assert.ok(names.includes('wavetable-batch/README.txt'));
+});
+
+test('extractAudioEnvelope gate floor cuts low-level noise cleanly to zero', () => {
+  const sr = 48000;
+  const samples = new Float32Array(sr);
+  for (let i = 0; i < sr; i += 1) {
+    // Loud burst in first quarter, quiet 10% room hum in last half
+    const amp = i < sr / 4 ? 1.0 : 0.1;
+    samples[i] = amp * Math.sin(2 * Math.PI * 220 * (i / sr));
+  }
+  const unGated = extractAudioEnvelope(samples, sr, { beats: 4, maxAnchors: 16, gate: 0 });
+  const gated = extractAudioEnvelope(samples, sr, { beats: 4, maxAnchors: 16, gate: 0.2 });
+  assert.ok(unGated.envelope[200] > 0.05, 'ungated tail retains room hum');
+  assert.equal(gated.envelope[200], 0, 'gated tail drops cleanly to zero');
+  assert.ok(gated.envelope[10] > 0.85, 'gated peak remains loud');
+});
+
+test('generateMsegMorphSet produces multi-slot Zebra 3 SVG + native Bezier morph sets', () => {
+  for (const mode of ['bounce', 'euclidean', 'polyrhythm', 'ratchet']) {
+    const set = generateMsegMorphSet({ mode, beats: 4 }, { slots: 5 });
+    assert.equal(set.length, 5, `${mode} slot count`);
+    assert.equal(set[0].slotIndex, 1);
+    assert.equal(set[4].slotIndex, 5);
+    for (const slot of set) {
+      assert.match(slot.svg, /<g id="Curve">/);
+      assert.match(slot.uhe, /\/\/ u-he Bezier Curve/);
+      assert.equal(slot.sampled.length, 256);
+    }
+    assert.notEqual(set[0].svg, set[4].svg, `${mode} evolves from first to last slot`);
+  }
+
+  // Audio envelope morph set (slices + detail)
+  const sr = 48000;
+  const samples = new Float32Array(sr * 2);
+  for (let i = 0; i < samples.length; i += 1) {
+    const env = i < sr ? Math.exp(-6 * (i / sr)) : Math.exp(-2 * ((i - sr) / sr));
+    samples[i] = env * Math.sin(2 * Math.PI * 180 * (i / sr));
+  }
+  const slices = generateMsegMorphSet({ mode: 'envelope', beats: 4 }, { slots: 4, audioSamples: samples, audioRate: sr, audioAxis: 'slices' });
+  assert.equal(slices.length, 4);
+  assert.equal(slices[0].label, 'Slice 1/4');
+  const detail = generateMsegMorphSet({ mode: 'envelope', beats: 4 }, { slots: 3, audioSamples: samples, audioRate: sr, audioAxis: 'detail' });
+  assert.equal(detail.length, 3);
+  assert.equal(detail[0].label, '0% detail');
+  assert.equal(detail[2].label, '100% detail');
+
+  const mid = morphSampledCurves([new Float32Array([0, 0]), new Float32Array([1, 0.5])], 0.5);
+  assert.ok(Math.abs(mid[0] - 0.5) < 1e-6);
+  assert.ok(Math.abs(mid[1] - 0.25) < 1e-6);
 });
