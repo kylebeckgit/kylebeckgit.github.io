@@ -3,6 +3,7 @@
 
 import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS, extractAudioEnvelope, generateMseg } from './mseg.js';
 import { sampleSegments } from './svg.js';
+import { mountAudioSourcePanel } from '../audio-source/panel.js';
 
 function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -104,9 +105,9 @@ export function mountSplineStudio(app) {
           smooth: msegState.smooth,
         });
       } else {
-        // Fallback placeholder curve until audio is dropped
+        // Fallback placeholder curve until audio is dropped or generated
         msegState.result = generateMseg({ ...msegState, mode: 'euclidean' });
-        msegState.result.summary = 'Drop an audio file or record mic to extract an envelope';
+        msegState.result.summary = 'Drop an audio file, record mic, or generate a Lyria 4 groove to extract an envelope';
       }
     } else {
       msegState.result = generateMseg(msegState);
@@ -459,8 +460,58 @@ export function mountSplineStudio(app) {
   msegPlayBtn?.addEventListener('click', startMsegAudition);
   msegStopBtn?.addEventListener('click', stopMsegAudition);
 
-  // Audio envelope file & mic input
-  async function loadEnvelopeAudio(file) {
+  // Audio envelope Lyria 4 + local file + Unified Source Tray + mic input
+  const splineAudioEl = q('[data-spline-audio-source]');
+  const spHost = window.location.hostname;
+  const spLocal = spHost === 'localhost' || spHost === '127.0.0.1';
+  const spApiBase = (app.dataset.api || (spLocal ? 'http://127.0.0.1:8788' : '')).replace(/\/$/, '');
+  const spMembersApi = (app.dataset.members || 'https://members.kyle-beck.com').replace(/\/$/, '');
+
+  const splineSource = splineAudioEl
+    ? mountAudioSourcePanel(splineAudioEl, {
+      target: 'groove',
+      toolId: 'spline',
+      apiBase: spApiBase,
+      membersApi: spMembersApi,
+      defaultSliceSec: 2.0,
+      minSliceSec: 0.35,
+      maxSliceSec: 8,
+      getBpm: () => msegState.bpm,
+      resynthLabel: 'Extract MSEG envelope',
+      reimaginePlaceholder: 'Reimagine this groove with Lyria 4, e.g. crisp tabla & woodblock polyrhythm with dry gaps...',
+      chips: [
+        { label: 'Swung woodblock 120', prompt: 'Dry close-mic woodblock and rimshot polyrhythmic groove at 120 BPM with crisp silent gaps and strong accents' },
+        { label: 'Tabla polyrhythm', prompt: 'Solo dry tabla percussion groove with alternating muted slaps and open resonant strikes, clear transient spaces' },
+        { label: 'Shaker ghost groove', prompt: 'Tight 16th-note shaker and hi-hat groove with swung ghost accents and sharp dynamics, dry studio mic' },
+        { label: 'Sidechain tape swell', prompt: 'Pumping 4-on-the-floor rhythmic analog chord swell with deep sidechain ducking and crisp release' },
+        { label: 'Glitch stutter hits', prompt: 'Sparse modular glitch percussion hits, short micro-ratchets and dry clicks with clean silent valleys' },
+      ],
+      refineChips: [
+        { label: 'Isolate percussion', stem: 'drums and percussion' },
+        { label: 'Isolate shaker / hats', stem: 'hi-hat and shaker percussion' },
+        { label: 'Sharper transients', prompt: 'Make transients sharper and drier with tighter silent gaps between hits' },
+        { label: 'More syncopation', prompt: 'Add more swung syncopation and ghost-note accent contrast' },
+      ],
+      onResynthesize(slice) {
+        msegState.audioSamples = slice.samples;
+        msegState.audioRate = slice.sampleRate;
+        if (msegState.mode !== 'envelope') {
+          msegState.mode = 'envelope';
+          syncModeVisibility();
+        }
+        recomputeMseg();
+        if (msegStatus) {
+          msegStatus.textContent = `Extracted MSEG envelope from "${slice.title}" (${slice.startSec.toFixed(2)}s–${slice.endSec.toFixed(2)}s).`;
+        }
+      },
+      onTrayAutoLoad() {
+        msegState.mode = 'envelope';
+        syncModeVisibility();
+      },
+    })
+    : null;
+
+  async function loadEnvelopeAudio(file, titleOverride = '') {
     if (!file) return;
     try {
       const ctx = await getAudio();
@@ -473,24 +524,24 @@ export function mountSplineStudio(app) {
       } else {
         mono.set(ch0);
       }
-      msegState.audioSamples = mono;
-      msegState.audioRate = buf.sampleRate;
-      if (msegStatus) msegStatus.textContent = `Extracted envelope from ${file.name} (${(buf.duration).toFixed(2)} s).`;
-      recomputeMseg();
+      if (splineSource) {
+        splineSource.loadDecodedAudio({
+          samples: mono,
+          sampleRate: buf.sampleRate,
+          title: titleOverride || file.name.replace(/\.[^.]+$/, ''),
+          sourceKind: 'file',
+          interactionId: '',
+        });
+      } else {
+        msegState.audioSamples = mono;
+        msegState.audioRate = buf.sampleRate;
+        if (msegStatus) msegStatus.textContent = `Extracted envelope from ${file.name} (${(buf.duration).toFixed(2)} s).`;
+        recomputeMseg();
+      }
     } catch (err) {
       if (msegStatus) msegStatus.textContent = err?.message || 'Could not decode that audio file.';
     }
   }
-  const envFile = q('[data-mseg-file]');
-  envFile?.addEventListener('change', () => loadEnvelopeAudio(envFile.files?.[0]));
-  const envDrop = q('[data-mseg-drop]');
-  envDrop?.addEventListener('dragover', (e) => { e.preventDefault(); envDrop.classList.add('is-over'); });
-  envDrop?.addEventListener('dragleave', () => envDrop.classList.remove('is-over'));
-  envDrop?.addEventListener('drop', (e) => {
-    e.preventDefault();
-    envDrop.classList.remove('is-over');
-    loadEnvelopeAudio(e.dataTransfer?.files?.[0]);
-  });
 
   const envMicStart = q('[data-mseg-mic-start]');
   const envMicStop = q('[data-mseg-mic-stop]');
@@ -521,7 +572,7 @@ export function mountSplineStudio(app) {
       rec.ondataavailable = (ev) => { if (ev.data?.size) msegState.micChunks.push(ev.data); };
       rec.onstop = () => {
         const blob = new Blob(msegState.micChunks, { type: rec.mimeType || 'audio/webm' });
-        if (blob.size) loadEnvelopeAudio(new File([blob], 'mic-envelope.webm', { type: blob.type }));
+        if (blob.size) loadEnvelopeAudio(new File([blob], 'mic-envelope.webm', { type: blob.type }), 'Mic recording');
       };
       rec.start();
       envMicStart.disabled = true;

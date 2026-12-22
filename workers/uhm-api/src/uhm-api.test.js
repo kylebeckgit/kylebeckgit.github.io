@@ -286,3 +286,87 @@ test('POST /lyria supports previousInteractionId iterative edits and separate da
   assert.equal(parsed.audioBase64, 'QUJD');
   assert.equal(parsed.mimeType, 'audio/mpeg');
 });
+
+test('POST /lyria supports groove target with BPM, instrumental audio references, and single-stem isolation', async () => {
+  const tok = await memberToken();
+  const seen = [];
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes('/customers/')) {
+      return new Response(JSON.stringify({
+        id: 'cus_42',
+        active_subscriptions: [{ id: 'sub_1', product_id: SITE_MEMBER_PRODUCT_IDS[0], status: 'active' }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.endsWith('/v1beta/interactions') && init.method === 'POST') {
+      seen.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ id: `inter_${seen.length}`, status: 'in_progress' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const ledger = memoryLedger();
+
+  // 1) Groove target + BPM
+  const grooveRes = await handle(lyriaPost({
+    prompt: 'dry woodblock polyrhythm',
+    target: 'groove',
+    bpm: 124,
+    memberToken: tok,
+  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(grooveRes.status, 202);
+  assert.equal(typeof seen[0].input, 'string');
+  assert.match(seen[0].input, /MSEG modulation envelope/i);
+  assert.match(seen[0].input, /124 BPM/);
+
+  // 2) Instrumental audio reference (multimodal input array)
+  const refB64 = Buffer.from('RIFFtestwavpayload').toString('base64');
+  const refRes = await handle(lyriaPost({
+    prompt: 'reimagine on bowed glass',
+    target: 'wavetable',
+    referenceAudioBase64: refB64,
+    referenceMimeType: 'audio/x-wav',
+    memberToken: tok,
+  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(refRes.status, 202);
+  assert.ok(Array.isArray(seen[1].input));
+  assert.equal(seen[1].input[0].type, 'audio');
+  assert.equal(seen[1].input[0].mime_type, 'audio/wav');
+  assert.equal(seen[1].input[0].data, refB64);
+  assert.equal(seen[1].input[1].type, 'text');
+  assert.match(seen[1].input[1].text, /reimagined|reimagining/i);
+
+  // 3) Single-stem isolation with empty prompt + previousInteractionId
+  const stemRes = await handle(lyriaPost({
+    prompt: '',
+    target: 'groove',
+    stem: 'drums and percussion',
+    previousInteractionId: 'inter_1',
+    memberToken: tok,
+  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(stemRes.status, 202);
+  assert.equal(seen[2].previous_interaction_id, 'inter_1');
+  assert.match(seen[2].input, /Isolate only the drums and percussion stem/i);
+
+  // 4) Reject unsupported MIME type
+  const badMime = await handle(lyriaPost({
+    prompt: 'glass bell',
+    referenceAudioBase64: refB64,
+    referenceMimeType: 'video/mp4',
+    memberToken: tok,
+  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(badMime.status, 400);
+  assert.equal((await badMime.json()).error, 'bad_reference_mime');
+
+  // 5) /config exposes new Lyria capabilities
+  const cfgRes = await handle(new Request('https://uhm-api.kyle-beck.com/config', {
+    headers: { Origin: 'https://kyle-beck.com' },
+  }), { env: ENV, cfg: CFG, ledger });
+  const cfgBody = await cfgRes.json();
+  assert.ok(cfgBody.lyria.capabilities.includes('audio_reference'));
+  assert.ok(cfgBody.lyria.capabilities.includes('stem_isolation'));
+  assert.ok(cfgBody.lyria.capabilities.includes('groove'));
+});

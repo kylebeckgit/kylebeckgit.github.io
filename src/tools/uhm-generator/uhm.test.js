@@ -429,6 +429,9 @@ test('the generator UI keeps member unlock cleanup, voice cleanup, linear crossf
   assert.match(ui, /const gainA = 1 - t;/);
   assert.match(ui, /setPointerCapture/);
   assert.ok(!ui.includes('blended with a saw'), 'wavefold-pwm note updated from saw to triangle');
+  const syncBlock = ui.match(/function syncControls\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
+  assert.ok(syncBlock.length > 0, 'found syncControls');
+  assert.ok(!syncBlock.includes('addEventListener'), 'syncControls must never attach duplicate event listeners');
 });
 
 test('encodeWavetableWav emits a 32-bit float 48 kHz mono WAV matching rendered frames', () => {

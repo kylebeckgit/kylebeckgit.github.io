@@ -94,6 +94,7 @@ const more = moreObjects();
           <button type="button" class="btn" data-asrc-next>Next slice</button>
           <label class="asrc-auto-label"><input type="checkbox" data-asrc-auto checked> Auto-resynthesize on scrub</label>
           <span class="asrc-spacer"></span>
+          <button type="button" class="btn" data-modal-asrc-pair title="Extract the attack transient as exciter and the resonant decay tail as the modal body">Pair attack exciter + tail body</button>
           <button type="button" class="btn" data-modal-asrc-exciter>Use slice as exciter</button>
           <button type="button" class="btn solid" data-asrc-resynth>Resynthesize to modal</button>
         </div>
@@ -1116,6 +1117,7 @@ const more = moreObjects();
   import { keyboardOctave, STRIP_LOW } from '../../../tools/modal-preview/octave-state.js';
   import { mountPluginShell } from '../../../tools/modal-preview/plugin-ui.js';
   import { mountAudioSourcePanel } from '../../../tools/audio-source/panel.js';
+  import { splitAttackAndTail } from '../../../tools/audio-source/resynth.js';
 
   const app = document.getElementById('modal-app');
   const designer = mount(app.querySelector('[data-tool="designer"]'));
@@ -1234,22 +1236,35 @@ const more = moreObjects();
     const resultEl = audioDrawer.querySelector('[data-modal-asrc-result]');
     const octButtons = [...audioDrawer.querySelectorAll('[data-modal-asrc-oct]')];
     const exciterBtn = audioDrawer.querySelector('[data-modal-asrc-exciter]');
+    const pairBtn = audioDrawer.querySelector('[data-modal-asrc-pair]');
     let lastSlice = null;
 
     const modalSource = mountAudioSourcePanel(audioDrawer, {
       target: 'modal',
+      toolId: 'modal',
       apiBase: modalApiBase,
       membersApi: modalMembersApi,
       defaultSliceSec: 3.5,
       minSliceSec: 0.35,
       maxSliceSec: 12,
       resynthLabel: 'Resynthesize to modal',
+      reimaginePlaceholder: 'Reimagine this slice with Lyria 4, e.g. struck bronze singing bowl or prepared piano wire...',
+      onTrayAutoLoad() {
+        setAudioDrawerOpen(true);
+      },
       chips: [
         { label: 'Bowed bronze bell', prompt: 'Bowed bronze temple bell struck softly with long shimmering inharmonic overtones' },
         { label: 'Frozen glass bowl', prompt: 'Thick crystal glass singing bowl struck gently with wooden mallet, pure ringing sustain' },
         { label: 'Prepared piano wire', prompt: 'Prepared grand piano low string plucked with metal bolt resting on wire, resonant metallic decay' },
         { label: 'Ceramic vessel strike', prompt: 'Hollow handmade stoneware ceramic drum and vessel struck softly, woody hollow resonance' },
         { label: 'Tensioned steel spring', prompt: 'Large coiled steel spring plucked and bowed in a dry studio, sci-fi metallic partials' },
+      ],
+      refineChips: [
+        { label: 'Longer decay', prompt: 'Extend the natural ringing decay tail with clearer upper partials' },
+        { label: 'More inharmonic', prompt: 'Make the resonance more metallic and inharmonic like a bell or gong' },
+        { label: 'Woodier body', prompt: 'Make the resonance warmer, drier, and woodier like a marimba or hollow vessel' },
+        { label: 'Drier strike', prompt: 'Remove room reverb and sharpen the close-mic physical attack transient' },
+        { label: 'Isolate struck layer', stem: 'struck percussion and resonant body' },
       ],
       onResynthesize(slice) {
         lastSlice = slice;
@@ -1298,6 +1313,29 @@ const more = moreObjects();
         if (resultEl) resultEl.textContent = `Loaded ${secs.toFixed(1)}s slice as the Designer exciter file. Play the keys below.`;
       } catch (err) {
         if (resultEl) resultEl.textContent = err?.message || 'Could not load slice as exciter.';
+      }
+    });
+    pairBtn?.addEventListener('click', async () => {
+      if (!lastSlice) return;
+      try {
+        const split = splitAttackAndTail(lastSlice.samples, lastSlice.sampleRate);
+        await designer.setExciterSamples(split.exciterSamples, split.sampleRate);
+        const res = designer.analyzeAudioSlice({
+          samples: split.tailSamples,
+          sampleRate: split.sampleRate,
+          title: `${lastSlice.title} (paired)`,
+          fundamental: rootInput?.value || '',
+          thresholdDb: Number(threshInput?.value || 40),
+          maxPartials: Number(maxInput?.value || 64),
+        });
+        if (activeTool() !== 'designer') showTool('designer');
+        for (const b of octButtons) b.disabled = false;
+        if (resultEl) {
+          const noteStr = res.note ? `${res.note} (${Math.round(res.fundamental)} Hz)` : `${Math.round(res.fundamental)} Hz`;
+          resultEl.textContent = `Paired ${Math.round(split.exciterMs)}ms attack exciter + ${res.partials.length} tail partials (Root ${noteStr}). Play the keys below!`;
+        }
+      } catch (err) {
+        if (resultEl) resultEl.textContent = err?.message || 'Could not pair attack exciter and tail body.';
       }
     });
   }

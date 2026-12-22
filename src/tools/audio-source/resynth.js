@@ -413,6 +413,209 @@ export function base64ToArrayBuffer(base64) {
   return bytes.buffer;
 }
 
+export function arrayBufferToBase64(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(bytes.length, i + chunkSize));
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Downsample mono samples (if above targetSampleRate), enforce Lyria 4's
+ * 3-second minimum duration and compact max duration, normalize peak, and
+ * encode as a clean 16-bit PCM mono WAV ArrayBuffer for audio-reference uploads.
+ */
+export function encodePcm16MonoWav(samples, sampleRate, {
+  targetSampleRate = 24000,
+  minDurationSec = 3.2,
+  maxDurationSec = 18,
+} = {}) {
+  if (!samples?.length || !(sampleRate > 0)) {
+    throw new Error('Audio reference is empty.');
+  }
+  const outRate = Math.min(Math.round(sampleRate), Math.max(8000, Math.round(targetSampleRate)));
+  const maxInSamples = Math.min(samples.length, Math.floor(sampleRate * maxDurationSec));
+  const resampledLen = Math.max(1, Math.round((maxInSamples * outRate) / sampleRate));
+  const minSamples = Math.ceil(outRate * Math.max(0, minDurationSec));
+  const finalLen = Math.max(resampledLen, minSamples);
+
+  const mono = new Float32Array(finalLen);
+  const ratio = maxInSamples / resampledLen;
+  let peak = 0;
+  for (let i = 0; i < resampledLen; i += 1) {
+    const pos = i * ratio;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(maxInSamples - 1, i0 + 1);
+    const frac = pos - i0;
+    const v = samples[i0] * (1 - frac) + samples[i1] * frac;
+    mono[i] = v;
+    const a = Math.abs(v);
+    if (a > peak) peak = a;
+  }
+  if (!(peak > 1e-5)) {
+    throw new Error('That audio slice is silent. Select a louder region first.');
+  }
+
+  // If shorter than Lyria 4's 3-second minimum, smoothly tile with short crossfade
+  // so harmonic/rhythmic character stays continuous across the reference window.
+  if (resampledLen < finalLen) {
+    const fade = Math.min(Math.floor(outRate * 0.04), Math.floor(resampledLen / 4));
+    for (let i = resampledLen; i < finalLen; i += 1) {
+      const srcIdx = i % resampledLen;
+      let v = mono[srcIdx];
+      if (fade > 0 && srcIdx < fade) {
+        const w = srcIdx / fade;
+        const prevIdx = resampledLen - fade + srcIdx;
+        v = mono[prevIdx] * (1 - w) + v * w;
+      }
+      mono[i] = v;
+    }
+  }
+
+  const gain = peak > 0.92 ? (0.92 / peak) : (peak < 0.25 ? (0.8 / peak) : 1);
+  const dataBytes = finalLen * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i += 1) view.setUint8(off + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, outRate, true);
+  view.setUint32(28, outRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  let off = 44;
+  for (let i = 0; i < finalLen; i += 1) {
+    const s = clamp(mono[i] * gain, -1, 1);
+    view.setInt16(off, s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff), true);
+    off += 2;
+  }
+
+  return {
+    buffer: buf,
+    sampleRate: outRate,
+    duration: finalLen / outRate,
+    mimeType: 'audio/wav',
+  };
+}
+
+/**
+ * Render an offline 4-second dry morphing sweep from wavetable frames (N x 2048)
+ * so users can feed their own Hive 2 / Tonverk wavetable straight into Lyria 4
+ * as an instrumental audio reference.
+ */
+export function renderWavetableReferenceClip(frames, {
+  sampleRate = 24000,
+  durationSec = 4.0,
+  baseHz = 130.8128,
+} = {}) {
+  if (!Array.isArray(frames) || !frames.length) {
+    throw new Error('No wavetable frames to render.');
+  }
+  const nFrames = frames.length;
+  const frameLen = frames[0]?.length || FRAME_SIZE;
+  const total = Math.max(Math.ceil(sampleRate * 3.2), Math.round(sampleRate * durationSec));
+  const out = new Float32Array(total);
+  const fade = Math.min(Math.floor(sampleRate * 0.03), Math.floor(total / 8));
+  let phase = 0;
+  const phaseInc = baseHz / sampleRate;
+
+  for (let i = 0; i < total; i += 1) {
+    const t = i / Math.max(1, total - 1);
+    const fPos = t * (nFrames - 1);
+    const f0 = Math.floor(fPos);
+    const f1 = Math.min(nFrames - 1, f0 + 1);
+    const fMix = fPos - f0;
+
+    const idx = phase * frameLen;
+    const s0 = Math.floor(idx) % frameLen;
+    const s1 = (s0 + 1) % frameLen;
+    const sMix = idx - Math.floor(idx);
+
+    const a = frames[f0][s0] * (1 - sMix) + frames[f0][s1] * sMix;
+    const b = frames[f1][s0] * (1 - sMix) + frames[f1][s1] * sMix;
+    let v = a * (1 - fMix) + b * fMix;
+
+    if (i < fade) v *= i / fade;
+    else if (i > total - fade) v *= (total - i) / fade;
+
+    out[i] = v * 0.85;
+    phase += phaseInc;
+    if (phase >= 1) phase -= 1;
+  }
+
+  return { samples: out, sampleRate, duration: total / sampleRate };
+}
+
+/**
+ * Split a struck/plucked audio slice into a crisp attack transient (for modal
+ * exciter playback) and the resonant sustain/decay tail (for modal body analysis).
+ */
+export function splitAttackAndTail(samples, sampleRate, {
+  attackMs = 75,
+  tailOffsetMs = 35,
+} = {}) {
+  if (!samples?.length || !(sampleRate > 0)) {
+    throw new Error('Audio slice is empty.');
+  }
+  // Find strongest onset in the first 45% of the slice
+  const searchEnd = Math.max(1, Math.min(samples.length, Math.floor(samples.length * 0.45)));
+  let peakIdx = 0;
+  let peakVal = 0;
+  for (let i = 0; i < searchEnd; i += 1) {
+    const a = Math.abs(samples[i]);
+    if (a > peakVal) {
+      peakVal = a;
+      peakIdx = i;
+    }
+  }
+  if (!(peakVal > 1e-5)) {
+    throw new Error('That audio slice is silent. Scrub to a louder strike first.');
+  }
+
+  // Walk slightly backward from peak to catch true transient start
+  const preSamples = Math.floor((sampleRate * 8) / 1000);
+  const onsetIdx = Math.max(0, peakIdx - preSamples);
+  const attackLen = Math.min(samples.length - onsetIdx, Math.max(256, Math.round((sampleRate * attackMs) / 1000)));
+  const exciter = new Float32Array(attackLen);
+  const fadeOut = Math.min(Math.floor(attackLen * 0.35), Math.floor((sampleRate * 15) / 1000));
+  for (let i = 0; i < attackLen; i += 1) {
+    let w = 1;
+    if (fadeOut > 0 && i >= attackLen - fadeOut) {
+      w = (attackLen - i) / fadeOut;
+    }
+    exciter[i] = samples[onsetIdx + i] * w;
+  }
+
+  const tailStart = Math.min(
+    Math.max(0, samples.length - Math.min(samples.length, Math.floor(sampleRate * 0.2))),
+    onsetIdx + Math.round((sampleRate * tailOffsetMs) / 1000),
+  );
+  const tail = samples.subarray(tailStart);
+
+  return {
+    exciterSamples: exciter,
+    exciterMs: (exciter.length / sampleRate) * 1000,
+    tailSamples: tail.length >= 1024 ? tail : samples,
+    tailStartSec: tailStart / sampleRate,
+    sampleRate,
+  };
+}
+
 export function mixAudioBufferToMono(audioBuffer) {
   const length = audioBuffer.length;
   const channels = audioBuffer.numberOfChannels;

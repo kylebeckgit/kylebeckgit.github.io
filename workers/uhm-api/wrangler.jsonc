@@ -25,5 +25,9 @@
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["UhmLedger"] }
-  ]
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  }
 }

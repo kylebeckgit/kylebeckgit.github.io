@@ -9,27 +9,115 @@
 
 export const DEFAULT_LYRIA_MODEL = 'lyria-4';
 export const DEFAULT_GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+export const VALID_TARGETS = new Set(['wavetable', 'modal', 'groove', 'formant', 'chain']);
+export const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/ogg',
+  'audio/flac',
+  'audio/m4a',
+  'audio/mp4',
+  'audio/aac',
+  'audio/webm',
+]);
+export const MAX_REFERENCE_AUDIO_B64 = 8_000_000; // ~6 MB binary audio (comfortably under Gemini 20 MB inline limit)
+
 const INTERACTION_ID_RE = /^[A-Za-z0-9._-]{4,160}$/;
+const STEM_RE = /^[a-zA-Z0-9 /+_-]{2,40}$/;
 
 export function isValidInteractionId(id) {
   return typeof id === 'string' && INTERACTION_ID_RE.test(id);
 }
 
-export function buildSourcePrompt(prompt, target = 'wavetable', { isEdit = false } = {}) {
+export function normalizeTarget(target) {
+  const t = String(target || '').trim().toLowerCase();
+  return VALID_TARGETS.has(t) ? t : 'wavetable';
+}
+
+export function normalizeAudioMime(mime) {
+  const m = String(mime || '').trim().toLowerCase().split(';')[0].trim();
+  if (m === 'audio/x-wav' || m === 'audio/wave') return 'audio/wav';
+  if (m === 'audio/mp4') return 'audio/m4a';
+  return ALLOWED_AUDIO_MIMES.has(m) ? m : '';
+}
+
+export function normalizeStem(stem) {
+  const s = String(stem || '').trim().replace(/\s+/g, ' ');
+  return STEM_RE.test(s) ? s : '';
+}
+
+export function normalizeBpm(bpm) {
+  const n = Math.round(Number(bpm));
+  return Number.isFinite(n) && n >= 40 && n <= 240 ? n : null;
+}
+
+export function buildSourcePrompt(prompt, target = 'wavetable', {
+  isEdit = false,
+  hasReference = false,
+  stem = '',
+  bpm = null,
+} = {}) {
   const clean = String(prompt || '').trim().replace(/\s+/g, ' ').slice(0, 500);
+  const cleanStem = normalizeStem(stem);
+  const cleanBpm = normalizeBpm(bpm);
+  const resolvedTarget = normalizeTarget(target);
+
+  if (cleanStem) {
+    const extra = clean ? ` ${clean}.` : '';
+    return [
+      `Isolate only the ${cleanStem} stem from the audio.`,
+      'Mute and remove all other instruments so only that single clean, dry stem remains with clear dynamics and transients.',
+      extra,
+    ].join(' ').trim();
+  }
+
   if (isEdit) {
     return `${clean}. Keep the recording focused, clean, and useful as raw synthesis source material.`;
   }
-  if (target === 'modal') {
+
+  const refLead = hasReference
+    ? 'Use the attached instrumental audio as a harmonic, rhythmic, and timbral reference, reimagining it into a'
+    : 'Solo';
+
+  if (resolvedTarget === 'groove') {
+    const tempoHint = cleanBpm ? ` Steady ${cleanBpm} BPM.` : '';
     return [
-      `Solo acoustic or physical sound-design recording for modal resynthesis: ${clean}.`,
+      `${hasReference ? `${refLead} crisp rhythmic studio groove` : 'Rhythmic percussive studio pattern'} for MSEG modulation envelope extraction: ${clean}.${tempoHint}`,
+      'Clean dry studio capture with sharp transients, clear silence/valleys between hits, strong accent contrast, and tight groove timing.',
+      'Minimal reverb tail, no muddy pads or washed-out ambience.',
+    ].join(' ');
+  }
+
+  if (resolvedTarget === 'formant') {
+    return [
+      `${refLead} sustained vocal or choir formant drone for wavetable resynthesis: ${clean}.`,
+      'Steady pitch with smooth vowel transitions (oo, oh, ah, eh, ee) and expressive harmonic formant sweeps over 45 seconds.',
+      'Clean dry studio capture, no drums, no percussion beat, no chord changes.',
+    ].join(' ');
+  }
+
+  if (resolvedTarget === 'chain') {
+    return [
+      `${refLead} sparse percussive and sound-design one-shot session for hardware sample-chain slicing: ${clean}.`,
+      'Cohesive single acoustic space with distinct individual strikes and clean silent gaps between each hit so transients slice cleanly.',
+      'No continuous pad, no backing loop, dry close-mic studio capture.',
+    ].join(' ');
+  }
+
+  if (resolvedTarget === 'modal') {
+    return [
+      `${refLead} acoustic or physical sound-design recording for modal resynthesis: ${clean}.`,
       'Clean dry studio capture with distinct struck, plucked, or bowed resonances, clear natural decay tails,',
       'brief space between strikes or slowly evolving resonant overtones.',
       'No drums, no backing beat, no chord progression, no vocals unless explicitly requested.',
     ].join(' ');
   }
+
   return [
-    `Solo sustained sound-design texture for wavetable resynthesis: ${clean}.`,
+    `${refLead} sustained sound-design texture for wavetable resynthesis: ${clean}.`,
     'Single evolving tonal drone or sustained pitch with rich harmonic movement and shifting timbres over 45 seconds.',
     'Clean studio capture, no drums, no percussion beat, no backing accompaniment.',
   ].join(' ');
@@ -102,7 +190,15 @@ function apiConfig(env = {}) {
   return { apiKey, model, base };
 }
 
-export async function startLyriaGeneration({ prompt, target = 'wavetable', previousInteractionId = '' }, env = {}, fetchImpl = fetch) {
+export async function startLyriaGeneration({
+  prompt = '',
+  target = 'wavetable',
+  previousInteractionId = '',
+  referenceAudioBase64 = '',
+  referenceMimeType = 'audio/wav',
+  stem = '',
+  bpm = null,
+}, env = {}, fetchImpl = fetch) {
   const { apiKey, model, base } = apiConfig(env);
   if (!apiKey) return { ok: false, statusCode: 503, error: 'lyria_not_configured', detail: 'Lyria 4 audio generation is not configured yet.' };
 
@@ -111,9 +207,37 @@ export async function startLyriaGeneration({ prompt, target = 'wavetable', previ
     return { ok: false, statusCode: 400, error: 'bad_interaction', detail: 'Invalid previous generation reference.' };
   }
 
+  const cleanRefB64 = String(referenceAudioBase64 || '').replace(/\s+/g, '');
+  const hasReference = cleanRefB64.length > 0;
+  let refMime = '';
+  if (hasReference) {
+    if (cleanRefB64.length > MAX_REFERENCE_AUDIO_B64) {
+      return { ok: false, statusCode: 413, error: 'reference_too_large', detail: 'Reference audio is too large. Trim your slice to under 20 seconds and try again.' };
+    }
+    if (!/^[A-Za-z0-9+/=]+$/.test(cleanRefB64)) {
+      return { ok: false, statusCode: 400, error: 'bad_reference', detail: 'Invalid reference audio encoding.' };
+    }
+    refMime = normalizeAudioMime(referenceMimeType);
+    if (!refMime) {
+      return { ok: false, statusCode: 400, error: 'bad_reference_mime', detail: 'Unsupported reference audio format. Use WAV or MP3.' };
+    }
+  }
+
+  const promptText = buildSourcePrompt(prompt, target, {
+    isEdit,
+    hasReference,
+    stem,
+    bpm,
+  });
+
   const body = {
     model,
-    input: buildSourcePrompt(prompt, target, { isEdit }),
+    input: hasReference
+      ? [
+        { type: 'audio', data: cleanRefB64, mime_type: refMime },
+        { type: 'text', text: promptText },
+      ]
+      : promptText,
     background: true,
     store: true,
   };

@@ -559,3 +559,51 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Shared Lyria 4 + local audio source panel inside Spline Studio */
+#spline-app .sp-audio-source {
+  margin-top: .75rem;
+  padding: .85rem .95rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--bg) 55%, var(--card));
+}
+#spline-app .sp-audio-source[hidden] {
+  display: none;
+}
+#spline-app .sp-audio-source button.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.35rem;
+  padding: .35rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: .88rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+#spline-app .sp-audio-source button.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#spline-app .sp-audio-source button.btn.solid {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+#spline-app .sp-audio-source button.btn.solid:hover:not(:disabled) {
+  background: var(--accent-hover, var(--accent));
+  color: #fff;
+}
+#spline-app .sp-audio-source button.btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+#spline-app .sp-head-meta a {
+  color: var(--accent);
+  font-weight: 600;
+}

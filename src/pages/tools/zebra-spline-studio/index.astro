@@ -1,6 +1,8 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import membership from '../../../data/membership.json';
 import '../../../tools/spline-studio/spline.css';
+import '../../../tools/audio-source/source.css';
 import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-studio/mseg.js';
 ---
 <Base
@@ -10,13 +12,13 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Zebra 3 Spline Studio</h1>
-  <p class="lede">Generate rhythmic MSEG curves and audio-traced envelopes, audition them live, and paste straight into u-he Zebra 3.</p>
+  <p class="lede">Generate rhythmic MSEG curves and audio-traced envelopes (from local audio, mic, or Lyria 4 grooves), audition them live, and paste straight into u-he Zebra 3.</p>
 
-  <div id="spline-app">
+  <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="sp-head">
       <div class="sp-head-meta">
         <span class="sp-head-title">MSEG &amp; curve generator</span>
-        <span class="sp-note" style="margin:0">Runs locally in this browser. Nothing is uploaded.</span>
+        <span class="sp-note" style="margin:0">Local files &amp; curves stay in your browser; Lyria 4 grooves unlock for <a href="/members/">members</a>.</span>
       </div>
       <div class="sp-head-links">
         <a class="sp-cross-link" href="/tools/wavetable-bridge/">Need wavetables? Open Wavetable Bridge →</a>
@@ -37,6 +39,53 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
           ))}
         </div>
         <p class="sp-note" data-mseg-mode-note>{MSEG_MODES[0].note}</p>
+
+        <section class="asrc-panel sp-audio-source" data-only-mode="envelope" data-spline-audio-source aria-labelledby="sp-asrc-h" hidden>
+          <div class="asrc-head">
+            <h2 id="sp-asrc-h">Generate groove &rarr; extract Zebra 3 MSEG</h2>
+            <span class="asrc-badge">Lyria 4 + local audio / mic</span>
+          </div>
+          <p class="asrc-note">Drop any drum loop or hit for free, record your mic, or generate a 45s rhythmic groove with Google Lyria 4 (<a href="/members/">members</a>), isolate a single percussion stem, and scrub any bar into a Zebra 3 MSEG curve.</p>
+          <div class="asrc-inputs">
+            <label class="visually-hidden" for="sp-asrc-prompt">Describe a rhythmic groove to generate with Lyria 4</label>
+            <textarea id="sp-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe a groove for envelope extraction, e.g. dry swung woodblock polyrhythm with sharp accents and silent gaps..."></textarea>
+            <div class="asrc-actions-col">
+              <div class="asrc-actions">
+                <button type="button" class="btn solid" data-asrc-generate>Generate groove (Lyria 4)</button>
+                <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
+              </div>
+              <div class="asrc-actions">
+                <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
+                <button type="button" class="btn" data-mseg-mic-start>Record mic</button>
+                <button type="button" class="btn" data-mseg-mic-stop disabled>Stop</button>
+              </div>
+            </div>
+          </div>
+          <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 groove starter prompts"></div>
+          <div class="asrc-refine-row" data-asrc-refine-row hidden>
+            <label class="visually-hidden" for="sp-asrc-refine">Refine or isolate a stem from the current Lyria 4 groove</label>
+            <input id="sp-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine groove or isolate a stem, e.g. sharper transients, remove bass, half-time feel...">
+            <button type="button" class="btn" data-asrc-refine-btn>Refine groove</button>
+          </div>
+          <div class="asrc-scrubber" data-asrc-scrubber hidden>
+            <div class="asrc-scrubber-top">
+              <span class="asrc-source-meta" data-asrc-meta></span>
+              <span class="asrc-slice-readout" data-asrc-readout></span>
+            </div>
+            <div class="asrc-wave-wrap">
+              <canvas class="asrc-wave" data-asrc-wave width="760" height="84" role="img" aria-label="Waveform scrubber. Drag the window to choose which groove slice to trace into a Zebra 3 MSEG."></canvas>
+            </div>
+            <div class="asrc-scrubber-bar">
+              <button type="button" class="btn" data-asrc-play aria-pressed="false">Play slice</button>
+              <button type="button" class="btn" data-asrc-prev>Prev slice</button>
+              <button type="button" class="btn" data-asrc-next>Next slice</button>
+              <label class="asrc-auto-label"><input type="checkbox" data-asrc-auto checked> Auto-trace on scrub</label>
+              <span class="asrc-spacer"></span>
+              <button type="button" class="btn solid" data-asrc-resynth>Extract MSEG envelope</button>
+            </div>
+          </div>
+          <p class="asrc-status" data-asrc-status role="status" aria-live="polite"></p>
+        </section>
 
         <div class="sp-grid">
           <div class="sp-canvas-wrap">
@@ -151,15 +200,6 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
               <span class="sp-field-top"><span>Floor level</span><output data-mseg-out="floor">{MSEG_DEFAULTS.floor.toFixed(2)}</output></span>
               <input type="range" min="0" max="0.5" step="0.05" value={MSEG_DEFAULTS.floor} data-mseg-ctl="floor">
             </label>
-
-            <div class="sp-field wide" data-only-mode="envelope" hidden>
-              <span>Audio source (drum loop, hit, voice)</span>
-              <div class="sp-drop" data-mseg-drop>
-                <label class="sp-btn solid">Choose audio file<input type="file" accept="audio/*" data-mseg-file hidden></label>
-                <button type="button" class="sp-btn" data-mseg-mic-start>Record mic</button>
-                <button type="button" class="sp-btn" data-mseg-mic-stop disabled>Stop</button>
-              </div>
-            </div>
 
             <label class="sp-field" data-only-mode="envelope" hidden>
               <span class="sp-field-top"><span>Max anchors</span><output data-mseg-out="maxAnchors">24</output></span>

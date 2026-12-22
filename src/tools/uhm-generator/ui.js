@@ -13,7 +13,7 @@ import {
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
-import { extractWavetableFromAudio } from '../audio-source/resynth.js';
+import { extractWavetableFromAudio, renderWavetableReferenceClip } from '../audio-source/resynth.js';
 import { encodeWavetableWav } from './dsp.js';
 import {
   MODIFIER_CONTROLS, MODIFIER_DEFAULTS, PAINTER_HARMONICS,
@@ -143,26 +143,7 @@ export function mount(root) {
     }
     const bodySelect = $('[data-mod-body]');
     if (bodySelect) bodySelect.value = mods.body || 'none';
-    for (const input of root.querySelectorAll('[data-mod]')) {
-    input.addEventListener('input', () => {
-      mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
-      scheduleModUpdate();
-    });
-    input.addEventListener('change', () => {
-      mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
-      applyModsOnly({ record: true });
-    });
-  }
-  $('[data-mod-body]')?.addEventListener('change', (e) => {
-    mods = normalizeModifiers({ ...mods, body: e.target.value || 'none' });
-    applyModsOnly({ record: true });
-  });
-  $('[data-mod-reset]')?.addEventListener('click', () => {
-    mods = normalizeModifiers(MODIFIER_DEFAULTS);
-    applyModsOnly({ record: true });
-    say('Modifiers reset');
-  });
-  for (const b of root.querySelectorAll('[data-mode]')) {
+    for (const b of root.querySelectorAll('[data-mode]')) {
       b.setAttribute('aria-pressed', String(!custom && b.dataset.mode === params.mode));
     }
     if (seedInput) {
@@ -516,19 +497,19 @@ export function mount(root) {
   // ---------- AI / Audio tab switch + Lyria 4 / Local Audio -> Wavetable ----------
   const aiTabs = [...root.querySelectorAll('[data-ai-tab]')];
   const aiPanes = [...root.querySelectorAll('[data-ai-pane]')];
+  function selectAiTab(targetTab) {
+    for (const t of aiTabs) {
+      const on = t.dataset.aiTab === targetTab;
+      t.setAttribute('aria-selected', String(on));
+      t.setAttribute('aria-pressed', String(on));
+    }
+    for (const pane of aiPanes) {
+      pane.hidden = pane.dataset.aiPane !== targetTab;
+    }
+    if (targetTab === 'paint') drawAllPaintCanvases();
+  }
   for (const tab of aiTabs) {
-    tab.addEventListener('click', () => {
-      const targetTab = tab.dataset.aiTab;
-      for (const t of aiTabs) {
-        const on = t.dataset.aiTab === targetTab;
-        t.setAttribute('aria-selected', String(on));
-        t.setAttribute('aria-pressed', String(on));
-      }
-      for (const pane of aiPanes) {
-        pane.hidden = pane.dataset.aiPane !== targetTab;
-      }
-      if (targetTab === 'paint') drawAllPaintCanvases();
-    });
+    tab.addEventListener('click', () => selectAiTab(tab.dataset.aiTab));
   }
 
   // ---------- 32-Partial Harmonic Painter (Start A -> End B) ----------
@@ -743,17 +724,37 @@ export function mount(root) {
 
     const uhmSource = mountAudioSourcePanel(audioPane, {
       target: 'wavetable',
+      toolId: 'uhm',
       apiBase: uhmApi,
       membersApi,
       defaultSliceSec: 4.0,
       minSliceSec: 0.4,
       maxSliceSec: 15,
       resynthLabel: 'Resynthesize wavetable',
+      captureSynthLabel: 'Capture synth → reference',
+      reimaginePlaceholder: 'Reimagine this slice with Lyria 4, e.g. played on bowed glass and warm analog brass...',
+      onCaptureSynth() {
+        if (!frames.length) throw new Error('No rendered wavetable frames yet.');
+        const clip = renderWavetableReferenceClip(frames, { sampleRate: 24000, durationSec: 4.0, baseHz: 130.8128 });
+        const title = custom?.title || `${modeName(params.mode)} wavetable`;
+        return { samples: clip.samples, sampleRate: clip.sampleRate, title };
+      },
+      onTrayAutoLoad() {
+        selectAiTab('audio');
+      },
       chips: [
         { label: 'Bowed cello to glass', prompt: 'Sustained solo bowed cello harmonic slowly morphing into crystalline glass choir overtone drone' },
+        { label: 'Choir vowel morph', prompt: 'Solo baritone and soprano vocal choir gliding smoothly from oo to oh to ah to ee on a steady sustained C2 drone, dry studio capture' },
         { label: 'Throat formant sweep', prompt: 'Solo sustained vocal formant drone sweeping slowly from warm ooh to bright metallic ahh overtones' },
         { label: 'Brass harmonic swell', prompt: 'Sustained solo brass horn note swelling softly with rich upper harmonic bloom and subtle analog drift' },
         { label: 'Metallic resonance pad', prompt: 'Evolving solo bowed bronze gong harmonic drone with shifting spectral peaks, dry studio capture' },
+      ],
+      refineChips: [
+        { label: 'Brighter harmonics', prompt: 'Add brighter upper harmonic shimmer and clearer overtone motion' },
+        { label: 'Slower morph', prompt: 'Slow down the timbral evolution so each harmonic state holds longer' },
+        { label: 'Drier / less reverb', prompt: 'Make the capture drier and closer-mic with minimal room reverb tail' },
+        { label: 'More metallic', prompt: 'Shift the timbre toward glassy, metallic bowed overtones' },
+        { label: 'Isolate tonal layer', stem: 'lead tonal synth and harmonic drone' },
       ],
       onResynthesize(slice) {
         try {
@@ -1094,21 +1095,29 @@ export function mount(root) {
   }
   function buildWaves() {
     if (!ctx) return;
-    waves = frames.map((fr) => {
-      const { real, imag } = harmonics(fr, 128);
-      return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
-    });
+    // Lazy cache: build PeriodicWave only for frames actually played/scrubbed
+    waves = new Array(frames.length).fill(null);
     updateVoices();
   }
+  function waveAt(i) {
+    if (!ctx || !frames.length) return null;
+    const idx = Math.max(0, Math.min(frames.length - 1, i));
+    if (!waves[idx]) {
+      const { real, imag } = harmonics(frames[idx], 128);
+      waves[idx] = ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+    }
+    return waves[idx];
+  }
   function wavePair() {
-    const n = waves.length;
+    const n = frames.length;
     const x = position * (n - 1);
     const i = Math.floor(x);
-    return { a: waves[i], b: waves[Math.min(n - 1, i + 1)], t: x - i };
+    return { a: waveAt(i), b: waveAt(Math.min(n - 1, i + 1)), t: x - i };
   }
   function updateVoices() {
-    if (!ctx || !waves.length) return;
+    if (!ctx || !frames.length || !voices.size) return;
     const { a, b, t } = wavePair();
+    if (!a || !b) return;
     // Linear crossfade matches 2D frame interpolation and avoids the +3 dB
     // equal-power bump on correlated adjacent wavetable frames.
     const gainA = 1 - t;

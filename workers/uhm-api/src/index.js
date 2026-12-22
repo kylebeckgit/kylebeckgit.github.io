@@ -25,7 +25,12 @@ import {
 import { DEFAULT_LLM_MODEL, generateUhmWithLlm } from './llm.js';
 import {
   DEFAULT_LYRIA_MODEL,
+  MAX_REFERENCE_AUDIO_B64,
   isValidInteractionId,
+  normalizeAudioMime,
+  normalizeBpm,
+  normalizeStem,
+  normalizeTarget,
   pollLyriaInteraction,
   startLyriaGeneration,
 } from './lyria.js';
@@ -152,6 +157,7 @@ export async function handle(request, deps = {}) {
         ready: Boolean(env.LYRIA_API_KEY || env.LLM_API_KEY),
         model: env.LYRIA_MODEL || DEFAULT_LYRIA_MODEL,
         limits: { memberPerDay: lyriaLimits.memberLimit, ipPerDay: lyriaLimits.ipLimit },
+        capabilities: ['multi_turn', 'audio_reference', 'stem_isolation', 'groove', 'formant', 'chain'],
       },
       membersUrl: MEMBERS_URL,
     }, 200, origin);
@@ -247,13 +253,25 @@ export async function handle(request, deps = {}) {
     try { body = await request.json(); } catch { return json({ error: 'json', detail: 'Bad JSON payload.' }, 400, origin); }
 
     const prompt = String(body?.prompt || '').trim().slice(0, 500);
-    if (prompt.length < 3) {
+    const stem = normalizeStem(body?.stem || '');
+    const bpm = normalizeBpm(body?.bpm);
+    const referenceAudioBase64 = String(body?.referenceAudioBase64 || '').replace(/\s+/g, '');
+    const referenceMimeType = body?.referenceMimeType || 'audio/wav';
+    if (prompt.length < 3 && !stem) {
       return json({ error: 'prompt', detail: 'Describe the sound source you want in a few words.' }, 400, origin);
     }
-    const target = body?.target === 'modal' ? 'modal' : 'wavetable';
+    const target = normalizeTarget(body?.target);
     const previousInteractionId = String(body?.previousInteractionId || '').trim();
     if (previousInteractionId && !isValidInteractionId(previousInteractionId)) {
       return json({ error: 'bad_interaction', detail: 'Invalid previous generation reference.' }, 400, origin);
+    }
+    if (referenceAudioBase64) {
+      if (referenceAudioBase64.length > MAX_REFERENCE_AUDIO_B64) {
+        return json({ error: 'reference_too_large', detail: 'Reference audio is too large. Trim your slice to under 20 seconds.' }, 413, origin);
+      }
+      if (!normalizeAudioMime(referenceMimeType)) {
+        return json({ error: 'bad_reference_mime', detail: 'Unsupported reference audio format. Use WAV or MP3.' }, 400, origin);
+      }
     }
 
     let member = null;
@@ -305,7 +323,15 @@ export async function handle(request, deps = {}) {
       }, 429, origin);
     }
 
-    const result = await startLyriaGeneration({ prompt, target, previousInteractionId }, env, fetchImpl);
+    const result = await startLyriaGeneration({
+      prompt,
+      target,
+      previousInteractionId,
+      referenceAudioBase64,
+      referenceMimeType,
+      stem,
+      bpm,
+    }, env, fetchImpl);
     if (!result.ok) {
       return json({ error: result.error, detail: result.detail }, result.statusCode || 502, origin);
     }

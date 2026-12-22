@@ -40,9 +40,13 @@ function sleep(ms, signal) {
 export async function generateLyriaSource({
   apiBase,
   membersApi,
-  prompt,
+  prompt = '',
   target = 'wavetable',
   previousInteractionId = '',
+  referenceAudioBase64 = '',
+  referenceMimeType = '',
+  stem = '',
+  bpm = null,
   onProgress,
   signal,
 }) {
@@ -52,7 +56,14 @@ export async function generateLyriaSource({
   }
 
   const memberToken = await fetchMemberToken(membersApi);
-  onProgress?.('Starting Lyria 4 generation...');
+  const progressVerb = stem
+    ? `Isolating ${stem} stem with Lyria 4`
+    : referenceAudioBase64
+      ? 'Reimagining reference audio with Lyria 4'
+      : target === 'groove'
+        ? 'Rendering 48 kHz Lyria 4 groove'
+        : 'Rendering 48 kHz Lyria 4 texture';
+  onProgress?.(`${progressVerb}...`);
 
   let startRes;
   try {
@@ -64,6 +75,10 @@ export async function generateLyriaSource({
         prompt,
         target,
         previousInteractionId: previousInteractionId || undefined,
+        referenceAudioBase64: referenceAudioBase64 || undefined,
+        referenceMimeType: referenceAudioBase64 ? (referenceMimeType || 'audio/wav') : undefined,
+        stem: stem || undefined,
+        bpm: bpm || undefined,
         memberToken: memberToken || undefined,
       }),
     });
@@ -100,7 +115,7 @@ export async function generateLyriaSource({
   const startedAt = Date.now();
   while (Date.now() - startedAt < MAX_POLL_MS) {
     const elapsed = Math.round((Date.now() - startedAt) / 1000);
-    onProgress?.(`Rendering 48 kHz Lyria 4 texture... (${elapsed}s)`);
+    onProgress?.(`${progressVerb}... (${elapsed}s)`);
     try {
       await sleep(POLL_INTERVAL_MS, signal);
     } catch {

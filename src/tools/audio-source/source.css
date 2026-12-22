@@ -269,3 +269,64 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+.asrc-tray-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .75rem;
+  padding: .48rem .7rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  font-size: .84rem;
+}
+
+.asrc-tray-text {
+  font-weight: 550;
+  color: var(--fg);
+}
+
+.asrc-refine-chips {
+  grid-column: 1 / -1;
+}
+
+.asrc-reimagine-row {
+  display: grid;
+  gap: .4rem;
+  padding-top: .45rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 680px) {
+  .asrc-reimagine-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.asrc-send-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .45rem;
+  padding-top: .4rem;
+  border-top: 1px solid var(--line);
+}
+
+.asrc-send-label {
+  font-size: .8rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.asrc-send-btn {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+
+.asrc-capture-btn {
+  font-size: .82rem !important;
+  white-space: nowrap;
+}

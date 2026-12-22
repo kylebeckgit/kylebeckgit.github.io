@@ -8,12 +8,15 @@
 
 import { decodeRecording } from '../modal-preview/analyze.js';
 import {
+  arrayBufferToBase64,
   base64ToArrayBuffer,
   computeWaveformPeaks,
+  encodePcm16MonoWav,
   mixAudioBufferToMono,
   sliceAudioWindow,
 } from './resynth.js';
 import { generateLyriaSource } from './client.js';
+import { SOURCE_TRAY_TOOLS, loadSourceTray, saveSourceTray } from './tray.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -21,15 +24,22 @@ export function mountAudioSourcePanel(root, options = {}) {
   if (!root) return null;
   const {
     target = 'wavetable',
+    toolId = '',
     apiBase = '',
     membersApi = 'https://members.kyle-beck.com',
     defaultSliceSec = 3.5,
     minSliceSec = 0.4,
     maxSliceSec = 12,
     chips = [],
+    refineChips = [],
+    reimaginePlaceholder = 'Reimagine this slice with Lyria 4, e.g. played on bowed glass and prepared piano...',
+    captureSynthLabel = '',
+    onCaptureSynth,
+    getBpm,
     resynthLabel = 'Resynthesize slice',
     onResynthesize,
     onAudioLoaded,
+    onTrayAutoLoad,
   } = options;
 
   const $ = (s) => root.querySelector(s);
@@ -51,6 +61,7 @@ export function mountAudioSourcePanel(root, options = {}) {
   const resynthBtn = $('[data-asrc-resynth]');
   const statusEl = $('[data-asrc-status]');
   const chipsWrap = $('[data-asrc-chips]');
+  const actionsCol = $('.asrc-actions-col');
 
   const state = {
     samples: null,
@@ -62,6 +73,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     title: '',
     sourceKind: 'file', // 'file' | 'lyria'
     interactionId: '',
+    prompt: '',
     busy: false,
     abortCtrl: null,
     audioCtx: null,
@@ -71,6 +83,98 @@ export function mountAudioSourcePanel(root, options = {}) {
     playEndSec: 0,
     playRaf: 0,
   };
+
+  // ---------- Dynamically attach Unified Source Tray, Quick Refine Chips, Reimagine Bar, & Capture Synth ----------
+  let trayBanner = $('[data-asrc-tray-banner]');
+  if (!trayBanner) {
+    trayBanner = document.createElement('div');
+    trayBanner.className = 'asrc-tray-banner';
+    trayBanner.dataset.asrcTrayBanner = '';
+    trayBanner.hidden = true;
+    const inputsEl = $('.asrc-inputs');
+    if (inputsEl?.parentNode) inputsEl.parentNode.insertBefore(trayBanner, inputsEl);
+    else root.prepend(trayBanner);
+  }
+
+  let captureSynthBtn = $('[data-asrc-capture-synth]');
+  if (!captureSynthBtn && typeof onCaptureSynth === 'function' && actionsCol) {
+    captureSynthBtn = document.createElement('button');
+    captureSynthBtn.type = 'button';
+    captureSynthBtn.className = 'btn asrc-capture-btn';
+    captureSynthBtn.dataset.asrcCaptureSynth = '';
+    captureSynthBtn.textContent = captureSynthLabel || 'Capture synth as reference';
+    actionsCol.appendChild(captureSynthBtn);
+  }
+
+  let refineChipsWrap = $('[data-asrc-refine-chips]');
+  if (!refineChipsWrap && refineRow && refineChips.length) {
+    refineChipsWrap = document.createElement('div');
+    refineChipsWrap.className = 'asrc-chips asrc-refine-chips';
+    refineChipsWrap.dataset.asrcRefineChips = '';
+    refineChipsWrap.setAttribute('role', 'group');
+    refineChipsWrap.setAttribute('aria-label', 'Quick Lyria 4 refine and stem actions');
+    refineRow.appendChild(refineChipsWrap);
+  }
+
+  let reimagineRow = $('[data-asrc-reimagine-row]');
+  let reimagineInput = $('[data-asrc-reimagine-input]');
+  let reimagineBtn = $('[data-asrc-reimagine-btn]');
+  if (!reimagineRow && scrubber && apiBase) {
+    reimagineRow = document.createElement('div');
+    reimagineRow.className = 'asrc-reimagine-row';
+    reimagineRow.dataset.asrcReimagineRow = '';
+
+    reimagineInput = document.createElement('input');
+    reimagineInput.type = 'text';
+    reimagineInput.className = 'asrc-refine-input';
+    reimagineInput.dataset.asrcReimagineInput = '';
+    reimagineInput.placeholder = reimaginePlaceholder;
+    reimagineInput.setAttribute('aria-label', 'Prompt to reimagine the current audio slice with Lyria 4');
+
+    reimagineBtn = document.createElement('button');
+    reimagineBtn.type = 'button';
+    reimagineBtn.className = 'btn';
+    reimagineBtn.dataset.asrcReimagineBtn = '';
+    reimagineBtn.textContent = 'Reimagine slice with Lyria 4';
+
+    reimagineRow.append(reimagineInput, reimagineBtn);
+    scrubber.appendChild(reimagineRow);
+  }
+
+  let sendBar = $('[data-asrc-send-bar]');
+  if (!sendBar && scrubber && toolId) {
+    const others = SOURCE_TRAY_TOOLS.filter((t) => t.id !== toolId);
+    if (others.length) {
+      sendBar = document.createElement('div');
+      sendBar.className = 'asrc-send-bar';
+      sendBar.dataset.asrcSendBar = '';
+      const label = document.createElement('span');
+      label.className = 'asrc-send-label';
+      label.textContent = 'Send this audio to:';
+      sendBar.appendChild(label);
+      for (const dest of others) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'asrc-chip asrc-send-btn';
+        btn.textContent = `${dest.label} →`;
+        btn.addEventListener('click', async () => {
+          if (!state.samples) return;
+          await saveSourceTray({
+            samples: state.samples,
+            sampleRate: state.sampleRate,
+            title: state.title,
+            sourceKind: state.sourceKind,
+            interactionId: state.interactionId,
+            prompt: state.prompt,
+            originTool: toolId,
+          });
+          window.location.href = dest.href;
+        });
+        sendBar.appendChild(btn);
+      }
+      scrubber.appendChild(sendBar);
+    }
+  }
 
   function setStatus(text, { memberLink = false } = {}) {
     if (!statusEl) return;
@@ -273,7 +377,16 @@ export function mountAudioSourcePanel(root, options = {}) {
     if (resynth) triggerResynthesize();
   }
 
-  function loadDecodedAudio({ samples, sampleRate, title, sourceKind = 'file', interactionId = '', autoRun = true }) {
+  function loadDecodedAudio({
+    samples,
+    sampleRate,
+    title,
+    sourceKind = 'file',
+    interactionId = '',
+    prompt = '',
+    autoRun = true,
+    persistTray = true,
+  }) {
     stopPreview();
     state.samples = samples;
     state.sampleRate = sampleRate;
@@ -282,6 +395,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     state.title = title || 'Audio source';
     state.sourceKind = sourceKind;
     state.interactionId = interactionId;
+    state.prompt = prompt || state.prompt || '';
 
     // Pick a sensible initial slice near the first energetic region (skip leading silence).
     let startSec = 0;
@@ -303,14 +417,27 @@ export function mountAudioSourcePanel(root, options = {}) {
     state.endSec = Math.min(state.duration, startSec + span);
 
     if (scrubber) scrubber.hidden = false;
+    if (trayBanner) trayBanner.hidden = true;
     updateReadout();
     requestAnimationFrame(drawWaveform);
+    if (persistTray) {
+      saveSourceTray({
+        samples: state.samples,
+        sampleRate: state.sampleRate,
+        title: state.title,
+        sourceKind: state.sourceKind,
+        interactionId: state.interactionId,
+        prompt: state.prompt,
+        originTool: toolId,
+      });
+    }
     onAudioLoaded?.({
       samples: state.samples,
       sampleRate: state.sampleRate,
       duration: state.duration,
       title: state.title,
       sourceKind: state.sourceKind,
+      interactionId: state.interactionId,
     });
     if (autoRun) triggerResynthesize();
   }
@@ -456,11 +583,33 @@ export function mountAudioSourcePanel(root, options = {}) {
     }));
   }
 
-  // ---------- Lyria 4 generation & refinement ----------
+  // ---------- Quick refine & stem-isolation chips ----------
+  if (refineChipsWrap && refineChips.length) {
+    refineChipsWrap.replaceChildren(...refineChips.map((chip) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'asrc-chip';
+      btn.textContent = chip.label;
+      btn.addEventListener('click', () => {
+        if (!state.interactionId || state.busy) return;
+        if (chip.stem) {
+          runLyria(chip.prompt || '', { previousInteractionId: state.interactionId, stem: chip.stem });
+        } else {
+          if (refineInput) refineInput.value = chip.prompt || chip.label;
+          runLyria(chip.prompt || chip.label, { previousInteractionId: state.interactionId });
+        }
+      });
+      return btn;
+    }));
+  }
+
+  // ---------- Lyria 4 generation, refinement, stem isolation, & audio-reference reimagining ----------
   function setBusy(busy) {
     state.busy = busy;
     if (genBtn) genBtn.disabled = busy;
     if (refineBtn) refineBtn.disabled = busy;
+    if (reimagineBtn) reimagineBtn.disabled = busy;
+    if (captureSynthBtn) captureSynthBtn.disabled = busy;
     if (cancelBtn) cancelBtn.hidden = !busy;
   }
 
@@ -468,12 +617,42 @@ export function mountAudioSourcePanel(root, options = {}) {
     state.abortCtrl?.abort();
   });
 
-  async function runLyria(promptText, { previousInteractionId = '' } = {}) {
+  function extractReferenceWindow() {
+    if (!state.samples || !(state.sampleRate > 0)) return null;
+    // Ensure at least 3.5s of real context around the selected slice when available
+    let s = state.startSec;
+    let e = state.endSec;
+    const minWindow = Math.min(state.duration, 3.5);
+    if (e - s < minWindow) {
+      const mid = 0.5 * (s + e);
+      s = clamp(mid - minWindow / 2, 0, Math.max(0, state.duration - minWindow));
+      e = Math.min(state.duration, s + minWindow);
+    }
+    if (e - s > 18) e = s + 18;
+    const slice = sliceAudioWindow(state.samples, state.sampleRate, s, e);
+    const wav = encodePcm16MonoWav(slice.samples, slice.sampleRate, {
+      targetSampleRate: 24000,
+      minDurationSec: 3.2,
+      maxDurationSec: 18,
+    });
+    return {
+      base64: arrayBufferToBase64(wav.buffer),
+      mimeType: wav.mimeType,
+      duration: wav.duration,
+    };
+  }
+
+  async function runLyria(promptText, {
+    previousInteractionId = '',
+    referenceAudioBase64 = '',
+    referenceMimeType = '',
+    stem = '',
+  } = {}) {
     if (state.busy) return;
     const clean = String(promptText || '').trim();
-    if (clean.length < 3) {
+    if (clean.length < 3 && !stem) {
       setStatus('Describe the sound texture you want first, or drop a local audio file.');
-      (previousInteractionId ? refineInput : promptEl)?.focus();
+      (previousInteractionId ? refineInput : referenceAudioBase64 ? reimagineInput : promptEl)?.focus();
       return;
     }
     if (!apiBase) {
@@ -481,6 +660,7 @@ export function mountAudioSourcePanel(root, options = {}) {
       return;
     }
 
+    const bpm = typeof getBpm === 'function' ? Number(getBpm()) || null : null;
     state.abortCtrl = new AbortController();
     setBusy(true);
     try {
@@ -490,6 +670,10 @@ export function mountAudioSourcePanel(root, options = {}) {
         prompt: clean,
         target,
         previousInteractionId,
+        referenceAudioBase64,
+        referenceMimeType,
+        stem,
+        bpm,
         signal: state.abortCtrl.signal,
         onProgress: (msg) => setStatus(msg),
       });
@@ -509,15 +693,18 @@ export function mountAudioSourcePanel(root, options = {}) {
       const audioBuf = await ctx.decodeAudioData(rawBuf.slice(0));
       const mono = mixAudioBufferToMono(audioBuf);
       const left = typeof result.remaining === 'number' ? ` (${result.remaining} Lyria sources left today)` : '';
-      const shortTitle = clean.split(/[,.]/)[0].trim().slice(0, 40) || 'Lyria 4 texture';
-      setStatus(`Lyria 4 ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track to resynthesize more sounds.`);
+      const rawLabel = stem ? `${state.title} (${stem})` : (clean.split(/[,.]/)[0].trim() || 'Lyria 4 texture');
+      const shortTitle = rawLabel.slice(0, 44);
+      setStatus(`Lyria 4 ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track — saved to Source Tray for all tools.`);
       if (previousInteractionId && refineInput) refineInput.value = '';
+      if (referenceAudioBase64 && reimagineInput) reimagineInput.value = '';
       loadDecodedAudio({
         samples: mono.samples,
         sampleRate: mono.sampleRate,
         title: shortTitle,
         sourceKind: 'lyria',
         interactionId: result.interactionId || previousInteractionId,
+        prompt: clean || stem,
       });
     } catch (err) {
       setStatus(err?.message || 'Could not decode Lyria 4 audio.');
@@ -535,6 +722,94 @@ export function mountAudioSourcePanel(root, options = {}) {
   refineInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); refineBtn?.click(); }
   });
+
+  reimagineBtn?.addEventListener('click', () => {
+    if (!state.samples || state.busy) return;
+    const text = (reimagineInput?.value || promptEl?.value || '').trim();
+    if (text.length < 3) {
+      setStatus('Describe how you want Lyria 4 to reimagine this slice first.');
+      reimagineInput?.focus();
+      return;
+    }
+    try {
+      setStatus('Preparing instrumental audio reference...');
+      const ref = extractReferenceWindow();
+      if (!ref) return;
+      runLyria(text, { referenceAudioBase64: ref.base64, referenceMimeType: ref.mimeType });
+    } catch (err) {
+      setStatus(err?.message || 'Could not encode audio slice as a reference.');
+    }
+  });
+  reimagineInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); reimagineBtn?.click(); }
+  });
+
+  captureSynthBtn?.addEventListener('click', () => {
+    if (state.busy || typeof onCaptureSynth !== 'function') return;
+    try {
+      const cap = onCaptureSynth();
+      if (!cap?.samples?.length) return;
+      setStatus(`Captured ${cap.title || 'synth sweep'} locally. Type a prompt below and click "Reimagine slice with Lyria 4" to transform it.`);
+      loadDecodedAudio({
+        samples: cap.samples,
+        sampleRate: cap.sampleRate || 24000,
+        title: cap.title || 'Synth capture',
+        sourceKind: 'file',
+        interactionId: '',
+        autoRun: false,
+      });
+      reimagineInput?.focus();
+    } catch (err) {
+      setStatus(err?.message || 'Could not capture current synth output.');
+    }
+  });
+
+  // ---------- Unified Source Tray hydration & ?source=tray auto-load ----------
+  async function checkSourceTray() {
+    const tray = await loadSourceTray();
+    if (!tray) return;
+    const urlParams = new URLSearchParams(window.location.search);
+    const wantsAuto = urlParams.get('source') === 'tray';
+    if (wantsAuto) {
+      onTrayAutoLoad?.(tray);
+      setStatus(`Loaded "${tray.title}" (${tray.duration.toFixed(1)}s) from Source Tray.`);
+      loadDecodedAudio({
+        samples: tray.samples,
+        sampleRate: tray.sampleRate,
+        title: tray.title,
+        sourceKind: tray.sourceKind,
+        interactionId: tray.interactionId,
+        prompt: tray.prompt,
+        persistTray: false,
+      });
+      return;
+    }
+    if (!state.samples && trayBanner) {
+      const badge = tray.sourceKind === 'lyria' ? 'Lyria 4' : 'Local audio';
+      const label = document.createElement('span');
+      label.className = 'asrc-tray-text';
+      label.textContent = `Source Tray ready: "${tray.title}" (${tray.duration.toFixed(1)}s · ${badge})`;
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'btn';
+      loadBtn.textContent = 'Load into scrubber';
+      loadBtn.addEventListener('click', () => {
+        setStatus(`Loaded "${tray.title}" from Source Tray.`);
+        loadDecodedAudio({
+          samples: tray.samples,
+          sampleRate: tray.sampleRate,
+          title: tray.title,
+          sourceKind: tray.sourceKind,
+          interactionId: tray.interactionId,
+          prompt: tray.prompt,
+          persistTray: false,
+        });
+      });
+      trayBanner.replaceChildren(label, loadBtn);
+      trayBanner.hidden = false;
+    }
+  }
+  checkSourceTray();
 
   if (resynthBtn && resynthLabel) resynthBtn.textContent = resynthLabel;
   window.addEventListener('resize', drawWaveform);
