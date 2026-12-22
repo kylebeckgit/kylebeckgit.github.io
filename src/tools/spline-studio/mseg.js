@@ -3,12 +3,19 @@
 // y=100 floor, y=0 peak) ready for CopySVG / Paste into Zebra 3's MSEG editor.
 
 import { fitWaveformToBezier, msegPointsToSegments, sampleSegments, serializeUheBezier, serializeZebraSvg } from './svg.js';
+import { zipFiles } from '../zebra-theme/zip.js';
+
+export const DEFAULT_STEP_VALUES = [
+  1.0, 0.0, 0.55, 0.25, 0.85, 0.0, 0.45, 0.7,
+  1.0, 0.2, 0.6, 0.0, 0.8, 0.35, 0.5, 0.15,
+];
 
 export const MSEG_MODES = [
   { id: 'envelope', name: 'Audio to MSEG', note: 'Trace any drum loop, vocal phrase, mic recording, or AI groove into a clean Zebra 3 MSEG spline.' },
   { id: 'bounce', name: 'Bouncing ball', note: 'Gravity-accelerated or decelerated bounces with elastic amplitude decay.' },
   { id: 'euclidean', name: 'Euclidean groove', note: 'Evenly distributed rhythmic pulses with accent swing and adjustable decay curve.' },
   { id: 'polyrhythm', name: 'Polyrhythm gate', note: 'Two competing pulse rates blended into one interlocking modulation shape.' },
+  { id: 'steps', name: 'Step sequencer', note: 'Paint rhythmic accent bars directly, then sculpt gate length and curve tension.' },
   { id: 'ratchet', name: 'Ratchet & gate', note: 'Accelerating stutter ratchets, stepped risers, and gated rhythmic bursts.' },
 ];
 
@@ -56,6 +63,8 @@ export const MSEG_DEFAULTS = {
   polyB: 4,
   polyMix: 0.55,
   ratchetStyle: 'trill', // trill | riser | stutter | pump
+  stepValues: [...DEFAULT_STEP_VALUES],
+  stepGate: 0.82,
   seed: 1,
 };
 
@@ -295,11 +304,49 @@ function generateRatchet(p) {
   };
 }
 
+function generateStepSequencer(p) {
+  const beats = Math.max(1, Math.min(16, Number(p.beats) || 4));
+  const rawSteps = Array.isArray(p.stepValues) && p.stepValues.length >= 4
+    ? p.stepValues
+    : DEFAULT_STEP_VALUES;
+  const count = Math.max(4, Math.min(32, rawSteps.length));
+  const stepLen = beats / count;
+  const floor = Math.max(0, Math.min(0.5, Number(p.floor) || 0));
+  const tension = Math.max(-0.95, Math.min(0.95, Number(p.tension) || 0.45));
+  const gate = Math.max(0.2, Math.min(1.0, Number(p.stepGate) || 0.82));
+
+  const pts = [{ x: 0, y: floor, tension: 0 }];
+  let activeCount = 0;
+  for (let i = 0; i < count; i += 1) {
+    const val = Math.max(0, Math.min(1, Number(rawSteps[i]) || 0));
+    if (val < 0.04) continue;
+    activeCount += 1;
+    const x0 = i * stepLen;
+    const peak = floor + (1 - floor) * val;
+    if (x0 > 1e-4) pts.push({ x: x0, y: floor, tension: 0 });
+    const xPeak = Math.min(beats - 1e-4, x0 + stepLen * 0.09);
+    const xEnd = Math.min(beats, x0 + stepLen * gate - 0.002);
+    pts.push({ x: xPeak, y: peak, tension });
+    if (xEnd > xPeak + 1e-4) pts.push({ x: xEnd, y: floor, tension: 0 });
+  }
+  if (pts[pts.length - 1].x < beats - 1e-4) {
+    pts.push({ x: beats, y: floor, tension: 0 });
+  }
+  const segments = msegPointsToSegments(pts, beats);
+  return {
+    beats,
+    segments,
+    svg: serializeZebraSvg(segments),
+    summary: `Step sequencer (${activeCount}/${count} hits, ${beats} beats)`,
+  };
+}
+
 /** Generate MSEG segments & Zebra 3 SVG from declarative parameters. */
 export function generateMseg(params = {}) {
   const p = { ...MSEG_DEFAULTS, ...params };
   if (p.mode === 'bounce') return generateBounce(p);
   if (p.mode === 'polyrhythm') return generatePolyrhythm(p);
+  if (p.mode === 'steps') return generateStepSequencer(p);
   if (p.mode === 'ratchet') return generateRatchet(p);
   return generateEuclidean(p);
 }
@@ -417,6 +464,14 @@ export function generateMsegMorphSet(params = {}, {
       const mix = Number(t.toFixed(2));
       res = generateMseg({ ...p, polyMix: mix });
       label = `${p.polyA}:${p.polyB} (${Math.round(t * 100)}%)`;
+    } else if (p.mode === 'steps') {
+      const base = Array.isArray(p.stepValues) && p.stepValues.length >= 4 ? p.stepValues : DEFAULT_STEP_VALUES;
+      // Evolve from sparse accented hits -> full painted groove -> tighter energetic gate
+      const thresh = lerp(0.65, 0.0, t);
+      const slotSteps = base.map((v) => (v >= thresh ? Math.min(1, v * lerp(0.85, 1.12, t)) : 0));
+      const slotGate = Number(lerp(0.95, Math.max(0.35, (p.stepGate || 0.82) * 0.65), t).toFixed(2));
+      res = generateMseg({ ...p, mode: 'steps', stepValues: slotSteps, stepGate: slotGate });
+      label = `Steps ${Math.round(t * 100)}%`;
     } else if (p.mode === 'ratchet') {
       const baseSteps = Math.max(3, Math.min(24, Math.round(p.steps) || 12));
       const loS = Math.max(3, Math.round(baseSteps * 0.5));
@@ -470,4 +525,66 @@ export function morphSampledCurves(curves, pos = 0) {
     out[i] = a[i] * (1 - frac) + b[i] * frac;
   }
   return out;
+}
+
+/** Combine an array of morph slots into one multi-curve `// u-he Bezier Curve` block (Curve ID = 1..N). */
+export function serializeMultiUheBezier(morphSet) {
+  if (!morphSet?.length) return '';
+  const blocks = ['// u-he Bezier Curve', '// Version 1.0'];
+  morphSet.forEach((slot, idx) => {
+    const widthX = (slot.beats || 4) * 100;
+    const single = serializeUheBezier(slot.segments, { curveId: idx + 1, widthX });
+    const body = single.split(/\r?\n/).slice(2).join('\n').trim();
+    if (body) blocks.push(body);
+  });
+  return blocks.join('\n') + '\n';
+}
+
+/** Package an entire edited Morph Set into a downloadable .zip (SVG + native Bezier + README). */
+export async function buildMorphSetZip(morphSet, baseName = 'zebra3-morph-set') {
+  if (!morphSet?.length) throw new Error('No morph set slots to export.');
+  const enc = new TextEncoder();
+  const safeBase = String(baseName || 'zebra3-morph-set')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'zebra3-morph-set';
+  const files = [];
+  const readmeLines = [
+    `Zebra 3 Spline Studio — Morph Set (${morphSet.length} slots)`,
+    `Generated by https://kyle-beck.com/tools/zebra-spline-studio/`,
+    '',
+    'How to load into u-he Zebra 3 MSEG:',
+    '1. Open an MSEG in Zebra 3 and create/select curve slots 1..' + morphSet.length + ' on the MSEG timeline.',
+    '2. For each slot, open the matching file in svg/ (or bezier/), copy its full text,',
+    '   right-click Zebra 3\'s MSEG curve display, and choose Paste.',
+    '3. Modulate the MSEG Morph parameter to sweep smoothly through all ' + morphSet.length + ' curves.',
+    '',
+    'Included slots:',
+  ];
+
+  morphSet.forEach((slot, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    const lbl = String(slot.label || `slot-${num}`)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `slot-${num}`;
+    const widthX = (slot.beats || 4) * 100;
+    const svg = slot.svg || serializeZebraSvg(slot.segments);
+    const uhe = slot.uhe || serializeUheBezier(slot.segments, { curveId: idx + 1, widthX });
+    files.push({ name: `${safeBase}/svg/slot-${num}-${lbl}.svg`, data: enc.encode(svg) });
+    files.push({ name: `${safeBase}/bezier/slot-${num}-${lbl}.txt`, data: enc.encode(uhe) });
+    readmeLines.push(`  - Slot ${idx + 1}: ${slot.label || lbl} (${slot.segments?.length || 0} Bézier segments)`);
+  });
+
+  files.push({
+    name: `${safeBase}/all-slots-bezier.txt`,
+    data: enc.encode(serializeMultiUheBezier(morphSet)),
+  });
+  files.push({
+    name: `${safeBase}/README.txt`,
+    data: enc.encode(readmeLines.join('\n') + '\n'),
+  });
+
+  const zip = await zipFiles(files);
+  return { zip, filename: `${safeBase}.zip`, fileCount: files.length };
 }

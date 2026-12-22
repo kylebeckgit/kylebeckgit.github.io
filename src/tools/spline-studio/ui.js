@@ -2,25 +2,46 @@
 // Audio-traced envelopes, Bouncing ball, Euclidean, Polyrhythm, Ratchet & gate, and multi-slot Morph sets.
 
 import {
+  DEFAULT_STEP_VALUES,
   MSEG_DEFAULTS,
   MSEG_MODES,
   MSEG_STARTERS,
+  buildMorphSetZip,
   extractAudioEnvelope,
   generateMseg,
   generateMsegMorphSet,
   morphSampledCurves,
+  serializeMultiUheBezier,
 } from './mseg.js';
-import { sampleSegments } from './svg.js';
+import { sampleSegments, serializeUheBezier, serializeZebraSvg } from './svg.js';
+import {
+  adjustTensionSegments,
+  cloneSegments,
+  deleteAnchorAt,
+  doubleTimeSegments,
+  fadeSegments,
+  halfTimeSegments,
+  humanizeSegments,
+  insertAnchorAt,
+  invertSegments,
+  moveAnchor,
+  moveHandle,
+  quantizeSegmentsX,
+  reverseSegments,
+} from './transforms.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
 
-function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
-  const blob = new Blob([content], { type: mime });
+function downloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
+  downloadBlob(filename, new Blob([content], { type: mime }));
 }
 
 async function copyText(text, statusEl, okMessage) {
@@ -65,9 +86,11 @@ export function mountSplineStudio(app) {
   // =========================================================================
   const msegState = {
     ...MSEG_DEFAULTS,
+    stepValues: [...DEFAULT_STEP_VALUES],
     bpm: 118,
     target: 'both', // both | filter | amp | pitch
     showHandles: true,
+    snapDiv: 4,
     maxAnchors: 24,
     smooth: 0.25,
     gate: 0.08,
@@ -80,6 +103,11 @@ export function mountSplineStudio(app) {
     morphSet: null,
     morphPos: 0,
     morphActiveIdx: -1,
+    morphApplyAll: false,
+    undoStack: [],
+    redoStack: [],
+    drag: null,
+    hover: null,
     playing: false,
     playStart: 0,
     playRaf: 0,
@@ -106,6 +134,118 @@ export function mountSplineStudio(app) {
   const morphStrip = q('[data-morph-strip]');
   const morphPosEl = q('[data-morph-pos]');
   const morphPosOut = q('[data-morph-pos-out]');
+  const morphApplyAllEl = q('[data-morph-apply-all]');
+  const morphZipBtn = q('[data-morph-zip]');
+  const morphCopyAllBtn = q('[data-morph-copy-all]');
+  const undoBtn = q('[data-mseg-undo]');
+  const redoBtn = q('[data-mseg-redo]');
+  const snapEl = q('[data-mseg-snap]');
+  const stepBarsEl = q('[data-step-bars]');
+
+  function snapshotState() {
+    return {
+      result: msegState.result
+        ? { ...msegState.result, segments: cloneSegments(msegState.result.segments) }
+        : null,
+      morphSet: msegState.morphSet
+        ? msegState.morphSet.map((s) => ({ ...s, segments: cloneSegments(s.segments) }))
+        : null,
+      morphActiveIdx: msegState.morphActiveIdx,
+    };
+  }
+
+  function syncUndoButtons() {
+    if (undoBtn) undoBtn.disabled = msegState.undoStack.length === 0;
+    if (redoBtn) redoBtn.disabled = msegState.redoStack.length === 0;
+  }
+
+  function pushUndo() {
+    if (!msegState.result) return;
+    msegState.undoStack.push(snapshotState());
+    if (msegState.undoStack.length > 35) msegState.undoStack.shift();
+    msegState.redoStack = [];
+    syncUndoButtons();
+  }
+
+  function restoreSnapshot(snap) {
+    if (!snap) return;
+    if (snap.morphSet) {
+      msegState.morphSet = snap.morphSet.map((s, idx) => {
+        const widthX = (s.beats || msegState.beats) * 100;
+        const segments = cloneSegments(s.segments);
+        return {
+          ...s,
+          segments,
+          svg: serializeZebraSvg(segments),
+          uhe: serializeUheBezier(segments, { curveId: idx + 1, widthX }),
+          sampled: sampleSegments(segments, 256, { mode: 'mseg', xStart: 0, xEnd: widthX }),
+        };
+      });
+      msegState.morphActiveIdx = snap.morphActiveIdx;
+      renderMorphStrip();
+      applyMorphPosition(msegState.morphPos);
+    } else if (snap.result) {
+      const segments = cloneSegments(snap.result.segments);
+      const beats = snap.result.beats || msegState.beats;
+      msegState.result = {
+        ...snap.result,
+        segments,
+        svg: serializeZebraSvg(segments),
+      };
+      msegState.sampled = sampleSegments(segments, 512, { mode: 'mseg', xStart: 0, xEnd: beats * 100 });
+      if (msegSummary) {
+        msegSummary.textContent = `${msegState.result.summary} · ${segments.length} Bézier segments`;
+      }
+      if (msegSvgBox) msegSvgBox.value = msegState.result.svg;
+      drawMsegCanvas();
+    }
+    syncUndoButtons();
+  }
+
+  function commitEditedSegments(newSegments, { labelNote = '' } = {}) {
+    if (!msegState.result || !newSegments?.length) return;
+    const beats = msegState.result.beats || msegState.beats || 4;
+    const widthX = beats * 100;
+    const svg = serializeZebraSvg(newSegments);
+
+    if (msegState.morphSet?.length && msegState.morphActiveIdx >= 0) {
+      const idx = msegState.morphActiveIdx;
+      const slot = msegState.morphSet[idx];
+      slot.segments = newSegments;
+      slot.svg = svg;
+      slot.uhe = serializeUheBezier(newSegments, { curveId: idx + 1, widthX });
+      slot.sampled = sampleSegments(newSegments, 256, { mode: 'mseg', xStart: 0, xEnd: widthX });
+      const card = morphStrip?.querySelectorAll('.sp-kf-card')?.[idx];
+      const thumb = card?.querySelector('canvas');
+      if (thumb) drawMorphThumb(thumb, slot);
+      const copyBtn = card?.querySelector('.sp-kf-btn');
+      if (copyBtn) {
+        copyBtn.classList.remove('is-copied');
+        copyBtn.textContent = `Copy Slot ${slot.slotIndex}`;
+      }
+      msegState.result = {
+        beats,
+        segments: newSegments,
+        svg,
+        summary: `Morph Slot ${slot.slotIndex}/${slot.totalSlots} · ${slot.label} (edited)`,
+      };
+      msegState.sampled = sampleSegments(newSegments, 512, { mode: 'mseg', xStart: 0, xEnd: widthX });
+    } else {
+      msegState.result = {
+        ...msegState.result,
+        segments: newSegments,
+        svg,
+      };
+      msegState.sampled = sampleSegments(newSegments, 512, { mode: 'mseg', xStart: 0, xEnd: widthX });
+    }
+
+    if (msegSummary) {
+      msegSummary.textContent = `${msegState.result.summary} · ${newSegments.length} Bézier segments`;
+    }
+    if (msegSvgBox) msegSvgBox.value = svg;
+    if (labelNote && msegStatus) msegStatus.textContent = labelNote;
+    drawMsegCanvas();
+  }
 
   function syncModeVisibility() {
     const mode = msegState.mode;
@@ -390,30 +530,51 @@ export function mountSplineStudio(app) {
       ctx.lineWidth = 2.25;
       ctx.stroke();
 
-      // Anchor dots (and optional control handles when <= 24 segments)
+      // Anchor dots & draggable Bézier handle circles
       for (let i = 0; i < segs.length; i += 1) {
         const s = segs[i];
         const [x0, y0] = toPx(s.x0, s.y0);
         const [x1, y1] = toPx(s.x1, s.y1);
-        if (msegState.showHandles && segs.length <= 28) {
+        if (msegState.showHandles && segs.length <= 36) {
           const [c1x, c1y] = toPx(s.cx1, s.cy1);
           const [c2x, c2y] = toPx(s.cx2, s.cy2);
           ctx.strokeStyle = muted;
-          ctx.globalAlpha = 0.45;
+          ctx.globalAlpha = 0.5;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(x0, y0); ctx.lineTo(c1x, c1y);
           ctx.moveTo(x1, y1); ctx.lineTo(c2x, c2y);
           ctx.stroke();
           ctx.globalAlpha = 1;
+
+          const drawHandleDot = (hx, hy, active) => {
+            ctx.fillStyle = active ? accent : bg;
+            ctx.strokeStyle = active ? accent : muted;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(hx, hy, active ? 4.5 : 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          };
+          const h1Active = (msegState.drag?.type === 'handle' && msegState.drag.segIdx === i && msegState.drag.which === 'c1')
+            || (msegState.hover?.type === 'handle' && msegState.hover.segIdx === i && msegState.hover.which === 'c1');
+          const h2Active = (msegState.drag?.type === 'handle' && msegState.drag.segIdx === i && msegState.drag.which === 'c2')
+            || (msegState.hover?.type === 'handle' && msegState.hover.segIdx === i && msegState.hover.which === 'c2');
+          drawHandleDot(c1x, c1y, h1Active);
+          drawHandleDot(c2x, c2y, h2Active);
         }
-        ctx.fillStyle = fg;
+        const a0Active = (msegState.drag?.type === 'anchor' && msegState.drag.idx === i)
+          || (msegState.hover?.type === 'anchor' && msegState.hover.idx === i);
+        ctx.fillStyle = a0Active ? accent : fg;
         ctx.beginPath();
-        ctx.arc(x0, y0, 3, 0, Math.PI * 2);
+        ctx.arc(x0, y0, a0Active ? 5.2 : 3.6, 0, Math.PI * 2);
         ctx.fill();
         if (i === segs.length - 1) {
+          const aLastActive = (msegState.drag?.type === 'anchor' && msegState.drag.idx === segs.length)
+            || (msegState.hover?.type === 'anchor' && msegState.hover.idx === segs.length);
+          ctx.fillStyle = aLastActive ? accent : fg;
           ctx.beginPath();
-          ctx.arc(x1, y1, 3, 0, Math.PI * 2);
+          ctx.arc(x1, y1, aLastActive ? 5.2 : 3.6, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -623,8 +784,14 @@ export function mountSplineStudio(app) {
       msegState.polyA = Math.floor(Math.random() * 6) + 2;
       msegState.polyB = Math.floor(Math.random() * 7) + 3;
       if (msegState.polyB === msegState.polyA) msegState.polyB += 1;
+    } else if (msegState.mode === 'steps') {
+      msegState.stepValues = msegState.stepValues.map((_, idx) => (
+        idx % 4 === 0 ? Number((0.75 + Math.random() * 0.25).toFixed(2))
+          : (Math.random() > 0.35 ? Number((0.15 + Math.random() * 0.8).toFixed(2)) : 0)
+      ));
+      renderStepBars();
     } else if (msegState.mode === 'ratchet') {
-      msegState.ratchetStyle = ['pump', 'trill', 'riser', 'stutter'][Math.floor(Math.random() * 4)];
+      msegState.ratchetStyle = ['trill', 'riser', 'stutter', 'pump'][Math.floor(Math.random() * 4)];
     }
     // Sync inputs
     qa('[data-mseg-ctl]').forEach((el) => {
@@ -659,6 +826,289 @@ export function mountSplineStudio(app) {
   });
   morphPosEl?.addEventListener('input', (e) => {
     applyMorphPosition(Number(e.target.value));
+  });
+  morphApplyAllEl?.addEventListener('change', (e) => {
+    msegState.morphApplyAll = e.target.checked;
+  });
+  morphCopyAllBtn?.addEventListener('click', () => {
+    if (!msegState.morphSet?.length) return;
+    const text = serializeMultiUheBezier(msegState.morphSet);
+    copyText(
+      text,
+      msegStatus,
+      `Copied all ${msegState.morphSet.length} slots as native Zebra 3 Bezier curves (Curve ID 1..${msegState.morphSet.length}).`,
+    );
+  });
+  morphZipBtn?.addEventListener('click', async () => {
+    if (!msegState.morphSet?.length) return;
+    try {
+      const base = slug(`zebra3-morph-${msegState.mode}-${msegState.morphSet.length}slots`, 'zebra3-morph-set');
+      const { zip, filename, fileCount } = await buildMorphSetZip(msegState.morphSet, base);
+      downloadBlob(filename, new Blob([zip], { type: 'application/zip' }));
+      if (msegStatus) {
+        msegStatus.textContent = `Downloaded ${filename} (${msegState.morphSet.length} edited slots, ${fileCount} files: SVG + native Bezier + README).`;
+      }
+    } catch (err) {
+      if (msegStatus) msegStatus.textContent = err?.message || 'Could not build morph set .zip.';
+    }
+  });
+
+  // 1-click Curve Transforms + Undo / Redo + Grid Snap
+  snapEl?.addEventListener('change', (e) => {
+    msegState.snapDiv = Number(e.target.value) || 0;
+  });
+
+  function applyTransformFn(fn, label) {
+    if (!msegState.result?.segments?.length) return;
+    pushUndo();
+    const beats = msegState.result.beats || msegState.beats || 4;
+    if (msegState.morphSet?.length && msegState.morphApplyAll) {
+      msegState.morphSet.forEach((slot, idx) => {
+        const nextSegs = fn(slot.segments, slot.beats || beats, idx);
+        const widthX = (slot.beats || beats) * 100;
+        slot.segments = nextSegs;
+        slot.svg = serializeZebraSvg(nextSegs);
+        slot.uhe = serializeUheBezier(nextSegs, { curveId: idx + 1, widthX });
+        slot.sampled = sampleSegments(nextSegs, 256, { mode: 'mseg', xStart: 0, xEnd: widthX });
+      });
+      renderMorphStrip();
+      applyMorphPosition(msegState.morphPos);
+      if (msegStatus) msegStatus.textContent = `Applied "${label}" to all ${msegState.morphSet.length} morph slots.`;
+    } else {
+      const nextSegs = fn(msegState.result.segments, beats, 0);
+      commitEditedSegments(nextSegs, { labelNote: `Applied "${label}".` });
+    }
+  }
+
+  qa('[data-xf]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const op = btn.dataset.xf;
+      const seed = Math.floor(Math.random() * 9999) + 1;
+      const div = msegState.snapDiv > 0 ? msegState.snapDiv : 4;
+      if (op === 'invert') applyTransformFn((s) => invertSegments(s), 'Invert');
+      else if (op === 'reverse') applyTransformFn((s, b) => reverseSegments(s, b), 'Reverse');
+      else if (op === 'double') applyTransformFn((s, b) => doubleTimeSegments(s, b), '2× Repeat');
+      else if (op === 'half') applyTransformFn((s, b) => halfTimeSegments(s, b), 'Half-time');
+      else if (op === 'fadeIn') applyTransformFn((s, b) => fadeSegments(s, b, 'in'), 'Fade in');
+      else if (op === 'fadeOut') applyTransformFn((s, b) => fadeSegments(s, b, 'out'), 'Fade out');
+      else if (op === 'sharpen') applyTransformFn((s) => adjustTensionSegments(s, 0.3), 'Sharpen');
+      else if (op === 'smooth') applyTransformFn((s) => adjustTensionSegments(s, -0.35), 'Smooth');
+      else if (op === 'humanize') applyTransformFn((s, b, i) => humanizeSegments(s, b, 0.1, seed + i * 17), 'Humanize');
+      else if (op === 'quantize') applyTransformFn((s, b) => quantizeSegmentsX(s, b, div), `Quantize 1/${div * 4}`);
+    });
+  });
+
+  function doUndo() {
+    if (!msegState.undoStack.length) return;
+    msegState.redoStack.push(snapshotState());
+    restoreSnapshot(msegState.undoStack.pop());
+    if (msegStatus) msegStatus.textContent = 'Undid last curve edit.';
+  }
+  function doRedo() {
+    if (!msegState.redoStack.length) return;
+    msegState.undoStack.push(snapshotState());
+    restoreSnapshot(msegState.redoStack.pop());
+    if (msegStatus) msegStatus.textContent = 'Redid curve edit.';
+  }
+  undoBtn?.addEventListener('click', doUndo);
+  redoBtn?.addEventListener('click', doRedo);
+  window.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    e.preventDefault();
+    if (e.shiftKey) doRedo();
+    else doUndo();
+  });
+
+  // Interactive Canvas Point & Bézier Handle Editing
+  function canvasEventToCurve(ev) {
+    const rect = msegCanvas.getBoundingClientRect();
+    const width = Math.max(320, rect.width || 720);
+    const height = Math.max(120, rect.height || Math.round(width * 0.42));
+    const padL = 18;
+    const padR = 18;
+    const padT = 16;
+    const padB = 24;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const beats = msegState.result?.beats || msegState.beats || 4;
+    const maxX = beats * 100;
+    const px = ev.clientX - rect.left;
+    const py = ev.clientY - rect.top;
+    return {
+      px,
+      py,
+      x: ((px - padL) / plotW) * maxX,
+      y: ((py - padT) / plotH) * 100,
+      toPx: (cx, cy) => [padL + (cx / maxX) * plotW, padT + (cy / 100) * plotH],
+    };
+  }
+
+  function hitTestCurve(ev) {
+    const segs = msegState.result?.segments;
+    if (!segs?.length) return null;
+    const { px, py, toPx } = canvasEventToCurve(ev);
+    let best = null;
+    let bestDist = 13;
+
+    // Prioritize anchors first
+    for (let i = 0; i <= segs.length; i += 1) {
+      const ax = i < segs.length ? segs[i].x0 : segs[segs.length - 1].x1;
+      const ay = i < segs.length ? segs[i].y0 : segs[segs.length - 1].y1;
+      const [hx, hy] = toPx(ax, ay);
+      const d = Math.hypot(px - hx, py - hy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { type: 'anchor', idx: i };
+      }
+    }
+    if (best) return best;
+
+    // Then check Bézier handles when visible
+    if (msegState.showHandles && segs.length <= 36) {
+      bestDist = 11;
+      for (let i = 0; i < segs.length; i += 1) {
+        const s = segs[i];
+        const [c1x, c1y] = toPx(s.cx1, s.cy1);
+        const d1 = Math.hypot(px - c1x, py - c1y);
+        if (d1 < bestDist) {
+          bestDist = d1;
+          best = { type: 'handle', segIdx: i, which: 'c1' };
+        }
+        const [c2x, c2y] = toPx(s.cx2, s.cy2);
+        const d2 = Math.hypot(px - c2x, py - c2y);
+        if (d2 < bestDist) {
+          bestDist = d2;
+          best = { type: 'handle', segIdx: i, which: 'c2' };
+        }
+      }
+    }
+    return best;
+  }
+
+  if (msegCanvas) {
+    msegCanvas.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      const hit = hitTestCurve(ev);
+      if (!hit) return;
+      if (ev.altKey && hit.type === 'anchor') {
+        const segs = msegState.result?.segments;
+        if (segs && hit.idx > 0 && hit.idx < segs.length) {
+          pushUndo();
+          commitEditedSegments(deleteAnchorAt(segs, hit.idx), { labelNote: 'Deleted point.' });
+        }
+        return;
+      }
+      pushUndo();
+      msegState.drag = hit;
+      msegCanvas.setPointerCapture?.(ev.pointerId);
+      msegCanvas.style.cursor = 'grabbing';
+      drawMsegCanvas();
+    });
+
+    msegCanvas.addEventListener('pointermove', (ev) => {
+      if (msegState.drag) {
+        const { x, y } = canvasEventToCurve(ev);
+        const beats = msegState.result?.beats || msegState.beats || 4;
+        const segs = msegState.result?.segments;
+        if (!segs?.length) return;
+        const nextSegs = msegState.drag.type === 'anchor'
+          ? moveAnchor(segs, msegState.drag.idx, x, y, { beats, snapDiv: ev.shiftKey ? 0 : msegState.snapDiv })
+          : moveHandle(segs, msegState.drag.segIdx, msegState.drag.which, x, y);
+        commitEditedSegments(nextSegs);
+        return;
+      }
+      const hit = hitTestCurve(ev);
+      const changed = JSON.stringify(hit) !== JSON.stringify(msegState.hover);
+      msegState.hover = hit;
+      msegCanvas.style.cursor = hit ? 'grab' : 'crosshair';
+      if (changed) drawMsegCanvas();
+    });
+
+    const endDrag = (ev) => {
+      if (!msegState.drag) return;
+      msegState.drag = null;
+      try { msegCanvas.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+      msegCanvas.style.cursor = msegState.hover ? 'grab' : 'crosshair';
+      drawMsegCanvas();
+    };
+    msegCanvas.addEventListener('pointerup', endDrag);
+    msegCanvas.addEventListener('pointercancel', endDrag);
+
+    msegCanvas.addEventListener('dblclick', (ev) => {
+      const segs = msegState.result?.segments;
+      if (!segs?.length) return;
+      const { x } = canvasEventToCurve(ev);
+      const beats = msegState.result?.beats || msegState.beats || 4;
+      pushUndo();
+      commitEditedSegments(insertAnchorAt(segs, x, beats), { labelNote: 'Inserted point on curve.' });
+    });
+
+    msegCanvas.addEventListener('contextmenu', (ev) => {
+      const hit = hitTestCurve(ev);
+      const segs = msegState.result?.segments;
+      if (hit?.type === 'anchor' && segs && hit.idx > 0 && hit.idx < segs.length) {
+        ev.preventDefault();
+        pushUndo();
+        commitEditedSegments(deleteAnchorAt(segs, hit.idx), { labelNote: 'Deleted point.' });
+      }
+    });
+  }
+
+  // Paintable 16-step Accent Sequencer
+  let paintingSteps = false;
+  function paintStepFromEvent(barEl, ev) {
+    const idx = Number(barEl.dataset.stepIdx);
+    const rect = barEl.getBoundingClientRect();
+    const raw = 1 - (ev.clientY - rect.top) / Math.max(1, rect.height);
+    const val = raw < 0.08 ? 0 : Number(Math.max(0, Math.min(1, raw)).toFixed(2));
+    msegState.stepValues[idx] = val;
+    const fill = barEl.querySelector('.sp-step-fill');
+    if (fill) fill.style.height = `${Math.round(val * 100)}%`;
+    barEl.classList.toggle('is-off', val < 0.04);
+    recomputeMseg();
+  }
+
+  function renderStepBars() {
+    if (!stepBarsEl) return;
+    stepBarsEl.innerHTML = '';
+    msegState.stepValues.forEach((v, idx) => {
+      const bar = document.createElement('div');
+      bar.className = `sp-step-bar${v < 0.04 ? ' is-off' : ''}${idx % 4 === 0 ? ' is-beat' : ''}`;
+      bar.dataset.stepIdx = String(idx);
+      bar.title = `Step ${idx + 1}: ${Math.round(v * 100)}%`;
+      const fill = document.createElement('div');
+      fill.className = 'sp-step-fill';
+      fill.style.height = `${Math.round(v * 100)}%`;
+      bar.append(fill);
+      bar.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        paintingSteps = true;
+        paintStepFromEvent(bar, ev);
+      });
+      bar.addEventListener('pointerenter', (ev) => {
+        if (paintingSteps) paintStepFromEvent(bar, ev);
+      });
+      stepBarsEl.append(bar);
+    });
+  }
+  window.addEventListener('pointerup', () => { paintingSteps = false; });
+
+  qa('[data-steps-shift]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dir = Number(btn.dataset.stepsShift) || 1;
+      const arr = msegState.stepValues;
+      const n = arr.length;
+      msegState.stepValues = arr.map((_, i) => arr[(i - dir + n) % n]);
+      renderStepBars();
+      recomputeMseg();
+    });
+  });
+  q('[data-steps-clear]')?.addEventListener('click', () => {
+    msegState.stepValues = msegState.stepValues.map(() => 0);
+    renderStepBars();
+    recomputeMseg();
   });
 
   msegPlayBtn?.addEventListener('click', startMsegAudition);
@@ -802,6 +1252,8 @@ export function mountSplineStudio(app) {
 
 
   // Boot initial state
+  renderStepBars();
+  syncUndoButtons();
   syncModeVisibility();
   recomputeMseg();
   window.addEventListener("resize", () => drawMsegCanvas());

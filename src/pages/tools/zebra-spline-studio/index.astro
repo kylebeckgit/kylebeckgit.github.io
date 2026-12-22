@@ -89,7 +89,34 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
 
         <div class="sp-grid">
           <div class="sp-canvas-wrap">
-            <canvas class="sp-canvas" data-mseg-canvas width="720" height="300" role="img" aria-label="Generated Zebra 3 MSEG spline preview"></canvas>
+            <canvas class="sp-canvas sp-canvas-edit" data-mseg-canvas width="720" height="300" role="img" aria-label="Interactive Zebra 3 MSEG spline editor"></canvas>
+            <p class="sp-note sp-edit-hint">Drag any point or Bézier handle to sculpt · Double-click curve to add a point · Alt-click or right-click a point to delete.</p>
+
+            <div class="sp-transform-bar" role="toolbar" aria-label="Curve transforms and history">
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="invert" title="Flip peaks and valleys">Invert</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="reverse" title="Mirror curve in time">Reverse</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="double" title="Repeat pattern 2x">2×</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="half" title="Stretch first half 2x">½×</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="fadeIn" title="Ramp amplitude up">Fade in</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="fadeOut" title="Ramp amplitude down">Fade out</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="sharpen" title="Make curves punchier">Sharpen</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="smooth" title="Soften curve tension">Smooth</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="humanize" title="Add subtle timing & accent drift">Humanize</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-xf="quantize" title="Snap points to selected grid">Quantize</button>
+              <label class="sp-check">
+                <span>Snap</span>
+                <select data-mseg-snap aria-label="Grid snap division">
+                  <option value="0">Off</option>
+                  <option value="1">1/4</option>
+                  <option value="2">1/8</option>
+                  <option value="4" selected>1/16</option>
+                  <option value="3">Triplet</option>
+                </select>
+              </label>
+              <button type="button" class="sp-btn sp-btn-sm" data-mseg-undo disabled title="Undo (Cmd/Ctrl+Z)">Undo</button>
+              <button type="button" class="sp-btn sp-btn-sm" data-mseg-redo disabled title="Redo (Cmd/Ctrl+Shift+Z)">Redo</button>
+            </div>
+
             <div class="sp-row">
               <button type="button" class="sp-btn solid" data-mseg-play>Audition</button>
               <button type="button" class="sp-btn" data-mseg-stop disabled>Stop</button>
@@ -127,7 +154,7 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
               <input type="range" min="1" max="8" step="1" value={MSEG_DEFAULTS.beats} data-mseg-ctl="beats">
             </label>
 
-            <label class="sp-field" data-only-mode="euclidean,bounce,polyrhythm,ratchet">
+            <label class="sp-field" data-only-mode="euclidean,bounce,polyrhythm,ratchet,steps">
               <span class="sp-field-top"><span>Curve tension</span><output data-mseg-out="tension">{MSEG_DEFAULTS.tension.toFixed(2)}</output></span>
               <input type="range" min="-0.9" max="0.9" step="0.05" value={MSEG_DEFAULTS.tension} data-mseg-ctl="tension">
             </label>
@@ -196,7 +223,24 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
               </select>
             </label>
 
-            <label class="sp-field" data-only-mode="euclidean,bounce,polyrhythm,ratchet">
+            <div class="sp-field wide" data-only-mode="steps" hidden>
+              <span class="sp-field-top">
+                <span>Paint steps (click or drag)</span>
+                <span class="sp-row" style="gap:.3rem">
+                  <button type="button" class="sp-btn sp-btn-sm" data-steps-shift="-1" title="Rotate pattern left">←</button>
+                  <button type="button" class="sp-btn sp-btn-sm" data-steps-shift="1" title="Rotate pattern right">→</button>
+                  <button type="button" class="sp-btn sp-btn-sm" data-steps-clear title="Clear all steps">Clear</button>
+                </span>
+              </span>
+              <div class="sp-step-bars" data-step-bars role="group" aria-label="16-step accent sequencer"></div>
+            </div>
+
+            <label class="sp-field wide" data-only-mode="steps" hidden>
+              <span class="sp-field-top"><span>Step gate length</span><output data-mseg-out="stepGate">{MSEG_DEFAULTS.stepGate.toFixed(2)}</output></span>
+              <input type="range" min="0.2" max="1" step="0.05" value={MSEG_DEFAULTS.stepGate} data-mseg-ctl="stepGate">
+            </label>
+
+            <label class="sp-field" data-only-mode="euclidean,bounce,polyrhythm,ratchet,steps">
               <span class="sp-field-top"><span>Floor level</span><output data-mseg-out="floor">{MSEG_DEFAULTS.floor.toFixed(2)}</output></span>
               <input type="range" min="0" max="0.5" step="0.05" value={MSEG_DEFAULTS.floor} data-mseg-ctl="floor">
             </label>
@@ -251,10 +295,17 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
                 <span class="sp-field-top"><span>Audition Morph sweep</span><output data-morph-pos-out>Slot 1</output></span>
                 <input type="range" min="0" max="1" step="0.01" value="0" data-morph-pos aria-label="Audition morph position across generated Zebra 3 slots">
               </label>
-              <button type="button" class="sp-btn" data-morph-clear>Close set</button>
+              <label class="sp-check">
+                <input type="checkbox" data-morph-apply-all> Apply transforms to all slots
+              </label>
             </div>
             <div class="sp-kf-strip" data-morph-strip></div>
-            <p class="sp-note" style="margin:0">Paste each slot in order into Zebra 3’s MSEG curve slots (right-click → Paste), then modulate MSEG Morph.</p>
+            <div class="sp-row">
+              <button type="button" class="sp-btn solid" data-morph-zip>Download full set (.zip)</button>
+              <button type="button" class="sp-btn" data-morph-copy-all>Copy all slots (Bezier)</button>
+              <button type="button" class="sp-btn" data-morph-clear>Close set</button>
+            </div>
+            <p class="sp-note" style="margin:0">Click any slot card above to sculpt its points on the main canvas. Download the full .zip (every edited slot as .svg + native Bezier .txt) or copy each slot into Zebra 3’s MSEG timeline.</p>
           </div>
         </section>
 

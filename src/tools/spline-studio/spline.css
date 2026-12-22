@@ -679,3 +679,70 @@
   align-items: flex-end;
   gap: .75rem;
 }
+
+.sp-canvas-edit {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.sp-edit-hint {
+  margin: -.25rem 0 0;
+  font-size: .84rem;
+}
+
+.sp-transform-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  padding: .45rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.sp-btn-sm {
+  min-height: 1.95rem;
+  padding: .2rem .55rem;
+  font-size: .82rem;
+}
+
+.sp-step-bars {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  height: 5.2rem;
+  padding: .35rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  user-select: none;
+  touch-action: none;
+}
+
+.sp-step-bar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--line) 42%, transparent);
+  cursor: ns-resize;
+  overflow: hidden;
+}
+
+.sp-step-bar.is-beat {
+  background: color-mix(in srgb, var(--line) 72%, transparent);
+}
+
+.sp-step-fill {
+  width: 100%;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  pointer-events: none;
+}
+
+.sp-step-bar.is-off .sp-step-fill {
+  opacity: .18;
+}

@@ -6,12 +6,28 @@ import {
 } from './svg.js';
 import {
   MSEG_STARTERS,
+  buildMorphSetZip,
   euclideanPattern,
   extractAudioEnvelope,
   generateMseg,
   generateMsegMorphSet,
   morphSampledCurves,
+  serializeMultiUheBezier,
 } from './mseg.js';
+import {
+  adjustTensionSegments,
+  deleteAnchorAt,
+  doubleTimeSegments,
+  fadeSegments,
+  halfTimeSegments,
+  humanizeSegments,
+  insertAnchorAt,
+  invertSegments,
+  moveAnchor,
+  moveHandle,
+  quantizeSegmentsX,
+  reverseSegments,
+} from './transforms.js';
 import {
   FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildBatchExportZip,
   buildDemoZebraWavFrames, encodeBitwigWt, encodeWav32Float, evaluateUhmScript,
@@ -335,4 +351,74 @@ test('generateMsegMorphSet produces multi-slot Zebra 3 SVG + native Bezier morph
   const mid = morphSampledCurves([new Float32Array([0, 0]), new Float32Array([1, 0.5])], 0.5);
   assert.ok(Math.abs(mid[0] - 0.5) < 1e-6);
   assert.ok(Math.abs(mid[1] - 0.25) < 1e-6);
+});
+
+test('curve transforms and interactive node editing keep monotonic Zebra 3 splines', () => {
+  const base = generateMseg({ mode: 'bounce', beats: 4, bounces: 5 });
+  const inv = invertSegments(base.segments);
+  assert.equal(inv.length, base.segments.length);
+  assert.ok(Math.abs(inv[0].y0 - (100 - base.segments[0].y0)) < 1e-5);
+
+  const rev = reverseSegments(base.segments, 4);
+  assert.equal(rev.length, base.segments.length);
+  assert.ok(rev[0].x0 >= 0 && rev[rev.length - 1].x1 <= 400.01);
+
+  const dbl = doubleTimeSegments(base.segments, 4);
+  assert.equal(dbl.length, base.segments.length * 2);
+  assert.ok(Math.abs(dbl[dbl.length - 1].x1 - 400) < 1e-3);
+
+  const hlf = halfTimeSegments(base.segments, 4);
+  assert.ok(hlf.length >= 1);
+  assert.ok(Math.abs(hlf[hlf.length - 1].x1 - 400) < 1e-2);
+
+  const fOut = fadeSegments(base.segments, 4, 'out');
+  assert.equal(fOut.length, base.segments.length);
+
+  const sharp = adjustTensionSegments(base.segments, 0.3);
+  const smooth = adjustTensionSegments(base.segments, -0.35);
+  assert.equal(sharp.length, base.segments.length);
+  assert.equal(smooth.length, base.segments.length);
+
+  const quant = quantizeSegmentsX(base.segments, 4, 4);
+  for (const s of quant) assert.ok(s.x1 >= s.x0, 'quantize stays monotonic');
+
+  const hum = humanizeSegments(base.segments, 4, 0.1, 42);
+  for (const s of hum) assert.ok(s.x1 >= s.x0, 'humanize stays monotonic');
+
+  // Insert anchor via de Casteljau preserves exact curve shape
+  const before = sampleSegments(base.segments, 256, { mode: 'mseg', xStart: 0, xEnd: 400 });
+  const inserted = insertAnchorAt(base.segments, 123, 4);
+  assert.equal(inserted.length, base.segments.length + 1);
+  const after = sampleSegments(inserted, 256, { mode: 'mseg', xStart: 0, xEnd: 400 });
+  assert.ok(waveformMatchPercent(before, after) >= 99.8, 'de Casteljau insert preserves shape');
+
+  // Move anchor + handle + delete anchor
+  const moved = moveAnchor(inserted, 1, 99, 20, { beats: 4, snapDiv: 4 });
+  assert.equal(moved[0].x1, 100, 'snaps to 1/16 beat grid');
+  assert.equal(moved[0].y1, 20);
+  const handled = moveHandle(moved, 0, 'c1', 50, 10);
+  assert.equal(handled[0].cx1, 50);
+  const deleted = deleteAnchorAt(handled, 1);
+  assert.equal(deleted.length, base.segments.length);
+});
+
+test('Step sequencer mode + full morph set ZIP and multi-curve native Bezier export', async () => {
+  const stepOut = generateMseg({ mode: 'steps', beats: 4, stepValues: [1, 0, 0.5, 0, 0.8, 0, 0.3, 0] });
+  assert.ok(stepOut.segments.length >= 4);
+  assert.match(stepOut.svg, /<g id="Curve">/);
+
+  const set = generateMsegMorphSet({ mode: 'steps', beats: 4 }, { slots: 4 });
+  assert.equal(set.length, 4);
+  const multi = serializeMultiUheBezier(set);
+  assert.match(multi, /Curve ID = 1/);
+  assert.match(multi, /Curve ID = 4/);
+
+  const { zip, filename, fileCount } = await buildMorphSetZip(set, 'Test Morph');
+  assert.equal(filename, 'test-morph.zip');
+  assert.equal(fileCount, 4 * 2 + 2); // 4 svg + 4 bezier + all-slots-bezier.txt + README.txt
+  const names = listZip(zip).map((e) => e.name);
+  assert.equal(names.filter((n) => n.endsWith('.svg')).length, 4);
+  assert.equal(names.filter((n) => n.includes('/bezier/') && n.endsWith('.txt')).length, 4);
+  assert.ok(names.includes('test-morph/all-slots-bezier.txt'));
+  assert.ok(names.includes('test-morph/README.txt'));
 });
