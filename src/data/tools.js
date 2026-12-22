@@ -29,8 +29,8 @@ export const tools = [
     description: 'Drop any wavetable, scrub it live in 3D, clean up phase or loops, and export native Tonverk .wav, Bitwig .wt, Hive 2 .uhm, and Zebra 3 OSC splines.',
   },
   {
-    slug: 'uhm-generator',
-    href: '/tools/uhm-generator/',
+    slug: 'wavetable-generator',
+    href: '/tools/wavetable-generator/',
     title: 'Wavetable generator',
     badge: 'Hive 2 · Tonverk · Bitwig',
     kind: 'wavetable',

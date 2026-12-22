@@ -1,4 +1,4 @@
-// Same-origin IndexedDB wavetable handoff between Wavetable Generator (/tools/uhm-generator/)
+// Same-origin IndexedDB wavetable handoff between Wavetable Generator (/tools/wavetable-generator/)
 // and Wavetable Bridge (/tools/wavetable-bridge/). Pure binary pack/unpack helpers are also
 // exported so Node unit tests can verify exact round-trips without a browser DOM.
 

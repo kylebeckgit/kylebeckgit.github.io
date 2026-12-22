@@ -15,7 +15,7 @@ const KEY_NAME = 'active';
 const DEFAULT_MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export const SOURCE_TRAY_TOOLS = [
-  { id: 'uhm', label: 'Wavetable', href: '/tools/uhm-generator/?source=tray' },
+  { id: 'uhm', label: 'Wavetable', href: '/tools/wavetable-generator/?source=tray' },
   { id: 'modal', label: 'Modal', href: '/tools/modal-resonator-suite/?source=tray' },
   { id: 'spline', label: 'Spline MSEG', href: '/tools/zebra-spline-studio/?source=tray' },
   { id: 'forge', label: 'Sample Forge', href: '/tools/sample-forge/?source=tray' },

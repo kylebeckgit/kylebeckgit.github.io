@@ -1490,7 +1490,7 @@ export function mount(root) {
   refreshPresets();
   update({ settle: true });
 
-  // Receive 1-click handoff from Wavetable Bridge (/tools/uhm-generator/?handoff=1)
+  // Receive 1-click handoff from Wavetable Bridge (/tools/wavetable-generator/?handoff=1)
   if (new URLSearchParams(window.location.search).get('handoff') === '1') {
     loadHandoffWavetable().then((rec) => {
       if (!rec) return;

@@ -21,8 +21,14 @@ export const BODY_IMPRINTS = [
 
 export const MODIFIER_DEFAULTS = Object.freeze({
   fold: 0,      // 0..1 West Coast wavefold ramping across morph
+  bend: 0,      // -1..1 asymmetric phase skew / PWM warp across morph
+  sync: 0,      // 0..1 windowed hard-sync ratio sweep across morph
+  pd: 0,        // 0..1 self-modulated sine phase distortion across morph
   disperse: 0,  // 0..1 nonlinear allpass phase dispersion (laser/liquid smear)
   comb: 0,      // -1..1 negative = sweeping vowel formant, positive = spectral comb phaser
+  sparse: 0,    // 0..1 spectral expander/gate carving crystalline harmonic gaps
+  shift: 0,     // -1..1 negative = sub-octave stretch, positive = metallic harmonic sideband shift
+  filter: 0,    // -1..1 negative = sweeping resonant highpass, positive = sweeping resonant lowpass
   tilt: 0,      // -1..1 spectral brightness tilt across morph
   sub: 0,       // 0..1 fundamental sine lock
   grit: 0,      // 0..1 progressive bit/level crush across morph
@@ -31,8 +37,14 @@ export const MODIFIER_DEFAULTS = Object.freeze({
 
 export const MODIFIER_CONTROLS = [
   { id: 'fold', name: 'Wavefold', min: 0, max: 1, step: 0.01 },
+  { id: 'bend', name: 'Pulse bend', min: -1, max: 1, step: 0.02 },
+  { id: 'sync', name: 'Hard sync', min: 0, max: 1, step: 0.01 },
+  { id: 'pd', name: 'Phase warp', min: 0, max: 1, step: 0.01 },
   { id: 'disperse', name: 'Phase disperse', min: 0, max: 1, step: 0.01 },
   { id: 'comb', name: 'Vowel / Comb', min: -1, max: 1, step: 0.02 },
+  { id: 'sparse', name: 'Harmonic thin', min: 0, max: 1, step: 0.01 },
+  { id: 'shift', name: 'Harmonic shift', min: -1, max: 1, step: 0.02 },
+  { id: 'filter', name: 'Resonant sweep', min: -1, max: 1, step: 0.02 },
   { id: 'tilt', name: 'Spectral tilt', min: -1, max: 1, step: 0.02 },
   { id: 'sub', name: 'Sub lock', min: 0, max: 1, step: 0.01 },
   { id: 'grit', name: 'Grit / crush', min: 0, max: 1, step: 0.01 },
@@ -52,8 +64,14 @@ export function normalizeModifiers(input = {}) {
   const bodyId = BODY_IMPRINTS.some((b) => b.id === input.body) ? input.body : 'none';
   return {
     fold: r3(clamp(Number(input.fold) || 0, 0, 1)),
+    bend: r3(clamp(Number(input.bend) || 0, -1, 1)),
+    sync: r3(clamp(Number(input.sync) || 0, 0, 1)),
+    pd: r3(clamp(Number(input.pd) || 0, 0, 1)),
     disperse: r3(clamp(Number(input.disperse) || 0, 0, 1)),
     comb: r3(clamp(Number(input.comb) || 0, -1, 1)),
+    sparse: r3(clamp(Number(input.sparse) || 0, 0, 1)),
+    shift: r3(clamp(Number(input.shift) || 0, -1, 1)),
+    filter: r3(clamp(Number(input.filter) || 0, -1, 1)),
     tilt: r3(clamp(Number(input.tilt) || 0, -1, 1)),
     sub: r3(clamp(Number(input.sub) || 0, 0, 1)),
     grit: r3(clamp(Number(input.grit) || 0, 0, 1)),
@@ -65,8 +83,14 @@ export function hasActiveModifiers(mods) {
   const m = normalizeModifiers(mods);
   return (
     m.fold > 0.001
+    || Math.abs(m.bend) > 0.005
+    || m.sync > 0.001
+    || m.pd > 0.001
     || m.disperse > 0.001
     || Math.abs(m.comb) > 0.005
+    || m.sparse > 0.001
+    || Math.abs(m.shift) > 0.005
+    || Math.abs(m.filter) > 0.005
     || Math.abs(m.tilt) > 0.005
     || m.sub > 0.001
     || m.grit > 0.001
@@ -224,24 +248,101 @@ export function renderPaintedFramesFast(barsA, barsB, {
   return out;
 }
 
+function sampleLinear(buf, samplePos) {
+  const n = buf.length;
+  const wrapped = ((samplePos % n) + n) % n;
+  const i0 = Math.floor(wrapped);
+  const i1 = (i0 + 1) % n;
+  const t = wrapped - i0;
+  return buf[i0] * (1 - t) + buf[i1] * t;
+}
+
+function applySvfFrame(buf, cutoff, resonance, mode) {
+  const n = buf.length;
+  const c = clamp(cutoff, 0.002, 0.96);
+  const r = clamp(resonance, 0, 0.98);
+  const g = Math.tan(Math.PI * c * 0.48);
+  const k = 2 * (1 - r * 0.96);
+  const a1 = 1 / (1 + g * (g + k));
+  const a2 = g * a1;
+  const a3 = g * a2;
+  let ic1 = 0;
+  let ic2 = 0;
+  // 1-cycle pre-warm matches validate.js so periodic filtered waves close cleanly
+  for (let i = 0; i < n; i += 1) {
+    const v3 = buf[i] - ic2;
+    const v1 = a1 * ic1 + a2 * v3;
+    const v2 = ic2 + a2 * ic1 + a3 * v3;
+    ic1 = 2 * v1 - ic1;
+    ic2 = 2 * v2 - ic2;
+  }
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const inp = buf[i];
+    const v3 = inp - ic2;
+    const v1 = a1 * ic1 + a2 * v3;
+    const v2 = ic2 + a2 * ic1 + a3 * v3;
+    ic1 = 2 * v1 - ic1;
+    ic2 = 2 * v2 - ic2;
+    out[i] = mode === 'lowpass' ? v2 : (mode === 'bandpass' ? v1 : inp - k * v1 - v2);
+  }
+  return out;
+}
+
+function needsPreNorm(m) {
+  return (
+    Math.abs(m.bend) > 0.005
+    || m.sync > 0.001
+    || m.pd > 0.001
+    || Math.abs(m.shift) > 0.005
+    || Math.abs(m.filter) > 0.005
+    || m.fold > 0.001
+    || m.grit > 0.001
+    || m.sub > 0.001
+  );
+}
+
 /**
- * Append native Hive 2 .uhm modifier lines (Wavefold, Spectral tilt, Sub lock, Grit)
- * right before the final DC removal + Normalize pass. Returns the original script untouched
- * when all modifiers are zero.
+ * Append native Hive 2 .uhm modifier lines right before the final DC removal + Normalize pass.
+ * Returns the original script untouched when all modifiers are zero.
  */
 export function appendModifiersToScript(script, mods) {
   const m = normalizeModifiers(mods);
   if (!hasActiveModifiers(m)) return script;
 
   const extra = [];
-  // Normalize before non-linear modifiers so Wavefold / Grit behave predictably on any input
-  if (m.fold > 0.001 || m.grit > 0.001 || m.sub > 0.001) {
+  if (needsPreNorm(m)) {
     extra.push('Normalize metric=Peak db=0 base=each');
   }
+  // 1. Wave-shaping time-domain FX (copy main -> aux1 before phase-remapping reads for Hive 2 safety)
+  if (Math.abs(m.bend) > 0.005) {
+    const bendExp = r3(-m.bend * 1.65);
+    extra.push('Move source=main target=aux1');
+    extra.push(`Wave "aux1_fp(frame,pow(phase,pow(2,${num(bendExp)}*(0.2+0.8*table))))"`);
+  }
+  if (m.sync > 0.001) {
+    const syncRate = r3(m.sync * 4.5);
+    extra.push('Move source=main target=aux1');
+    extra.push(`Wave "aux1_fp(frame,frac(phase*(1+${num(syncRate)}*table)))*(1-table+table*sin(pi*phase))"`);
+  }
+  if (m.pd > 0.001) {
+    const pdAmt = r3(m.pd * 4.5);
+    extra.push(`Wave "sin(2*pi*phase+${num(pdAmt)}*(0.15+0.85*table)*x)"`);
+  }
+  if (m.shift > 0.005) {
+    const kShift = Math.max(1, Math.round(m.shift * 5));
+    const mix = r3(m.shift * 0.85);
+    extra.push(`Wave "x*(1-${num(mix)}*table+${num(mix)}*table*cos(${kShift}*2*pi*phase))"`);
+  } else if (m.shift < -0.005) {
+    const mix = r3(Math.abs(m.shift) * 0.85);
+    extra.push('Move source=main target=aux1');
+    extra.push(`Wave "x*(1-${num(mix)}*table)+${num(mix)}*table*aux1_fp(frame,frac(0.5*phase))*sin(pi*phase)"`);
+  }
+
+  // 2. Spectral FX (magnitude & phase)
   if (m.body && m.body !== 'none') {
     const bodyDef = BODY_IMPRINTS.find((b) => b.id === m.body);
     if (bodyDef?.peaks?.length) {
-      // Imprint physical body resonance modes progressively across table (0.25 -> 1.0)
       const peakExpr = bodyDef.peaks
         .map(([c, w, w2]) => `${num(w)}*exp(0-(index-${num(c)})^2/${num(w2)})`)
         .join('+');
@@ -249,33 +350,46 @@ export function appendModifiersToScript(script, mods) {
     }
   }
   if (Math.abs(m.tilt) > 0.005) {
-    // Tilt upper harmonics across the morph: positive brightens, negative warms/darkens
     const expScale = r3(m.tilt * 0.85);
     extra.push(`Spectrum lowest=2 highest=64 Blend=multiply "pow(index,${num(expScale)}*(0.3+0.7*table))"`);
   }
   if (m.comb > 0.005) {
-    // Sweeping spectral comb / phaser notches across harmonics 2..64
     const amt = r3(m.comb * 0.92);
     const dry = r3(1 - amt);
     extra.push(`Spectrum lowest=2 highest=64 Blend=multiply "${num(dry)}+${num(amt)}*(0.5+0.5*cos(index*(0.45+0.95*table)))"`);
   } else if (m.comb < -0.005) {
-    // Sweeping talking vowel formant peak (oo -> ah -> ee, harmonic ~3 -> 16)
     const amt = r3(Math.abs(m.comb));
     const dry = r3(1 - amt * 0.86);
     const boost = r3(amt * 1.65);
     extra.push(`Spectrum lowest=2 highest=64 Blend=multiply "${num(dry)}+${num(boost)}*exp(0-(index-(3+13*table))^2/9)"`);
   }
+  if (m.sparse > 0.001) {
+    const sparseExp = r3(m.sparse * 2.4);
+    extra.push(`Spectrum lowest=2 highest=64 "pow(abs(x),1+${num(sparseExp)}*(0.25+0.75*table))"`);
+  }
   if (m.disperse > 0.001) {
-    // Nonlinear allpass phase dispersion (liquid/laser/neuro smear across upper partials)
     const dAmt = r3(m.disperse * 0.55);
     extra.push(`Phase lowest=2 highest=64 Blend=add "${num(dAmt)}*pow(index,1.45)*(0.2+0.8*table)"`);
+  }
+
+  // 3. Post-spectral resonant sweep, drive, grit & sub lock
+  if (m.filter > 0.005) {
+    const start = r3(0.022 - m.filter * 0.019);
+    const span = r3(0.018 + m.filter * 0.038);
+    const res = r3(0.25 + m.filter * 0.62);
+    extra.push(`Wave "lowpass(x,${num(start)}+${num(span)}*table*table,${num(res)})"`);
+  } else if (m.filter < -0.005) {
+    const amt = Math.abs(m.filter);
+    const start = r3(0.002 + amt * 0.004);
+    const span = r3(0.008 + amt * 0.028);
+    const res = r3(0.25 + amt * 0.58);
+    extra.push(`Wave "highpass(x,${num(start)}+${num(span)}*table,${num(res)})"`);
   }
   if (m.fold > 0.001) {
     const drive = r3(m.fold * 3.4);
     extra.push(`Wave "sin((1+${num(drive)}*table)*1.5708*x)"`);
   }
   if (m.grit > 0.001) {
-    // Progressive bit/step quantization ramping across the table
     const minSteps = r3(Math.max(2.5, 22 - m.grit * 19.5));
     const span = r3(24 - minSteps);
     extra.push(`Wave "round(x*(24-${num(span)}*table))/(24-${num(span)}*table)"`);
@@ -292,8 +406,7 @@ export function appendModifiersToScript(script, mods) {
 }
 
 /**
- * Fast, zero-AST typed-array implementation of the exact Modifier Rack pipeline
- * (Physical body, Spectral tilt, Vowel/Comb, Phase disperse, Wavefold, Grit, Sub lock).
+ * Fast, zero-AST typed-array implementation of the exact Modifier Rack pipeline.
  * Runs ~200x faster than re-interpreting the full .uhm AST on every slider tick while
  * matching `validateAndRender(appendModifiersToScript(...))` bit-for-bit.
  */
@@ -304,20 +417,35 @@ export function applyModifiersFast(baseFrames, mods) {
 
   const numFrames = baseFrames.length;
   const n = baseFrames[0].length;
-  const preNorm = m.fold > 0.001 || m.grit > 0.001 || m.sub > 0.001;
+  const preNorm = needsPreNorm(m);
   const bodyDef = m.body !== 'none' ? BODY_IMPRINTS.find((b) => b.id === m.body) : null;
   const hasSpectral = Boolean(bodyDef?.peaks?.length)
     || Math.abs(m.tilt) > 0.005
     || Math.abs(m.comb) > 0.005
+    || m.sparse > 0.001
     || m.disperse > 0.001;
 
+  const bendExp = r3(-m.bend * 1.65);
+  const syncRate = r3(m.sync * 4.5);
+  const pdAmt = r3(m.pd * 4.5);
+  const shiftK = Math.max(1, Math.round(m.shift * 5));
+  const shiftMixPos = r3(m.shift * 0.85);
+  const shiftMixNeg = r3(Math.abs(m.shift) * 0.85);
   const expScale = r3(m.tilt * 0.85);
   const combAmt = r3(m.comb * 0.92);
   const combDry = r3(1 - combAmt);
   const vowelAmt = r3(Math.abs(m.comb));
   const vowelDry = r3(1 - vowelAmt * 0.86);
   const vowelBoost = r3(vowelAmt * 1.65);
+  const sparseExp = r3(m.sparse * 2.4);
   const dispAmt = r3(m.disperse * 0.55);
+  const lpStart = r3(0.022 - m.filter * 0.019);
+  const lpSpan = r3(0.018 + m.filter * 0.038);
+  const lpRes = r3(0.25 + m.filter * 0.62);
+  const hpAmt = Math.abs(m.filter);
+  const hpStart = r3(0.002 + hpAmt * 0.004);
+  const hpSpan = r3(0.008 + hpAmt * 0.028);
+  const hpRes = r3(0.25 + hpAmt * 0.58);
   const foldDrive = r3(m.fold * 3.4);
   const minSteps = r3(Math.max(2.5, 22 - m.grit * 19.5));
   const gritSpan = r3(24 - minSteps);
@@ -340,6 +468,55 @@ export function applyModifiersFast(baseFrames, mods) {
       }
     }
 
+    // 1. Wave-shaping time-domain FX
+    if (Math.abs(m.bend) > 0.005) {
+      const pwr = Math.pow(2, bendExp * (0.2 + 0.8 * table));
+      const next = new Float64Array(n);
+      for (let i = 0; i < n; i += 1) {
+        next[i] = sampleLinear(buf, Math.pow(i / n, pwr) * n);
+      }
+      buf = next;
+    }
+    if (m.sync > 0.001) {
+      const ratio = 1 + syncRate * table;
+      const next = new Float64Array(n);
+      for (let i = 0; i < n; i += 1) {
+        const ph = i / n;
+        const p = ph * ratio;
+        const wrapped = p - Math.floor(p);
+        const win = 1 - table + table * Math.sin(Math.PI * ph);
+        next[i] = sampleLinear(buf, wrapped * n) * win;
+      }
+      buf = next;
+    }
+    if (m.pd > 0.001) {
+      const depth = pdAmt * (0.15 + 0.85 * table);
+      const step = (2 * Math.PI) / n;
+      for (let i = 0; i < n; i += 1) {
+        buf[i] = Math.sin(step * i + depth * buf[i]);
+      }
+    }
+    if (m.shift > 0.005) {
+      const w = shiftMixPos * table;
+      const dry = 1 - w;
+      const step = (2 * Math.PI * shiftK) / n;
+      for (let i = 0; i < n; i += 1) {
+        buf[i] *= dry + w * Math.cos(step * i);
+      }
+    } else if (m.shift < -0.005) {
+      const w = shiftMixNeg * table;
+      const dry = 1 - w;
+      const next = new Float64Array(n);
+      for (let i = 0; i < n; i += 1) {
+        const ph = i / n;
+        const p = 0.5 * ph;
+        const wrapped = p - Math.floor(p);
+        next[i] = buf[i] * dry + w * sampleLinear(buf, wrapped * n) * Math.sin(Math.PI * ph);
+      }
+      buf = next;
+    }
+
+    // 2. Spectral FX
     if (hasSpectral) {
       const { mag, phase } = frameSpectrum(buf);
       if (bodyDef?.peaks?.length) {
@@ -370,6 +547,10 @@ export function applyModifiersFast(baseFrames, mods) {
           mag[k] *= vowelDry + vowelBoost * Math.exp(-(d * d) / 9);
         }
       }
+      if (m.sparse > 0.001) {
+        const pwr = 1 + sparseExp * (0.25 + 0.75 * table);
+        for (let k = 2; k <= 64; k += 1) mag[k] = Math.pow(Math.abs(mag[k]), pwr);
+      }
       if (m.disperse > 0.001) {
         const scale = dispAmt * (0.2 + 0.8 * table);
         for (let k = 2; k <= 64; k += 1) phase[k] += scale * Math.pow(k, 1.45);
@@ -377,6 +558,12 @@ export function applyModifiersFast(baseFrames, mods) {
       buf = fromSpectrum(mag, phase, n);
     }
 
+    // 3. Post-spectral resonant sweep, drive, grit & sub lock
+    if (m.filter > 0.005) {
+      buf = applySvfFrame(buf, lpStart + lpSpan * table * table, lpRes, 'lowpass');
+    } else if (m.filter < -0.005) {
+      buf = applySvfFrame(buf, hpStart + hpSpan * table, hpRes, 'highpass');
+    }
     if (m.fold > 0.001) {
       const kFold = (1 + foldDrive * table) * 1.5708;
       for (let i = 0; i < n; i += 1) buf[i] = Math.sin(kFold * buf[i]);
@@ -528,7 +715,7 @@ export async function buildVariationPackZip({
 
   const readme = [
     `${name} - 6-Variation Wavetable Pack`,
-    `Generated with kyle-beck.com/tools/uhm-generator/`,
+    `Generated with kyle-beck.com/tools/wavetable-generator/`,
     '',
     'Folders:',
     `  Tonverk/  64-frame x 2048, 48 kHz mono 32-bit float .wav (Wavefinder / Waveswarmer)`,

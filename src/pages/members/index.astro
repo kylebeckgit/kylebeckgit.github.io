@@ -109,7 +109,7 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
       const returnWrap = root.querySelector('[data-return-wrap]');
       const returnLink = root.querySelector('[data-return-link]');
 
-      // Allow only same-origin relative return paths (e.g. /tools/uhm-generator/?...).
+      // Allow only same-origin relative return paths (e.g. /tools/wavetable-generator/?...).
       const rawReturn = new URLSearchParams(location.search).get('return') || '';
       const returnTo = /^\/(?!\/)/.test(rawReturn) ? rawReturn : '';
       if (returnTo && returnWrap && returnLink) {

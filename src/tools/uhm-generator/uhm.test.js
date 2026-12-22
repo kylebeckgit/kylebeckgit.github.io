@@ -557,6 +557,56 @@ test('Phase Dispersion, Vowel Formant, Comb Phaser, and Spectral Hybrid Morph A-
   assert.ok(maxErr < 1e-6, `applyModifiersFast must match .uhm AST output, maxErr=${maxErr}`);
 });
 
+test('All 6 expanded Osc FX modifiers (bend, sync, pd, shift, sparse, filter) pass strict .uhm validation and match fast DSP', () => {
+  const base = generateScript({ ...DEFAULTS, mode: 'harmonic-morph', frames: 16 });
+  const baseRes = validateAndRender(base);
+  assert.ok(baseRes.ok, baseRes.errors.join('; '));
+
+  const cases = [
+    ['bend+', { bend: 0.72 }],
+    ['bend-', { bend: -0.68 }],
+    ['sync', { sync: 0.65 }],
+    ['pd', { pd: 0.6 }],
+    ['shift+', { shift: 0.64 }],
+    ['shift-', { shift: -0.7 }],
+    ['sparse', { sparse: 0.75 }],
+    ['filter-lp', { filter: 0.74 }],
+    ['filter-hp', { filter: -0.66 }],
+    ['full-stack-pos', {
+      fold: 0.4, bend: 0.5, sync: 0.35, pd: 0.3, disperse: 0.45,
+      comb: 0.55, sparse: 0.4, shift: 0.5, filter: 0.6, tilt: 0.25,
+      sub: 0.35, grit: 0.2, body: 'glass-bowl',
+    }],
+    ['full-stack-neg', {
+      fold: 0.3, bend: -0.5, sync: 0.25, pd: 0.4, disperse: 0.35,
+      comb: -0.6, sparse: 0.35, shift: -0.55, filter: -0.5, tilt: -0.3,
+      sub: 0.25, grit: 0.15, body: 'marimba-wood',
+    }],
+  ];
+
+  for (const [label, mods] of cases) {
+    const script = appendModifiersToScript(base, mods);
+    for (const line of script.split('\n')) {
+      assert.ok(line.length <= STRICT_MAX_LINE_LENGTH, `${label} line too long: ${line.length}`);
+    }
+    const astRes = validateAndRender(script);
+    assert.ok(astRes.ok, `${label} failed validation: ${astRes.errors.join('; ')}`);
+    assert.equal(astRes.frames.length, 16);
+
+    const fastFrames = applyModifiersFast(baseRes.frames, mods);
+    let maxErr = 0;
+    let diffFromBase = 0;
+    for (let f = 0; f < astRes.frames.length; f += 1) {
+      for (let i = 0; i < 2048; i += 4) {
+        maxErr = Math.max(maxErr, Math.abs(astRes.frames[f][i] - fastFrames[f][i]));
+        diffFromBase = Math.max(diffFromBase, Math.abs(astRes.frames[f][i] - baseRes.frames[f][i]));
+      }
+    }
+    assert.ok(maxErr < 1e-6, `${label}: applyModifiersFast diverged from AST, maxErr=${maxErr}`);
+    assert.ok(diffFromBase > 0.05, `${label}: modifier produced negligible audible change (${diffFromBase})`);
+  }
+});
+
 test('buildVariationPackZip bundles 6 variations into Tonverk .wav, Bitwig .wt, Hive 2 .uhm, and README.txt', async () => {
   const p = { ...DEFAULTS, mode: 'harmonic-morph', frames: 16 };
   const baseFrames = renderFrames(p);

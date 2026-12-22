@@ -916,9 +916,9 @@ export function mountWavetableBridge(app) {
         frames: wtState.frames,
         script: wtState.uhmOut?.script || '',
       });
-      window.location.href = '/tools/uhm-generator/?handoff=1';
+      window.location.href = '/tools/wavetable-generator/?handoff=1';
     } catch {
-      window.location.href = '/tools/uhm-generator/';
+      window.location.href = '/tools/wavetable-generator/';
     }
   });
 
