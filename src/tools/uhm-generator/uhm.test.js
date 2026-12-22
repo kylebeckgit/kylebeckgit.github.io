@@ -14,9 +14,14 @@ import {
 import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
 import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
 import {
-  BODY_IMPRINTS, PAINTER_HARMONICS, VARIATION_PRESETS, appendModifiersToScript,
-  applyModifiersFast, buildHybridMorphScript, buildPaintedScript, buildVariationPackZip,
-  harmonicMacro, hasActiveModifiers, normalizeModifiers, renderPaintedFramesFast,
+  BODY_IMPRINTS, HARMONIC_SCALES, IMAGE_STARTER_PATTERNS, MODIFIER_CURVES,
+  MODIFIER_ORDERS, PAINTER_HARMONICS, VARIATION_PRESETS, WAV_EXPORT_FORMATS,
+  appendModifiersToScript, applyHarmonicScale, applyModifiersFast,
+  buildHybridMorphScript, buildKeyframeTableScript, buildPaintedScript,
+  buildVariationPackZip, encodeWavForTarget, generateStarterImageLuma,
+  harmonicMacro, hasActiveModifiers, imageLumaToKeyframes, keyframeToWaveform,
+  makeKeyframe, normalizeModifiers, renderKeyframeTableFast,
+  renderPaintedFramesFast, waveformToKeyframe,
 } from './sculpt.js';
 import { listZip } from '../zebra-theme/zip.js';
 import { packHandoffFrames, unpackHandoffFrames } from '../wavetable-shared/handoff.js';
@@ -621,4 +626,136 @@ test('buildVariationPackZip bundles 6 variations into Tonverk .wav, Bitwig .wt, 
   assert.equal(entries.filter((n) => n.includes('/Bitwig/') && n.endsWith('.wt')).length, 6);
   assert.equal(entries.filter((n) => n.includes('/Hive2/') && n.endsWith('.uhm')).length, 6);
   assert.ok(entries.some((n) => n.endsWith('/README.txt')));
+});
+
+test('Universal WAV export formats emit valid Serum/Vital clm, Tonverk, Zebra 3, and Eurorack 64x256 PCM16 WAVs', () => {
+  const frames = renderFrames({ ...DEFAULTS, mode: 'harmonic-morph', frames: 32 });
+  const dec = new TextDecoder();
+
+  const serum = encodeWavForTarget(frames, 'serum');
+  assert.equal(serum.format.frames, 256);
+  const sView = new DataView(serum.bytes.buffer, serum.bytes.byteOffset, serum.bytes.byteLength);
+  assert.equal(dec.decode(serum.bytes.slice(0, 4)), 'RIFF');
+  assert.equal(sView.getUint16(20, true), 3); // IEEE float32
+  assert.equal(sView.getUint32(24, true), 44100);
+  assert.equal(dec.decode(serum.bytes.slice(36, 40)), 'clm ');
+  assert.match(dec.decode(serum.bytes.slice(44, 92)), /^<!>2048 /);
+  assert.equal(serum.bytes.byteLength, 44 + 56 + 256 * 2048 * 4);
+
+  const euro = encodeWavForTarget(frames, 'eurorack');
+  const eView = new DataView(euro.bytes.buffer, euro.bytes.byteOffset, euro.bytes.byteLength);
+  assert.equal(eView.getUint16(20, true), 1); // PCM16
+  assert.equal(eView.getUint16(34, true), 16);
+  assert.equal(eView.getUint32(24, true), 44100);
+  assert.equal(euro.bytes.byteLength, 44 + 64 * 256 * 2);
+
+  for (const fmt of WAV_EXPORT_FORMATS) {
+    const res = encodeWavForTarget(frames, fmt.id);
+    assert.ok(res.bytes.byteLength > 1000, `${fmt.id} should produce non-empty WAV`);
+  }
+});
+
+test('Multi-keyframe Waveform Draw, Phase Editor, and Harmonic Scale Lock pass strict .uhm validation and fast DSP parity', () => {
+  // Freehand waveform round-trip
+  const drawn = new Float64Array(128);
+  for (let i = 0; i < 128; i += 1) {
+    const ph = (i / 128) * 2 * Math.PI;
+    drawn[i] = Math.sin(ph) + 0.45 * Math.sin(3 * ph + 0.7) + 0.25 * Math.sin(5 * ph - 1.1);
+  }
+  const kfDrawn = waveformToKeyframe(drawn, PAINTER_HARMONICS);
+  const recon = keyframeToWaveform(kfDrawn, 128);
+  let corr = 0;
+  let nA = 0;
+  let nB = 0;
+  for (let i = 0; i < 128; i += 1) {
+    corr += drawn[i] * recon[i];
+    nA += drawn[i] * drawn[i];
+    nB += recon[i] * recon[i];
+  }
+  assert.ok(corr / Math.sqrt(nA * nB) > 0.995, 'freehand waveform -> harmonic/phase round-trip should preserve shape');
+
+  // Harmonic scale lock zeroes disallowed partials
+  const fullSaw = harmonicMacro('saw', PAINTER_HARMONICS);
+  const octOnly = applyHarmonicScale(fullSaw, 'octaves');
+  assert.equal(octOnly[2], 0); // 3rd partial masked
+  assert.ok(octOnly[0] > 0 && octOnly[1] > 0 && octOnly[3] > 0); // 1, 2, 4 preserved
+  for (const s of HARMONIC_SCALES) {
+    const masked = applyHarmonicScale(fullSaw, s.id);
+    assert.ok(masked.some((v) => v > 0), `scale ${s.id} should keep energy`);
+  }
+
+  // 4-keyframe table with custom phases + phase drift
+  const kf2 = makeKeyframe('vocal', PAINTER_HARMONICS);
+  kf2.phase[2] = 1.4;
+  kf2.phase[5] = -2.1;
+  const kf3 = makeKeyframe('bell', PAINTER_HARMONICS);
+  kf3.mag = applyHarmonicScale(kf3.mag, 'major');
+  const kf4 = makeKeyframe('square', PAINTER_HARMONICS);
+  const kfs = [kfDrawn, kf2, kf3, kf4];
+
+  const script = buildKeyframeTableScript(kfs, { numFrames: 24, phaseSpread: 0.25, title: '4-KF Custom' });
+  for (const line of script.split('\n')) {
+    assert.ok(line.length <= STRICT_MAX_LINE_LENGTH, `keyframe script line too long: ${line.length}`);
+  }
+  const astRes = validateAndRender(script);
+  assert.ok(astRes.ok, `keyframe script invalid: ${astRes.errors.join('; ')}`);
+  assert.equal(astRes.frames.length, 24);
+
+  const fastFrames = renderKeyframeTableFast(kfs, { numFrames: 24, phaseSpread: 0.25 });
+  let maxErr = 0;
+  for (let f = 0; f < 24; f += 1) {
+    for (let i = 0; i < 2048; i += 4) {
+      maxErr = Math.max(maxErr, Math.abs(astRes.frames[f][i] - fastFrames[f][i]));
+    }
+  }
+  assert.ok(maxErr < 1e-6, `renderKeyframeTableFast must match AST output, maxErr=${maxErr}`);
+});
+
+test('Image -> Wavetable converts starter patterns in Spectral and Waveform scan modes to strict .uhm', () => {
+  for (const pat of IMAGE_STARTER_PATTERNS) {
+    const img = generateStarterImageLuma(pat.id, 64, 64);
+    for (const mode of ['spectral', 'waveform']) {
+      const kfs = imageLumaToKeyframes(img.luma, img.width, img.height, { mode, keyframes: 6, contrast: 1.2 });
+      assert.equal(kfs.length, 6);
+      const script = buildKeyframeTableScript(kfs, { numFrames: 16, phaseSpread: 0.1, title: `Image ${pat.id} ${mode}` });
+      const res = validateAndRender(script);
+      assert.ok(res.ok, `${pat.id}/${mode} invalid: ${res.errors.join('; ')}`);
+      assert.equal(res.frames.length, 16);
+    }
+  }
+});
+
+test('Modifier Rack morph curves and FX routing orders pass strict .uhm validation and match fast DSP', () => {
+  const base = generateScript({ ...DEFAULTS, mode: 'harmonic-morph', frames: 16 });
+  const baseRes = validateAndRender(base);
+  const sampleBase = { fold: 0.55, bend: 0.45, comb: 0.6, disperse: 0.4, filter: 0.65, sub: 0.25 };
+
+  const orderOutputs = {};
+  for (const curve of MODIFIER_CURVES) {
+    for (const order of MODIFIER_ORDERS) {
+      const mods = { ...sampleBase, curve: curve.id, order: order.id };
+      const script = appendModifiersToScript(base, mods);
+      for (const line of script.split('\n')) {
+        assert.ok(line.length <= STRICT_MAX_LINE_LENGTH, `${curve.id}/${order.id} line too long: ${line.length}`);
+      }
+      const astRes = validateAndRender(script);
+      assert.ok(astRes.ok, `${curve.id}/${order.id} failed: ${astRes.errors.join('; ')}`);
+      const fastFrames = applyModifiersFast(baseRes.frames, mods);
+      let maxErr = 0;
+      for (let f = 0; f < astRes.frames.length; f += 1) {
+        for (let i = 0; i < 2048; i += 8) {
+          maxErr = Math.max(maxErr, Math.abs(astRes.frames[f][i] - fastFrames[f][i]));
+        }
+      }
+      assert.ok(maxErr < 1e-6, `${curve.id}/${order.id} fast mismatch: ${maxErr}`);
+      if (curve.id === 'ramp') orderOutputs[order.id] = fastFrames;
+    }
+  }
+
+  // Verify reordering FX stages genuinely changes the audio output
+  let orderDiff = 0;
+  for (let i = 0; i < 2048; i += 4) {
+    orderDiff = Math.max(orderDiff, Math.abs(orderOutputs['wave-spec-filt'][12][i] - orderOutputs['filt-wave-spec'][12][i]));
+  }
+  assert.ok(orderDiff > 0.1, `different FX orders should produce distinct waveforms, diff=${orderDiff}`);
 });

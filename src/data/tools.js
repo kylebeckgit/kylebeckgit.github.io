@@ -14,7 +14,6 @@ export const tools = [
     title: 'Zebra 3 Spline Studio',
     badge: 'Zebra 3',
     kind: 'spline',
-    isNew: true,
     publicHome: true,
     description: '1-click Euclidean, bouncing ball, polyrhythm, sidechain pump, and audio-traced MSEG curves you can paste straight into Zebra 3.',
   },
@@ -31,7 +30,7 @@ export const tools = [
   {
     slug: 'wavetable-generator',
     href: '/tools/wavetable-generator/',
-    title: 'Wavetable generator',
+    title: 'Wavetable Generator',
     badge: 'Hive 2 · Tonverk · Bitwig',
     kind: 'wavetable',
     publicHome: true,

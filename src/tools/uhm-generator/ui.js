@@ -14,14 +14,15 @@ import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } fr
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
 import { extractWavetableFromAudio, renderWavetableReferenceClip } from '../audio-source/resynth.js';
-import { encodeWavetableWav } from './dsp.js';
 import {
-  MODIFIER_CONTROLS, MODIFIER_DEFAULTS, PAINTER_HARMONICS,
-  appendModifiersToScript, applyModifiersFast, buildHybridMorphScript,
-  buildPaintedScript, buildVariationPackZip, harmonicMacro, hasActiveModifiers,
-  normalizeModifiers, renderPaintedFramesFast,
+  HARMONIC_SCALES, IMAGE_STARTER_PATTERNS, MODIFIER_CONTROLS, MODIFIER_DEFAULTS,
+  PAINTER_HARMONICS, appendModifiersToScript, applyHarmonicScale, applyModifiersFast,
+  buildHybridMorphScript, buildKeyframeTableScript, buildVariationPackZip,
+  encodeWavForTarget, generateStarterImageLuma, harmonicMacro, imageLumaToKeyframes,
+  keyframeToWaveform, makeKeyframe, normalizeModifiers, renderKeyframeTableFast,
+  waveformToKeyframe,
 } from './sculpt.js';
-import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
+import { encodeBitwigWt, framesToUhm } from '../spline-studio/uhm-bridge.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
 
 const KEY_SEMITONES = {
@@ -144,6 +145,10 @@ export function mount(root) {
     }
     const bodySelect = $('[data-mod-body]');
     if (bodySelect) bodySelect.value = mods.body || 'none';
+    const curveSelect = $('[data-mod-curve]');
+    if (curveSelect) curveSelect.value = mods.curve || 'ramp';
+    const orderSelect = $('[data-mod-order]');
+    if (orderSelect) orderSelect.value = mods.order || 'wave-spec-filt';
     for (const b of root.querySelectorAll('[data-mode]')) {
       b.setAttribute('aria-pressed', String(!custom && b.dataset.mode === params.mode));
     }
@@ -209,6 +214,14 @@ export function mount(root) {
   }
   $('[data-mod-body]')?.addEventListener('change', (e) => {
     mods = normalizeModifiers({ ...mods, body: e.target.value || 'none' });
+    applyModsOnly({ record: true });
+  });
+  $('[data-mod-curve]')?.addEventListener('change', (e) => {
+    mods = normalizeModifiers({ ...mods, curve: e.target.value || 'ramp' });
+    applyModsOnly({ record: true });
+  });
+  $('[data-mod-order]')?.addEventListener('change', (e) => {
+    mods = normalizeModifiers({ ...mods, order: e.target.value || 'wave-spec-filt' });
     applyModsOnly({ record: true });
   });
   $('[data-mod-reset]')?.addEventListener('click', () => {
@@ -507,33 +520,68 @@ export function mount(root) {
     for (const pane of aiPanes) {
       pane.hidden = pane.dataset.aiPane !== targetTab;
     }
-    if (targetTab === 'paint') drawAllPaintCanvases();
+    if (targetTab === 'paint') drawActiveEditor();
+    if (targetTab === 'image') drawImagePreview();
   }
   for (const tab of aiTabs) {
     tab.addEventListener('click', () => selectAiTab(tab.dataset.aiTab));
   }
 
-  // ---------- 32-Partial Harmonic Painter (Start A -> End B) ----------
-  let barsA = harmonicMacro('saw', PAINTER_HARMONICS);
-  let barsB = harmonicMacro('vocal', PAINTER_HARMONICS);
+  // ---------- Multi-Keyframe Draw & Paint (Waveform / Harmonics / Phase + Scale Lock) ----------
+  const MAX_KEYFRAMES = 6;
+  let keyframes = [makeKeyframe('saw', PAINTER_HARMONICS), makeKeyframe('vocal', PAINTER_HARMONICS)];
+  let activeKf = 0;
+  let drawView = 'mag'; // 'wave' | 'mag' | 'phase'
+  let paintScale = 'all';
   let paintSpread = 0.15;
-  const paintCanvases = {
-    a: root.querySelector('[data-paint-canvas="a"]'),
-    b: root.querySelector('[data-paint-canvas="b"]'),
-  };
+  let waveScratch = null; // Float64Array(128) while freehand drawing
 
-  function drawPaintCanvas(which) {
-    const canvas = paintCanvases[which];
-    if (!canvas) return;
-    const bars = which === 'a' ? barsA : barsB;
+  const drawCanvas = $('[data-draw-canvas]');
+  const kfListEl = $('[data-kf-list]');
+  const kfAddBtn = $('[data-kf-add]');
+  const kfDupBtn = $('[data-kf-dup]');
+  const kfDelBtn = $('[data-kf-del]');
+  const paintScaleSelect = $('[data-paint-scale]');
+
+  function currentScaleSet() {
+    return HARMONIC_SCALES.find((s) => s.id === paintScale)?.keep || null;
+  }
+
+  function renderKeyframeBar() {
+    if (!kfListEl) return;
+    kfListEl.replaceChildren(...keyframes.map((_, idx) => {
+      const pct = keyframes.length > 1 ? Math.round((idx / (keyframes.length - 1)) * 100) : 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn uhm-chip';
+      btn.textContent = `KF ${idx + 1} (${pct}%)`;
+      btn.setAttribute('aria-pressed', String(idx === activeKf));
+      btn.addEventListener('click', () => {
+        activeKf = idx;
+        waveScratch = null;
+        renderKeyframeBar();
+        drawActiveEditor();
+        if (keyframes.length > 1) setPosition(idx / (keyframes.length - 1));
+      });
+      return btn;
+    }));
+    if (kfAddBtn) kfAddBtn.disabled = keyframes.length >= MAX_KEYFRAMES;
+    if (kfDupBtn) kfDupBtn.disabled = keyframes.length >= MAX_KEYFRAMES;
+    if (kfDelBtn) kfDelBtn.disabled = keyframes.length <= 2;
+  }
+
+  function drawActiveEditor() {
+    if (!drawCanvas) return;
+    const kf = keyframes[activeKf] || keyframes[0];
+    if (!kf) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = canvas.clientWidth || 400;
-    const h = canvas.clientHeight || 124;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+    const w = drawCanvas.clientWidth || 700;
+    const h = drawCanvas.clientHeight || 158;
+    if (drawCanvas.width !== Math.round(w * dpr) || drawCanvas.height !== Math.round(h * dpr)) {
+      drawCanvas.width = Math.round(w * dpr);
+      drawCanvas.height = Math.round(h * dpr);
     }
-    const g = canvas.getContext('2d');
+    const g = drawCanvas.getContext('2d');
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -546,77 +594,129 @@ export function mount(root) {
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
-    const padL = 6;
-    const padR = 6;
-    const padT = 8;
-    const padB = 18;
+    const padL = 8;
+    const padR = 8;
+    const padT = 10;
+    const padB = 20;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
-    const n = bars.length;
-    const slotW = plotW / n;
-    const barW = Math.max(2, slotW - 2);
 
-    // Subtle 50% horizontal guide
+    if (drawView === 'wave') {
+      const wave = waveScratch || keyframeToWaveform(kf, 256);
+      const midY = padT + plotH * 0.5;
+      g.strokeStyle = line;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(padL, midY + 0.5);
+      g.lineTo(w - padR, midY + 0.5);
+      g.moveTo(padL + plotW * 0.5 + 0.5, padT);
+      g.lineTo(padL + plotW * 0.5 + 0.5, padT + plotH);
+      g.stroke();
+
+      g.strokeStyle = accent;
+      g.lineWidth = 2;
+      g.beginPath();
+      for (let i = 0; i < wave.length; i += 1) {
+        const x = padL + (i / (wave.length - 1)) * plotW;
+        const y = midY - wave[i] * (plotH * 0.45);
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+
+      g.fillStyle = muted;
+      g.font = '10px sans-serif';
+      g.textAlign = 'left';
+      g.fillText('Drag to draw cycle (bandlimited to 32 partials)', padL + 2, h - 5);
+      return;
+    }
+
+    const n = PAINTER_HARMONICS;
+    const slotW = plotW / n;
+    const barW = Math.max(3, slotW - 3);
+    const midY = padT + plotH * 0.5;
+
     g.strokeStyle = line;
     g.lineWidth = 1;
     g.beginPath();
-    g.moveTo(padL, padT + plotH * 0.5);
-    g.lineTo(w - padR, padT + plotH * 0.5);
+    g.moveTo(padL, midY + 0.5);
+    g.lineTo(w - padR, midY + 0.5);
     g.stroke();
 
+    if (drawView === 'phase') {
+      for (let i = 0; i < n; i += 1) {
+        const ph = Math.max(-Math.PI, Math.min(Math.PI, kf.phase[i] || 0));
+        const activeMag = (kf.mag[i] || 0) > 0.005;
+        const x = padL + i * slotW + 1.5;
+        g.fillStyle = line;
+        g.globalAlpha = 0.22;
+        g.fillRect(x, padT, barW, plotH);
+        g.globalAlpha = activeMag ? 0.9 : 0.3;
+        const norm = ph / Math.PI; // -1..1
+        const bh = Math.abs(norm) * (plotH * 0.48);
+        const y = norm >= 0 ? midY - bh : midY;
+        g.fillStyle = norm >= 0 ? accent : fg;
+        g.fillRect(x, y, barW, Math.max(2, bh));
+        g.globalAlpha = 1;
+
+        const k = i + 1;
+        if (k === 1 || k === 4 || k === 8 || k === 16 || k === 24 || k === 32) {
+          g.fillStyle = muted;
+          g.font = '10px sans-serif';
+          g.textAlign = 'center';
+          g.fillText(String(k), x + barW * 0.5, h - 5);
+        }
+      }
+      return;
+    }
+
+    // Harmonics (magnitude) view
+    const keepSet = currentScaleSet();
     for (let i = 0; i < n; i += 1) {
-      const val = Math.max(0, Math.min(1, bars[i]));
-      const x = padL + i * slotW + 1;
+      const k = i + 1;
+      const allowed = !keepSet || keepSet.has(k);
+      const val = Math.max(0, Math.min(1, kf.mag[i] || 0));
+      const x = padL + i * slotW + 1.5;
       const bh = Math.max(val > 0.005 ? 2 : 0, val * plotH);
       const y = padT + plotH - bh;
-      // Track slot
       g.fillStyle = line;
-      g.globalAlpha = 0.25;
+      g.globalAlpha = allowed ? 0.28 : 0.08;
       g.fillRect(x, padT, barW, plotH);
-      g.globalAlpha = 1;
-      // Active bar (highlight odd harmonics in accent, even in fg)
+      g.globalAlpha = allowed ? (i % 2 === 0 ? 0.92 : 0.74) : 0.2;
       g.fillStyle = i % 2 === 0 ? accent : fg;
-      g.globalAlpha = i % 2 === 0 ? 0.9 : 0.72;
       g.fillRect(x, y, barW, bh);
       g.globalAlpha = 1;
 
-      const k = i + 1;
       if (k === 1 || k === 4 || k === 8 || k === 16 || k === 24 || k === 32) {
-        g.fillStyle = muted;
+        g.fillStyle = allowed ? muted : line;
         g.font = '10px sans-serif';
         g.textAlign = 'center';
-        g.fillText(String(k), x + barW * 0.5, h - 4);
+        g.fillText(String(k), x + barW * 0.5, h - 5);
       }
     }
   }
 
-  function drawAllPaintCanvases() {
-    drawPaintCanvas('a');
-    drawPaintCanvas('b');
-  }
-
-  function applyPaintedMorph({ record = true } = {}) {
+  function applyDrawnTable({ record = true, title = 'Drawn Wavetable', summary = '' } = {}) {
     const targetFrames = Math.max(8, Math.min(128, params.frames || 64));
-    const script = buildPaintedScript(barsA, barsB, {
+    const script = buildKeyframeTableScript(keyframes, {
       numFrames: targetFrames,
       phaseSpread: paintSpread,
-      title: 'Painted Harmonic Morph',
+      title,
     });
     custom = {
-      title: 'Painted Harmonic Morph',
-      summary: `32-partial Start → End additive morph (${targetFrames} frames)`,
+      title,
+      summary: summary || `${keyframes.length}-keyframe drawn morph (${targetFrames} frames)`,
       prompt: '',
-      techniques: ['Harmonic painter', 'Additive morph'],
+      techniques: ['Multi-keyframe morph', 'Harmonic & phase draw'],
       script,
     };
-    baseFrames = renderPaintedFramesFast(barsA, barsB, { numFrames: targetFrames, phaseSpread: paintSpread });
+    baseFrames = renderKeyframeTableFast(keyframes, { numFrames: targetFrames, phaseSpread: paintSpread });
     baseScript = script;
     frames = applyModifiersFast(baseFrames, mods);
     currentScript = appendModifiersToScript(baseScript, mods);
     syncAfterRender();
     if (record) {
       history.commit(snapshot());
-      say('Applied painted harmonic morph');
+      say(`Applied ${title.toLowerCase()} (${keyframes.length} keyframes)`);
     } else {
       history.settle(snapshot());
     }
@@ -628,86 +728,199 @@ export function mount(root) {
     if (paintRaf) return;
     paintRaf = requestAnimationFrame(() => {
       paintRaf = 0;
-      applyPaintedMorph({ record: false });
+      applyDrawnTable({ record: false });
     });
   }
 
-  for (const which of ['a', 'b']) {
-    const canvas = paintCanvases[which];
-    if (!canvas) continue;
+  for (const btn of root.querySelectorAll('[data-draw-view]')) {
+    btn.addEventListener('click', () => {
+      drawView = btn.dataset.drawView || 'mag';
+      waveScratch = null;
+      for (const b of root.querySelectorAll('[data-draw-view]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.drawView === drawView));
+      }
+      drawActiveEditor();
+    });
+  }
+
+  if (drawCanvas) {
     let painting = false;
     let lastIdx = -1;
     let lastVal = 0;
+
     const paintAt = (ev) => {
-      const bars = which === 'a' ? barsA : barsB;
-      const rect = canvas.getBoundingClientRect();
-      const padL = 6;
-      const padR = 6;
-      const padT = 8;
-      const padB = 18;
+      const kf = keyframes[activeKf];
+      if (!kf) return;
+      const rect = drawCanvas.getBoundingClientRect();
+      const padL = 8;
+      const padR = 8;
+      const padT = 10;
+      const padB = 20;
       const plotW = Math.max(1, rect.width - padL - padR);
       const plotH = Math.max(1, rect.height - padT - padB);
-      const relX = (ev.clientX - rect.left - padL) / plotW;
-      const relY = 1 - (ev.clientY - rect.top - padT) / plotH;
-      const idx = Math.max(0, Math.min(bars.length - 1, Math.floor(relX * bars.length)));
-      const val = Math.max(0, Math.min(1, relY < 0.04 ? 0 : relY));
-      if (lastIdx >= 0 && Math.abs(idx - lastIdx) > 1) {
-        const steps = Math.abs(idx - lastIdx);
-        const dir = idx > lastIdx ? 1 : -1;
-        for (let s = 1; s <= steps; s += 1) {
-          const interp = lastVal + (val - lastVal) * (s / steps);
-          bars[lastIdx + dir * s] = interp;
+      const relX = Math.max(0, Math.min(0.9999, (ev.clientX - rect.left - padL) / plotW));
+      const relY = Math.max(0, Math.min(1, (ev.clientY - rect.top - padT) / plotH));
+
+      if (drawView === 'wave') {
+        if (!waveScratch) waveScratch = keyframeToWaveform(kf, 128);
+        const len = waveScratch.length;
+        const idx = Math.max(0, Math.min(len - 1, Math.round(relX * (len - 1))));
+        const val = Math.max(-1, Math.min(1, (0.5 - relY) / 0.45));
+        if (lastIdx >= 0 && Math.abs(idx - lastIdx) > 1) {
+          const steps = Math.abs(idx - lastIdx);
+          const dir = idx > lastIdx ? 1 : -1;
+          for (let s = 1; s <= steps; s += 1) {
+            waveScratch[lastIdx + dir * s] = lastVal + (val - lastVal) * (s / steps);
+          }
+        } else {
+          waveScratch[idx] = val;
         }
+        lastIdx = idx;
+        lastVal = val;
+        const parsed = waveformToKeyframe(waveScratch, PAINTER_HARMONICS);
+        kf.mag = applyHarmonicScale(parsed.mag, paintScale);
+        kf.phase = parsed.phase;
+      } else if (drawView === 'phase') {
+        const idx = Math.max(0, Math.min(PAINTER_HARMONICS - 1, Math.floor(relX * PAINTER_HARMONICS)));
+        const norm = Math.max(-1, Math.min(1, (0.5 - relY) / 0.48));
+        const val = Math.abs(norm) < 0.05 ? 0 : norm * Math.PI;
+        if (lastIdx >= 0 && Math.abs(idx - lastIdx) > 1) {
+          const steps = Math.abs(idx - lastIdx);
+          const dir = idx > lastIdx ? 1 : -1;
+          for (let s = 1; s <= steps; s += 1) {
+            kf.phase[lastIdx + dir * s] = lastVal + (val - lastVal) * (s / steps);
+          }
+        } else {
+          kf.phase[idx] = val;
+        }
+        lastIdx = idx;
+        lastVal = val;
       } else {
-        bars[idx] = val;
+        const keepSet = currentScaleSet();
+        const idx = Math.max(0, Math.min(PAINTER_HARMONICS - 1, Math.floor(relX * PAINTER_HARMONICS)));
+        const invY = 1 - relY;
+        const val = Math.max(0, Math.min(1, invY < 0.04 ? 0 : invY));
+        const setBar = (barIdx, barVal) => {
+          if (keepSet && !keepSet.has(barIdx + 1)) {
+            kf.mag[barIdx] = 0;
+            return;
+          }
+          kf.mag[barIdx] = barVal;
+        };
+        if (lastIdx >= 0 && Math.abs(idx - lastIdx) > 1) {
+          const steps = Math.abs(idx - lastIdx);
+          const dir = idx > lastIdx ? 1 : -1;
+          for (let s = 1; s <= steps; s += 1) {
+            setBar(lastIdx + dir * s, lastVal + (val - lastVal) * (s / steps));
+          }
+        } else {
+          setBar(idx, val);
+        }
+        lastIdx = idx;
+        lastVal = val;
       }
-      lastIdx = idx;
-      lastVal = val;
-      drawPaintCanvas(which);
+      drawActiveEditor();
       schedulePaintApply();
     };
-    canvas.addEventListener('pointerdown', (ev) => {
+
+    drawCanvas.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       painting = true;
       lastIdx = -1;
-      try { canvas.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      if (drawView === 'wave') waveScratch = keyframeToWaveform(keyframes[activeKf], 128);
+      try { drawCanvas.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
       paintAt(ev);
     });
-    canvas.addEventListener('pointermove', (ev) => {
+    drawCanvas.addEventListener('pointermove', (ev) => {
       if (painting) paintAt(ev);
     });
     const endPaint = () => {
       if (!painting) return;
       painting = false;
       lastIdx = -1;
-      applyPaintedMorph({ record: true });
+      waveScratch = null;
+      drawActiveEditor();
+      applyDrawnTable({ record: true });
     };
-    canvas.addEventListener('pointerup', endPaint);
-    canvas.addEventListener('pointercancel', endPaint);
+    drawCanvas.addEventListener('pointerup', endPaint);
+    drawCanvas.addEventListener('pointercancel', endPaint);
   }
+
+  kfAddBtn?.addEventListener('click', () => {
+    if (keyframes.length >= MAX_KEYFRAMES) return;
+    const a = keyframes[activeKf];
+    const b = keyframes[Math.min(keyframes.length - 1, activeKf + 1)];
+    const midMag = new Float32Array(PAINTER_HARMONICS);
+    const midPhase = new Float32Array(PAINTER_HARMONICS);
+    for (let i = 0; i < PAINTER_HARMONICS; i += 1) {
+      midMag[i] = (a.mag[i] + b.mag[i]) * 0.5;
+      midPhase[i] = (a.phase[i] + b.phase[i]) * 0.5;
+    }
+    const insertAt = Math.min(keyframes.length, activeKf + 1);
+    keyframes.splice(insertAt, 0, { mag: midMag, phase: midPhase });
+    activeKf = insertAt;
+    waveScratch = null;
+    renderKeyframeBar();
+    drawActiveEditor();
+    applyDrawnTable({ record: true });
+  });
+  kfDupBtn?.addEventListener('click', () => {
+    if (keyframes.length >= MAX_KEYFRAMES) return;
+    const src = keyframes[activeKf];
+    const copy = { mag: new Float32Array(src.mag), phase: new Float32Array(src.phase) };
+    keyframes.splice(activeKf + 1, 0, copy);
+    activeKf += 1;
+    waveScratch = null;
+    renderKeyframeBar();
+    drawActiveEditor();
+    applyDrawnTable({ record: true });
+  });
+  kfDelBtn?.addEventListener('click', () => {
+    if (keyframes.length <= 2) return;
+    keyframes.splice(activeKf, 1);
+    activeKf = Math.max(0, Math.min(keyframes.length - 1, activeKf));
+    waveScratch = null;
+    renderKeyframeBar();
+    drawActiveEditor();
+    applyDrawnTable({ record: true });
+  });
 
   for (const btn of root.querySelectorAll('[data-paint-macro]')) {
     btn.addEventListener('click', () => {
-      const [which, preset] = String(btn.dataset.paintMacro || '').split(':');
-      if (which === 'a') barsA = harmonicMacro(preset, PAINTER_HARMONICS);
-      else if (which === 'b') barsB = harmonicMacro(preset, PAINTER_HARMONICS);
-      drawAllPaintCanvases();
-      applyPaintedMorph({ record: true });
+      const preset = String(btn.dataset.paintMacro || 'saw');
+      keyframes[activeKf] = {
+        mag: applyHarmonicScale(harmonicMacro(preset, PAINTER_HARMONICS), paintScale),
+        phase: new Float32Array(PAINTER_HARMONICS),
+      };
+      waveScratch = null;
+      drawActiveEditor();
+      applyDrawnTable({ record: true });
     });
   }
-  $('[data-paint-apply]')?.addEventListener('click', () => applyPaintedMorph({ record: true }));
-  $('[data-paint-copy-ab]')?.addEventListener('click', () => {
-    barsB = new Float32Array(barsA);
-    drawAllPaintCanvases();
-    applyPaintedMorph({ record: true });
+  $('[data-phase-zero]')?.addEventListener('click', () => {
+    keyframes[activeKf].phase = new Float32Array(PAINTER_HARMONICS);
+    waveScratch = null;
+    drawActiveEditor();
+    applyDrawnTable({ record: true });
   });
-  $('[data-paint-swap]')?.addEventListener('click', () => {
-    const tmp = barsA;
-    barsA = barsB;
-    barsB = tmp;
-    drawAllPaintCanvases();
-    applyPaintedMorph({ record: true });
+  $('[data-phase-rand]')?.addEventListener('click', () => {
+    const ph = new Float32Array(PAINTER_HARMONICS);
+    for (let i = 1; i < PAINTER_HARMONICS; i += 1) ph[i] = (Math.random() * 2 - 1) * Math.PI;
+    keyframes[activeKf].phase = ph;
+    waveScratch = null;
+    drawActiveEditor();
+    applyDrawnTable({ record: true });
   });
+  paintScaleSelect?.addEventListener('change', () => {
+    paintScale = paintScaleSelect.value || 'all';
+    if (paintScale !== 'all') {
+      keyframes[activeKf].mag = applyHarmonicScale(keyframes[activeKf].mag, paintScale);
+    }
+    waveScratch = null;
+    drawActiveEditor();
+    applyDrawnTable({ record: true });
+  });
+  $('[data-paint-apply]')?.addEventListener('click', () => applyDrawnTable({ record: true }));
   const paintSpreadInput = $('[data-paint-spread]');
   paintSpreadInput?.addEventListener('input', () => {
     paintSpread = Number(paintSpreadInput.value) || 0;
@@ -715,7 +928,159 @@ export function mount(root) {
     if (out) out.textContent = paintSpread.toFixed(2);
     schedulePaintApply();
   });
-  paintSpreadInput?.addEventListener('change', () => applyPaintedMorph({ record: true }));
+  paintSpreadInput?.addEventListener('change', () => applyDrawnTable({ record: true }));
+  renderKeyframeBar();
+
+  // ---------- Image -> Wavetable (local PNG/JPG/WebP + starter patterns) ----------
+  const imgPreview = $('[data-img-preview]');
+  const imgFileInput = $('[data-img-file]');
+  const imgModeSelect = $('[data-img-mode]');
+  const imgKfSelect = $('[data-img-keyframes]');
+  const imgContrastInput = $('[data-img-contrast]');
+  const imgContrastOut = $('[data-img-contrast-out]');
+  const imgMeta = $('[data-img-meta]');
+  const imgPane = root.querySelector('[data-ai-pane="image"]');
+
+  let imgData = { ...generateStarterImageLuma('ridge', 64, 64), label: 'Mountain ridge' };
+
+  function drawImagePreview() {
+    if (!imgPreview || !imgData) return;
+    const g = imgPreview.getContext('2d');
+    if (!g) return;
+    const w = imgPreview.width;
+    const h = imgPreview.height;
+    const off = document.createElement('canvas');
+    off.width = imgData.width;
+    off.height = imgData.height;
+    const og = off.getContext('2d');
+    const idata = og.createImageData(imgData.width, imgData.height);
+    for (let i = 0; i < imgData.luma.length; i += 1) {
+      const v = Math.round(Math.max(0, Math.min(1, imgData.luma[i])) * 255);
+      idata.data[i * 4] = v;
+      idata.data[i * 4 + 1] = v;
+      idata.data[i * 4 + 2] = v;
+      idata.data[i * 4 + 3] = 255;
+    }
+    og.putImageData(idata, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(off, 0, 0, w, h);
+
+    // Draw horizontal scanline guides for each sampled keyframe
+    const kfCount = Math.max(2, Math.min(8, Number(imgKfSelect?.value || 6)));
+    const accent = css('--accent') || '#d4421c';
+    g.strokeStyle = accent;
+    g.lineWidth = 1.25;
+    g.globalAlpha = 0.8;
+    for (let k = 0; k < kfCount; k += 1) {
+      const y = Math.round(((k / (kfCount - 1)) * (h - 2)) + 1) + 0.5;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(w, y);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  function applyImageWavetable({ record = true } = {}) {
+    if (!imgData) return;
+    const scanMode = imgModeSelect?.value === 'waveform' ? 'waveform' : 'spectral';
+    const kfCount = Math.max(2, Math.min(8, Number(imgKfSelect?.value || 6)));
+    const contrast = Number(imgContrastInput?.value || 1.1);
+    const kfs = imageLumaToKeyframes(imgData.luma, imgData.width, imgData.height, {
+      mode: scanMode,
+      keyframes: kfCount,
+      harmonics: PAINTER_HARMONICS,
+      contrast,
+    });
+    const targetFrames = Math.max(8, Math.min(128, params.frames || 64));
+    const title = `Image: ${imgData.label}`;
+    const script = buildKeyframeTableScript(kfs, {
+      numFrames: targetFrames,
+      phaseSpread: 0.1,
+      title,
+    });
+    custom = {
+      title,
+      summary: `${scanMode === 'waveform' ? 'Waveform' : 'Spectral'} image scan (${kfCount} keyframes, ${targetFrames} frames)`,
+      prompt: '',
+      techniques: ['Image → wavetable', scanMode === 'waveform' ? 'Waveform scan' : 'Spectral scan'],
+      script,
+    };
+    baseFrames = renderKeyframeTableFast(kfs, { numFrames: targetFrames, phaseSpread: 0.1 });
+    baseScript = script;
+    frames = applyModifiersFast(baseFrames, mods);
+    currentScript = appendModifiersToScript(baseScript, mods);
+    drawImagePreview();
+    syncAfterRender();
+    if (record) {
+      history.commit(snapshot());
+      say(`Scanned "${imgData.label}" into ${targetFrames}-frame wavetable`);
+    } else {
+      history.settle(snapshot());
+    }
+    syncHistoryUi();
+    if (imgMeta) imgMeta.textContent = `${imgData.label} · ${kfCount} keyframes (${scanMode})`;
+  }
+
+  async function loadImageFile(file) {
+    if (!file) return;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('Could not decode image file.'));
+        img.src = url;
+      });
+      URL.revokeObjectURL(url);
+      const w = 64;
+      const h = 64;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const og = off.getContext('2d');
+      og.drawImage(img, 0, 0, w, h);
+      const rgba = og.getImageData(0, 0, w, h).data;
+      const luma = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i += 1) {
+        luma[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
+      }
+      const cleanName = String(file.name || 'Uploaded image').replace(/\.[^.]+$/, '').slice(0, 32);
+      imgData = { luma, width: w, height: h, label: cleanName };
+      applyImageWavetable({ record: true });
+    } catch (err) {
+      say(err?.message || 'Could not load that image.');
+    }
+  }
+
+  for (const btn of root.querySelectorAll('[data-img-starter]')) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.imgStarter || 'ridge';
+      const label = IMAGE_STARTER_PATTERNS.find((p) => p.id === id)?.name || id;
+      imgData = { ...generateStarterImageLuma(id, 64, 64), label };
+      applyImageWavetable({ record: true });
+    });
+  }
+  imgFileInput?.addEventListener('change', () => {
+    const f = imgFileInput.files?.[0];
+    if (f) loadImageFile(f);
+    imgFileInput.value = '';
+  });
+  imgPane?.addEventListener('dragover', (e) => { e.preventDefault(); });
+  imgPane?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0];
+    if (f && f.type.startsWith('image/')) loadImageFile(f);
+  });
+  imgModeSelect?.addEventListener('change', () => applyImageWavetable({ record: true }));
+  imgKfSelect?.addEventListener('change', () => applyImageWavetable({ record: true }));
+  imgContrastInput?.addEventListener('input', () => {
+    if (imgContrastOut) imgContrastOut.textContent = Number(imgContrastInput.value).toFixed(1);
+    applyImageWavetable({ record: false });
+  });
+  imgContrastInput?.addEventListener('change', () => applyImageWavetable({ record: true }));
+  $('[data-img-apply]')?.addEventListener('click', () => applyImageWavetable({ record: true }));
 
   const audioPane = root.querySelector('[data-uhm-audio-source]');
   if (audioPane) {
@@ -957,7 +1322,7 @@ export function mount(root) {
     }
   }
   function draw() { if (frames.length) { draw2d(); draw3d(); } }
-  window.addEventListener('resize', () => { draw(); drawAllPaintCanvases(); });
+  window.addEventListener('resize', () => { draw(); drawActiveEditor(); });
 
   // ---------- script and export limit ----------
   const scriptBox = $('[data-script]');
@@ -1015,21 +1380,22 @@ export function mount(root) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     say(`Downloaded ${a.download}`);
   }));
+  const wavTargetSelect = $('[data-wav-target]');
   const downloadWavBtn = $('[data-download-wav]');
   downloadWavBtn?.addEventListener('click', () => gatedExport(() => {
     if (!frames.length) return;
-    const tonverkFrames = resampleFrameCount(frames, 64);
-    const wavBytes = encodeWavetableWav(tonverkFrames, 48000);
-    const blob = new Blob([wavBytes], { type: 'audio/wav' });
+    const targetId = wavTargetSelect?.value || 'serum';
+    const { bytes, format } = encodeWavForTarget(frames, targetId);
+    const blob = new Blob([bytes], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = currentFileName().replace(/\.uhm$/i, '') + '-tonverk-64f.wav';
+    a.download = currentFileName().replace(/\.uhm$/i, '') + format.suffix;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    say(`Downloaded ${a.download} (64f · 48 kHz mono float32 for Tonverk)`);
+    say(`Downloaded ${a.download} (${format.note})`);
   }));
   const downloadWtBtn = $('[data-download-wt]');
   downloadWtBtn?.addEventListener('click', () => gatedExport(() => {
