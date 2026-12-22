@@ -45,7 +45,7 @@ export const tools = [
     kind: 'forge',
     isNew: true,
     publicHome: true,
-    description: 'Slice cohesive Lyria 4 or local audio into equal-grid 48 kHz sample chains, or extract pitch-detected Elektron Tonverk .elmulti multisample instruments.',
+    description: 'Slice AI-generated or local audio into equal-grid 48 kHz sample chains, or extract pitch-detected Elektron Tonverk .elmulti multisample instruments.',
   },
   {
     slug: 'design-zebra-theme',

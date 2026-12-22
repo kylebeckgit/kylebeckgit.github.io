@@ -97,9 +97,9 @@ a:hover{color:var(--acc)}
 <p class="src" id="src"></p>
 <div class="blend"><label for="blendR">Style</label><input type="range" id="blendR" min="0" max="5" step="0.01" aria-describedby="blendVal"><span id="blendVal"></span></div>
 <div class="chips" id="chips" role="group" aria-label="Style"></div>
-<div class="row2"><div class="row2-left"><button id="nextBtn" type="button">Next</button><button id="compToggle" type="button" aria-expanded="false" aria-controls="compPanel">Companion stem (Lyria 4)</button></div><label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
-<section class="comp hidden" id="compPanel" aria-label="Lyria 4 Companion Stem Studio">
-  <div class="comp-head"><span class="comp-title">Add a companion stem</span><span class="comp-badge">Lyria 4 · Members</span></div>
+<div class="row2"><div class="row2-left"><button id="nextBtn" type="button">Next</button><button id="compToggle" type="button" aria-expanded="false" aria-controls="compPanel">Companion stem (AI)</button></div><label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
+<section class="comp hidden" id="compPanel" aria-label="AI Companion Stem Studio">
+  <div class="comp-head"><span class="comp-title">Add a companion stem</span><span class="comp-badge">AI audio · Members</span></div>
   <div class="comp-row">
     <button class="comp-btn" id="compCapBtn" type="button">Capture 10s live loop</button>
     <label class="comp-btn">Drop your loop<input type="file" id="compFile" accept=".wav,.mp3,.aiff,.ogg,.m4a,audio/*" hidden></label>
@@ -902,12 +902,12 @@ async function runCompanion({isolate=false}={}){
     const payload=isolate
       ?{prompt:'',target:'companion',stem:st.stemHint,previousInteractionId:st.interactionId,memberToken:tok||undefined}
       :{prompt,target:'companion',bpm:tr&&tr.bpm?Math.round(tr.bpm):undefined,referenceAudioBase64:toB64(encodeWav16(st.refSamples,st.refRate,24000)),referenceMimeType:'audio/wav',memberToken:tok||undefined};
-    say(isolate?'Isolating '+st.stemHint+' stem with Lyria 4...':'Generating companion stem with Lyria 4...');
+    say(isolate?'Isolating '+st.stemHint+' stem...':'Generating AI companion stem...');
     const startRes=await fetch(API_BASE+'/lyria',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
     const startBody=await startRes.json().catch(()=>null);
     if(!startRes.ok){
-      if(startRes.status===403||startBody&&startBody.error==='member_required')say('Lyria 4 companion stems are for members. Sign in on the',true);
-      else say(startBody&&startBody.detail||'Could not start Lyria 4 generation.');
+      if(startRes.status===403||startBody&&startBody.error==='member_required')say('AI companion stems are for members. Sign in on the',true);
+      else say(startBody&&startBody.detail||'Could not start AI audio generation.');
       return;
     }
     let audioB64=startBody.audioBase64,iid=startBody.interactionId;
@@ -921,9 +921,9 @@ async function runCompanion({isolate=false}={}){
       const pb=await pr.json().catch(()=>null);
       if(!pr.ok){say(pb&&pb.detail||'Polling failed.');return;}
       if(pb&&pb.status==='completed'&&pb.audioBase64){audioB64=pb.audioBase64;iid=pb.interactionId||iid;break;}
-      if(pb&&pb.status==='failed'){say(pb.detail||'Lyria 4 failed for that prompt.');return;}
+      if(pb&&pb.status==='failed'){say(pb.detail||'AI audio failed for that prompt.');return;}
     }
-    if(!audioB64){say('Timed out waiting for Lyria 4.');return;}
+    if(!audioB64){say('Timed out waiting for AI audio.');return;}
     say('Decoding 48 kHz companion stem...');
     const dec=await ctx().decodeAudioData(fromB64(audioB64).slice(0));
     const m=mixMono(dec);

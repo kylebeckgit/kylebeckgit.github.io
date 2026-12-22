@@ -297,13 +297,13 @@ export async function handle(request, deps = {}) {
       return json({
         error: 'member_required',
         reason: authReason || 'missing_token',
-        detail: 'Lyria 4 source audio generation is for members. Drop your own audio file for free, or sign in on the Members page.',
+        detail: 'AI audio generation is for members. Drop your own audio file for free, or sign in on the Members page.',
         membersUrl: MEMBERS_URL,
       }, 403, origin);
     }
 
     if (!(env.LYRIA_API_KEY || env.LLM_API_KEY)) {
-      return json({ error: 'lyria_not_configured', detail: 'Lyria 4 audio generation is not configured yet.' }, 503, origin);
+      return json({ error: 'lyria_not_configured', detail: 'AI audio generation is not configured yet.' }, 503, origin);
     }
 
     if (!deps.ledger?.takeLyria) {
@@ -327,8 +327,8 @@ export async function handle(request, deps = {}) {
       return json({
         error: 'rate_limit',
         detail: slot?.reason === 'ip'
-          ? 'Daily Lyria 4 limit reached for this network. Try again tomorrow.'
-          : `You reached today's ${memberLimit}-source Lyria 4 limit. You can still scrub your current source or drop local audio for free.`,
+          ? 'Daily AI audio limit reached for this network. Try again tomorrow.'
+          : `You reached today's ${memberLimit}-source AI audio limit. You can still scrub your current source or drop local audio for free.`,
       }, 429, origin);
     }
 

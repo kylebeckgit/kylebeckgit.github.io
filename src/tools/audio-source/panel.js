@@ -34,7 +34,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     maxSliceSec = 12,
     chips = [],
     refineChips = [],
-    reimaginePlaceholder = 'Reimagine this slice with Lyria 4, e.g. played on bowed glass and prepared piano...',
+    reimaginePlaceholder = 'Reimagine this slice with AI, e.g. played on bowed glass and prepared piano...',
     captureSynthLabel = '',
     onCaptureSynth,
     getBpm,
@@ -108,7 +108,7 @@ export function mountAudioSourcePanel(root, options = {}) {
       poolRow.dataset.asrcPoolRow = '';
       const poolLabel = document.createElement('span');
       poolLabel.className = 'asrc-send-label';
-      poolLabel.textContent = 'Free Flow Source Pool:';
+      poolLabel.textContent = 'Free starter pool:';
       poolRow.appendChild(poolLabel);
       for (const item of poolItems) {
         const btn = document.createElement('button');
@@ -118,10 +118,10 @@ export function mountAudioSourcePanel(root, options = {}) {
         btn.textContent = item.label;
         btn.addEventListener('click', async () => {
           if (state.busy) return;
-          setStatus(`Loading "${item.label}" from Flow Source Pool...`);
+          setStatus(`Loading "${item.label}" from starter pool...`);
           try {
             const loaded = await loadPoolSource(item.id, state.audioCtx);
-            setStatus(`Loaded "${loaded.title}" (${loaded.duration.toFixed(1)}s · free 48 kHz pool texture). Scrub or reimagine with Lyria 4.`);
+            setStatus(`Loaded "${loaded.title}" (${loaded.duration.toFixed(1)}s · free 48 kHz starter audio). Scrub or reimagine with AI.`);
             loadDecodedAudio({
               samples: loaded.samples,
               sampleRate: loaded.sampleRate,
@@ -155,7 +155,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     refineChipsWrap.className = 'asrc-chips asrc-refine-chips';
     refineChipsWrap.dataset.asrcRefineChips = '';
     refineChipsWrap.setAttribute('role', 'group');
-    refineChipsWrap.setAttribute('aria-label', 'Quick Lyria 4 refine and stem actions');
+    refineChipsWrap.setAttribute('aria-label', 'Quick AI refine and stem actions');
     refineRow.appendChild(refineChipsWrap);
   }
 
@@ -172,13 +172,13 @@ export function mountAudioSourcePanel(root, options = {}) {
     reimagineInput.className = 'asrc-refine-input';
     reimagineInput.dataset.asrcReimagineInput = '';
     reimagineInput.placeholder = reimaginePlaceholder;
-    reimagineInput.setAttribute('aria-label', 'Prompt to reimagine the current audio slice with Lyria 4');
+    reimagineInput.setAttribute('aria-label', 'Prompt to reimagine the current audio slice with AI');
 
     reimagineBtn = document.createElement('button');
     reimagineBtn.type = 'button';
     reimagineBtn.className = 'btn';
     reimagineBtn.dataset.asrcReimagineBtn = '';
-    reimagineBtn.textContent = 'Reimagine slice with Lyria 4';
+    reimagineBtn.textContent = 'Reimagine slice with AI';
 
     reimagineRow.append(reimagineInput, reimagineBtn);
     scrubber.appendChild(reimagineRow);
@@ -380,7 +380,7 @@ export function mountAudioSourcePanel(root, options = {}) {
   function updateReadout() {
     if (!state.samples) return;
     if (metaEl) {
-      const badge = state.sourceKind === 'lyria' ? 'Lyria 4' : 'Local file';
+      const badge = state.sourceKind === 'lyria' ? 'AI audio' : 'Local file';
       metaEl.textContent = `${state.title} · ${state.duration.toFixed(1)}s (${badge})`;
     }
     if (readoutEl) {
@@ -700,7 +700,7 @@ export function mountAudioSourcePanel(root, options = {}) {
       return;
     }
     if (!apiBase) {
-      setStatus('Lyria 4 endpoint is not configured.');
+      setStatus('AI audio endpoint is not configured.');
       return;
     }
 
@@ -732,23 +732,23 @@ export function mountAudioSourcePanel(root, options = {}) {
           } else if (result.reason === 'no_active_subscription' || result.reason === 'customer_not_found') {
             setStatus(`Membership check did not find an active Polar subscription (${result.reason}). Check your plan on the`, { memberLink: true });
           } else {
-            setStatus('Lyria 4 source generation is for members. Drop your own audio file for free, or sign in on the', { memberLink: true });
+            setStatus('AI audio generation is for members. Drop your own audio file for free, or sign in on the', { memberLink: true });
           }
         } else {
-          setStatus(result.detail || 'Could not generate Lyria 4 audio.');
+          setStatus(result.detail || 'Could not generate AI audio.');
         }
         return;
       }
 
-      setStatus('Decoding 48 kHz Lyria 4 audio...');
+      setStatus('Decoding 48 kHz AI audio...');
       const ctx = ensureAudioCtx();
       const rawBuf = base64ToArrayBuffer(result.audioBase64);
       const audioBuf = await ctx.decodeAudioData(rawBuf.slice(0));
       const mono = mixAudioBufferToMono(audioBuf);
-      const left = typeof result.remaining === 'number' ? ` (${result.remaining} Lyria sources left today)` : '';
-      const rawLabel = stem ? `${state.title} (${stem})` : (clean.split(/[,.]/)[0].trim() || 'Lyria 4 texture');
+      const left = typeof result.remaining === 'number' ? ` (${result.remaining} AI audio generations left today)` : '';
+      const rawLabel = stem ? `${state.title} (${stem})` : (clean.split(/[,.]/)[0].trim() || 'AI audio');
       const shortTitle = rawLabel.slice(0, 44);
-      setStatus(`Lyria 4 ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track — saved to Source Tray for all tools.`);
+      setStatus(`AI audio ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track — saved to Source Tray for all tools.`);
       if (previousInteractionId && refineInput) refineInput.value = '';
       if (referenceAudioBase64 && reimagineInput) reimagineInput.value = '';
       loadDecodedAudio({
@@ -760,7 +760,7 @@ export function mountAudioSourcePanel(root, options = {}) {
         prompt: clean || stem,
       });
     } catch (err) {
-      setStatus(err?.message || 'Could not decode Lyria 4 audio.');
+      setStatus(err?.message || 'Could not decode AI audio.');
     } finally {
       state.abortCtrl = null;
       setBusy(false);
@@ -780,7 +780,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     if (!state.samples || state.busy) return;
     const text = (reimagineInput?.value || promptEl?.value || '').trim();
     if (text.length < 3) {
-      setStatus('Describe how you want Lyria 4 to reimagine this slice first.');
+      setStatus('Describe how you want to reimagine this slice first.');
       reimagineInput?.focus();
       return;
     }
@@ -802,7 +802,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     try {
       const cap = onCaptureSynth();
       if (!cap?.samples?.length) return;
-      setStatus(`Captured ${cap.title || 'synth sweep'} locally. Type a prompt below and click "Reimagine slice with Lyria 4" to transform it.`);
+      setStatus(`Captured ${cap.title || 'synth sweep'} locally. Type a prompt below and click "Reimagine slice with AI" to transform it.`);
       loadDecodedAudio({
         samples: cap.samples,
         sampleRate: cap.sampleRate || 24000,
@@ -838,7 +838,7 @@ export function mountAudioSourcePanel(root, options = {}) {
       return;
     }
     if (!state.samples && trayBanner) {
-      const badge = tray.sourceKind === 'lyria' ? 'Lyria 4' : 'Local audio';
+      const badge = tray.sourceKind === 'lyria' ? 'AI audio' : 'Local audio';
       const label = document.createElement('span');
       label.className = 'asrc-tray-text';
       label.textContent = `Source Tray ready: "${tray.title}" (${tray.duration.toFixed(1)}s · ${badge})`;

@@ -63,7 +63,7 @@ export async function generateLyriaSource({
 }) {
   const base = String(apiBase || '').replace(/\/$/, '');
   if (!base) {
-    return { ok: false, error: 'not_configured', detail: 'Lyria 4 endpoint is not configured.' };
+    return { ok: false, error: 'not_configured', detail: 'AI audio endpoint is not configured.' };
   }
 
   const session = await fetchMemberSession(membersApi);
@@ -78,12 +78,12 @@ export async function generateLyriaSource({
     };
   }
   const progressVerb = stem
-    ? `Isolating ${stem} stem with Lyria 4`
+    ? `Isolating ${stem} stem`
     : referenceAudioBase64
-      ? 'Reimagining reference audio with Lyria 4'
+      ? 'Reimagining reference audio'
       : target === 'groove'
-        ? 'Rendering 48 kHz Lyria 4 groove'
-        : 'Rendering 48 kHz Lyria 4 texture';
+        ? 'Rendering 48 kHz AI groove'
+        : 'Rendering 48 kHz AI audio';
   onProgress?.(`${progressVerb}...`);
 
   let startRes;
@@ -105,7 +105,7 @@ export async function generateLyriaSource({
     });
   } catch (err) {
     if (err?.name === 'AbortError') return { ok: false, error: 'aborted', detail: 'Cancelled.' };
-    return { ok: false, error: 'network', detail: 'Could not reach the Lyria 4 server. Try again.' };
+    return { ok: false, error: 'network', detail: 'Could not reach the AI audio server. Try again.' };
   }
 
   const startBody = await startRes.json().catch(() => null);
@@ -115,7 +115,7 @@ export async function generateLyriaSource({
       status: startRes.status,
       error: startBody?.error || (startRes.status === 403 ? 'member_required' : 'request_failed'),
       reason: startBody?.reason || '',
-      detail: startBody?.detail || 'Could not start Lyria 4 generation.',
+      detail: startBody?.detail || 'Could not start AI audio generation.',
     };
   }
 
@@ -131,7 +131,7 @@ export async function generateLyriaSource({
 
   const interactionId = startBody?.interactionId;
   if (!interactionId) {
-    return { ok: false, error: 'upstream', detail: 'Lyria 4 did not return a generation id.' };
+    return { ok: false, error: 'upstream', detail: 'AI audio service did not return a generation id.' };
   }
 
   const startedAt = Date.now();
@@ -164,7 +164,7 @@ export async function generateLyriaSource({
         ok: false,
         status: pollRes.status,
         error: pollBody?.error || 'poll_failed',
-        detail: pollBody?.detail || 'Could not check Lyria 4 status.',
+        detail: pollBody?.detail || 'Could not check AI audio status.',
       };
     }
 
@@ -181,10 +181,10 @@ export async function generateLyriaSource({
       return {
         ok: false,
         error: 'generation_failed',
-        detail: pollBody.detail || 'Lyria 4 failed to render audio for that prompt.',
+        detail: pollBody.detail || 'AI audio failed to render for that prompt.',
       };
     }
   }
 
-  return { ok: false, error: 'timeout', detail: 'Lyria 4 took too long to finish. Try again.' };
+  return { ok: false, error: 'timeout', detail: 'AI audio generation took too long to finish. Try again.' };
 }

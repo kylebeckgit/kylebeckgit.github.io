@@ -7,11 +7,11 @@ import '../../../tools/sample-forge/forge.css';
 <Base
   title="Tonverk Sample-Chain & Multisample Forger (.wav & .elmulti)"
   path="/tools/sample-forge/"
-  description="Auto-slice Lyria 4 or local audio into uniform 48 kHz sample chains for Elektron Tonverk, Digitakt, and M8, or extract pitch-detected Tonverk .elmulti multisample instruments in the browser."
+  description="Auto-slice AI-generated or local audio into uniform 48 kHz sample chains for Elektron Tonverk, Digitakt, and M8, or extract pitch-detected Tonverk .elmulti multisample instruments in the browser."
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Tonverk Sample Forge</h1>
-  <p class="lede">Turn cohesive Lyria 4 recordings, free Flow Source Pool textures, or your own audio into equal-grid 48 kHz sample chains and pitch-detected Elektron Tonverk <code>.elmulti</code> multisample instruments.</p>
+  <p class="lede">Turn AI-generated audio, free starter pool textures, or your own recordings into equal-grid 48 kHz sample chains and pitch-detected Elektron Tonverk <code>.elmulti</code> multisample instruments.</p>
 
   <div id="forge-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="fg-head">
@@ -25,24 +25,24 @@ import '../../../tools/sample-forge/forge.css';
     <section class="fg-section asrc-panel" data-forge-audio-source aria-labelledby="fg-asrc-h">
       <div class="asrc-head">
         <h2 id="fg-asrc-h">Source audio &rarr; slice or pitch-map</h2>
-        <span class="asrc-badge">Lyria 4 + free pool + local audio</span>
+        <span class="asrc-badge">AI audio + free pool + local files</span>
       </div>
-      <p class="asrc-note">Try a free Flow Source Pool kit below, drop your own WAV/MP3/AIFF (analyzed locally in your browser), or generate a cohesive 48 kHz session with Google Lyria 4 (<a href="/members/">members</a>).</p>
+      <p class="asrc-note">Try a free starter pool kit below, drop your own WAV/MP3/AIFF (analyzed locally in your browser), or generate a cohesive 48 kHz AI audio session (<a href="/members/">members</a>).</p>
       <div class="asrc-inputs">
-        <label class="visually-hidden" for="fg-asrc-prompt">Describe a kit or solo instrument to generate with Lyria 4</label>
+        <label class="visually-hidden" for="fg-asrc-prompt">Describe a kit or solo instrument to generate with AI</label>
         <textarea id="fg-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe a cohesive kit or solo instrument, e.g. dry close-mic ceramic strikes, muted wood clacks, and brushed metal hits with silence between hits..."></textarea>
         <div class="asrc-actions-col">
           <div class="asrc-actions">
-            <button type="button" class="btn solid" data-asrc-generate>Generate with Lyria 4</button>
+            <button type="button" class="btn solid" data-asrc-generate>Generate audio</button>
             <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
           </div>
           <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
         </div>
       </div>
-      <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 starter prompts"></div>
+      <div class="asrc-chips" data-asrc-chips role="group" aria-label="AI audio starter prompts"></div>
       <div class="asrc-refine-row" data-asrc-refine-row hidden>
-        <label class="visually-hidden" for="fg-asrc-refine">Refine or isolate a stem from the current Lyria 4 source</label>
-        <input id="fg-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this Lyria 4 source, e.g. drier room, cleaner silence between hits, isolate percussion...">
+        <label class="visually-hidden" for="fg-asrc-refine">Refine or isolate a stem from the current AI audio source</label>
+        <input id="fg-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this audio, e.g. drier room, cleaner silence between hits, isolate percussion...">
         <button type="button" class="btn" data-asrc-refine-btn>Refine source</button>
       </div>
       <div class="asrc-scrubber" data-asrc-scrubber hidden>

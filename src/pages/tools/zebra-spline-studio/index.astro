@@ -12,13 +12,13 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Zebra 3 Spline Studio</h1>
-  <p class="lede">Generate rhythmic MSEG curves and audio-traced envelopes (from local audio, mic, or Lyria 4 grooves), audition them live, and paste straight into u-he Zebra 3.</p>
+  <p class="lede">Generate rhythmic MSEG curves and audio-traced envelopes (from local audio, mic, or AI-generated grooves), audition them live, and paste straight into u-he Zebra 3.</p>
 
   <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="sp-head">
       <div class="sp-head-meta">
         <span class="sp-head-title">MSEG &amp; curve generator</span>
-        <span class="sp-note" style="margin:0">Local files &amp; curves stay in your browser; Lyria 4 grooves unlock for <a href="/members/">members</a>.</span>
+        <span class="sp-note" style="margin:0">Local files &amp; curves stay in your browser; AI audio grooves unlock for <a href="/members/">members</a>.</span>
       </div>
       <div class="sp-head-links">
         <a class="sp-cross-link" href="/tools/wavetable-bridge/">Need wavetables? Open Wavetable Bridge →</a>
@@ -43,15 +43,15 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
         <section class="asrc-panel sp-audio-source" data-only-mode="envelope" data-spline-audio-source aria-labelledby="sp-asrc-h" hidden>
           <div class="asrc-head">
             <h2 id="sp-asrc-h">Generate groove &rarr; extract Zebra 3 MSEG</h2>
-            <span class="asrc-badge">Lyria 4 + local audio / mic</span>
+            <span class="asrc-badge">AI audio + local files / mic</span>
           </div>
-          <p class="asrc-note">Drop any drum loop or hit for free, record your mic, or generate a 45s rhythmic groove with Google Lyria 4 (<a href="/members/">members</a>), isolate a single percussion stem, and scrub any bar into a Zebra 3 MSEG curve.</p>
+          <p class="asrc-note">Drop any drum loop or hit for free, record your mic, or generate a 45s AI rhythmic groove (<a href="/members/">members</a>), isolate a single percussion stem, and scrub any bar into a Zebra 3 MSEG curve.</p>
           <div class="asrc-inputs">
-            <label class="visually-hidden" for="sp-asrc-prompt">Describe a rhythmic groove to generate with Lyria 4</label>
+            <label class="visually-hidden" for="sp-asrc-prompt">Describe a rhythmic groove to generate with AI</label>
             <textarea id="sp-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe a groove for envelope extraction, e.g. dry swung woodblock polyrhythm with sharp accents and silent gaps..."></textarea>
             <div class="asrc-actions-col">
               <div class="asrc-actions">
-                <button type="button" class="btn solid" data-asrc-generate>Generate groove (Lyria 4)</button>
+                <button type="button" class="btn solid" data-asrc-generate>Generate groove</button>
                 <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
               </div>
               <div class="asrc-actions">
@@ -61,9 +61,9 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
               </div>
             </div>
           </div>
-          <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 groove starter prompts"></div>
+          <div class="asrc-chips" data-asrc-chips role="group" aria-label="AI groove starter prompts"></div>
           <div class="asrc-refine-row" data-asrc-refine-row hidden>
-            <label class="visually-hidden" for="sp-asrc-refine">Refine or isolate a stem from the current Lyria 4 groove</label>
+            <label class="visually-hidden" for="sp-asrc-refine">Refine or isolate a stem from the current AI groove</label>
             <input id="sp-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine groove or isolate a stem, e.g. sharper transients, remove bass, half-time feel...">
             <button type="button" class="btn" data-asrc-refine-btn>Refine groove</button>
           </div>

@@ -107,7 +107,7 @@ export function mountSplineStudio(app) {
       } else {
         // Fallback placeholder curve until audio is dropped or generated
         msegState.result = generateMseg({ ...msegState, mode: 'euclidean' });
-        msegState.result.summary = 'Drop an audio file, record mic, or generate a Lyria 4 groove to extract an envelope';
+        msegState.result.summary = 'Drop an audio file, record mic, or generate an AI groove to extract an envelope';
       }
     } else {
       msegState.result = generateMseg(msegState);
@@ -478,7 +478,7 @@ export function mountSplineStudio(app) {
       maxSliceSec: 8,
       getBpm: () => msegState.bpm,
       resynthLabel: 'Extract MSEG envelope',
-      reimaginePlaceholder: 'Reimagine this groove with Lyria 4, e.g. crisp tabla & woodblock polyrhythm with dry gaps...',
+      reimaginePlaceholder: 'Reimagine this groove with AI, e.g. crisp tabla & woodblock polyrhythm with dry gaps...',
       chips: [
         { label: 'Swung woodblock 120', prompt: 'Dry close-mic woodblock and rimshot polyrhythmic groove at 120 BPM with crisp silent gaps and strong accents' },
         { label: 'Tabla polyrhythm', prompt: 'Solo dry tabla percussion groove with alternating muted slaps and open resonant strikes, clear transient spaces' },

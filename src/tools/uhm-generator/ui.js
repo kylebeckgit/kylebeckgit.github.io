@@ -733,7 +733,7 @@ export function mount(root) {
       maxSliceSec: 15,
       resynthLabel: 'Resynthesize wavetable',
       captureSynthLabel: 'Capture synth → reference',
-      reimaginePlaceholder: 'Reimagine this slice with Lyria 4, e.g. played on bowed glass and warm analog brass...',
+      reimaginePlaceholder: 'Reimagine this slice with AI, e.g. played on bowed glass and warm analog brass...',
       onCaptureSynth() {
         if (!frames.length) throw new Error('No rendered wavetable frames yet.');
         const clip = renderWavetableReferenceClip(frames, { sampleRate: 24000, durationSec: 4.0, baseHz: 130.8128 });

@@ -116,7 +116,7 @@ export function mountSampleForge(app) {
     if (!padsWrap) return;
     if (!state.slices.length) {
       padsWrap.replaceChildren();
-      if (chainMetaEl) chainMetaEl.textContent = 'Load a Flow Source Pool kit, drop audio, or generate a Lyria 4 kit above to slice hits.';
+      if (chainMetaEl) chainMetaEl.textContent = 'Load a starter pool kit, drop audio, or generate an AI kit above to slice hits.';
       if (dlChainBtn) dlChainBtn.disabled = true;
       if (dlHitsBtn) dlHitsBtn.disabled = true;
       if (auditionBtn) auditionBtn.disabled = true;
@@ -237,7 +237,7 @@ export function mountSampleForge(app) {
       if (tomlBox) tomlBox.value = buildElmultiToml(name, state.zones);
       if (dlMultiBtn) dlMultiBtn.disabled = false;
     } else {
-      if (multiMetaEl) multiMetaEl.textContent = 'Load Prepared piano harp from the pool, drop a sparse melodic recording, or generate a Lyria 4 multisample above.';
+      if (multiMetaEl) multiMetaEl.textContent = 'Load Prepared piano harp from the starter pool, drop a sparse melodic recording, or generate an AI multisample above.';
       if (tomlBox) tomlBox.value = '';
       if (dlMultiBtn) dlMultiBtn.disabled = true;
     }
@@ -382,7 +382,7 @@ export function mountSampleForge(app) {
     minSliceSec: 1.0,
     maxSliceSec: 45,
     resynthLabel: 'Re-analyze slice',
-    reimaginePlaceholder: 'Reimagine this clip into a sibling kit or solo instrument with Lyria 4...',
+    reimaginePlaceholder: 'Reimagine this clip into a sibling kit or solo instrument with AI...',
     chips: [
       { label: 'Ceramic & wood kit', prompt: 'Sparse dry close-mic ceramic bowls, wooden clacks, muted frame drum thumps, and brushed metal hits with clean silent gaps between each strike' },
       { label: 'Analog FM percussion', prompt: 'Dry modular FM drum kit hits: punchy sub kicks, metallic rims, crisp noise snaps, and zappy toms separated by brief silence' },

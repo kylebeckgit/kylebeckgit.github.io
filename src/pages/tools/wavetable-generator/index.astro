@@ -90,24 +90,24 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
       <div id="uhm-pane-audio" class="asrc-panel uhm-audio-pane" data-ai-pane="audio" data-uhm-audio-source role="tabpanel" aria-labelledby="uhm-tab-audio" hidden>
         <div class="asrc-head">
           <h2 class="uhm-h">Generate source &rarr; resynthesize wavetable</h2>
-          <span class="asrc-badge">Lyria 4 + local audio</span>
+          <span class="asrc-badge">AI audio + local files</span>
         </div>
-        <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz texture with Google Lyria 4 (<a href="/members/?return=%2Ftools%2Fwavetable-generator%2F">members</a>) and scrub slices into morphing Hive 2 .uhm scripts, 48 kHz Tonverk WAVs, and native Bitwig .wt files.</p>
+        <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz AI audio texture (<a href="/members/?return=%2Ftools%2Fwavetable-generator%2F">members</a>) and scrub slices into morphing Hive 2 .uhm scripts, 48 kHz Tonverk WAVs, and native Bitwig .wt files.</p>
         <div class="asrc-inputs">
-          <label class="visually-hidden" for="uhm-asrc-prompt">Describe a sound texture to generate with Lyria 4</label>
+          <label class="visually-hidden" for="uhm-asrc-prompt">Describe a sound texture to generate with AI</label>
           <textarea id="uhm-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe an evolving sound source, e.g. sustained bowed cello harmonic slowly morphing into glass choir..."></textarea>
           <div class="asrc-actions-col">
             <div class="asrc-actions">
-              <button type="button" class="btn solid" data-asrc-generate>Generate with Lyria 4</button>
+              <button type="button" class="btn solid" data-asrc-generate>Generate audio</button>
               <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
             </div>
             <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
           </div>
         </div>
-        <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 wavetable starter prompts"></div>
+        <div class="asrc-chips" data-asrc-chips role="group" aria-label="AI audio wavetable starter prompts"></div>
         <div class="asrc-refine-row" data-asrc-refine-row hidden>
-          <label class="visually-hidden" for="uhm-asrc-refine">Refine the current Lyria 4 audio source</label>
-          <input id="uhm-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this Lyria 4 source, e.g. brighter upper harmonics, slower evolution...">
+          <label class="visually-hidden" for="uhm-asrc-refine">Refine the current AI audio source</label>
+          <input id="uhm-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this audio, e.g. brighter upper harmonics, slower evolution...">
           <button type="button" class="btn" data-asrc-refine-btn>Refine source</button>
         </div>
         <div class="asrc-scrubber" data-asrc-scrubber hidden>

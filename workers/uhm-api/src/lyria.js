@@ -164,7 +164,7 @@ function findAudioInOutputs(outputs) {
 
 export function extractLyriaState(payload) {
   if (!payload || typeof payload !== 'object') {
-    return { status: 'failed', detail: 'Empty response from Lyria 4.' };
+    return { status: 'failed', detail: 'Empty response from AI audio service.' };
   }
   const interactionId = String(payload.id || payload.name || '').replace(/^interactions\//, '');
   const rawStatus = String(payload.status || '').toLowerCase();
@@ -184,7 +184,7 @@ export function extractLyriaState(payload) {
   }
 
   if (rawStatus === 'failed' || rawStatus === 'cancelled' || rawStatus === 'canceled' || payload.error) {
-    const detail = payload.error?.message || payload.error?.detail || 'Lyria 4 could not generate audio for that prompt.';
+    const detail = payload.error?.message || payload.error?.detail || 'AI audio could not be generated for that prompt.';
     return { status: 'failed', interactionId, detail };
   }
 
@@ -192,7 +192,7 @@ export function extractLyriaState(payload) {
     return {
       status: 'failed',
       interactionId,
-      detail: 'Lyria 4 finished without returning audio. Try rephrasing the prompt.',
+      detail: 'AI audio finished without returning audio. Try rephrasing the prompt.',
     };
   }
 
@@ -216,7 +216,7 @@ export async function startLyriaGeneration({
   bpm = null,
 }, env = {}, fetchImpl = fetch) {
   const { apiKey, model, base } = apiConfig(env);
-  if (!apiKey) return { ok: false, statusCode: 503, error: 'lyria_not_configured', detail: 'Lyria 4 audio generation is not configured yet.' };
+  if (!apiKey) return { ok: false, statusCode: 503, error: 'lyria_not_configured', detail: 'AI audio generation is not configured yet.' };
 
   const isEdit = Boolean(previousInteractionId);
   if (isEdit && !isValidInteractionId(previousInteractionId)) {
@@ -270,12 +270,12 @@ export async function startLyriaGeneration({
       body: JSON.stringify(body),
     });
   } catch {
-    return { ok: false, statusCode: 502, error: 'upstream', detail: 'Could not reach Google Lyria 4. Try again.' };
+    return { ok: false, statusCode: 502, error: 'upstream', detail: 'Could not reach the AI audio service. Try again.' };
   }
 
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
-    const msg = payload?.error?.message || `Lyria 4 returned HTTP ${res.status}.`;
+    const msg = payload?.error?.message || `AI audio service returned HTTP ${res.status}.`;
     const statusCode = res.status === 429 ? 429 : res.status >= 400 && res.status < 500 ? 422 : 502;
     return { ok: false, statusCode, error: res.status === 429 ? 'upstream_rate_limit' : 'upstream', detail: msg };
   }
@@ -289,7 +289,7 @@ export async function startLyriaGeneration({
 
 export async function pollLyriaInteraction(interactionId, env = {}, fetchImpl = fetch) {
   const { apiKey, base } = apiConfig(env);
-  if (!apiKey) return { ok: false, statusCode: 503, error: 'lyria_not_configured', detail: 'Lyria 4 audio generation is not configured yet.' };
+  if (!apiKey) return { ok: false, statusCode: 503, error: 'lyria_not_configured', detail: 'AI audio generation is not configured yet.' };
   if (!isValidInteractionId(interactionId)) {
     return { ok: false, statusCode: 400, error: 'bad_interaction', detail: 'Invalid generation id.' };
   }
@@ -301,12 +301,12 @@ export async function pollLyriaInteraction(interactionId, env = {}, fetchImpl = 
       headers: { 'x-goog-api-key': apiKey },
     });
   } catch {
-    return { ok: false, statusCode: 502, error: 'upstream', detail: 'Could not check Lyria 4 status. Try again.' };
+    return { ok: false, statusCode: 502, error: 'upstream', detail: 'Could not check AI audio status. Try again.' };
   }
 
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
-    const msg = payload?.error?.message || `Lyria 4 status returned HTTP ${res.status}.`;
+    const msg = payload?.error?.message || `AI audio status returned HTTP ${res.status}.`;
     return { ok: false, statusCode: res.status === 404 ? 404 : 502, error: 'upstream', detail: msg };
   }
 

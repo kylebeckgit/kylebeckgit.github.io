@@ -58,26 +58,26 @@ const more = moreObjects();
     <section id="modal-audio-drawer" class="modal-audio-drawer asrc-panel" data-modal-audio-drawer aria-labelledby="modal-asrc-h" hidden>
       <div class="asrc-head">
         <h2 id="modal-asrc-h">Generate source &rarr; resynthesize to modal</h2>
-        <span class="asrc-badge">Lyria 4 + local audio</span>
+        <span class="asrc-badge">AI audio + local files</span>
         <span class="asrc-spacer"></span>
         <button type="button" class="btn" data-modal-audio-close aria-label="Close From audio panel">Close</button>
       </div>
-      <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz texture with Google Lyria 4 (<a href="/members/">members</a>) and scrub slices into Zebra 3 modal profiles.</p>
+      <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz AI audio texture (<a href="/members/">members</a>) and scrub slices into Zebra 3 modal profiles.</p>
       <div class="asrc-inputs">
-        <label class="visually-hidden" for="modal-asrc-prompt">Describe the sound source to generate with Lyria 4</label>
+        <label class="visually-hidden" for="modal-asrc-prompt">Describe the sound source to generate with AI</label>
         <textarea id="modal-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe a physical sound source, e.g. bowed bronze temple bell with long metallic shimmer..."></textarea>
         <div class="asrc-actions-col">
           <div class="asrc-actions">
-            <button type="button" class="btn solid" data-asrc-generate>Generate with Lyria 4</button>
+            <button type="button" class="btn solid" data-asrc-generate>Generate audio</button>
             <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
           </div>
           <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
         </div>
       </div>
-      <div class="asrc-chips" data-asrc-chips role="group" aria-label="Lyria 4 modal starter prompts"></div>
+      <div class="asrc-chips" data-asrc-chips role="group" aria-label="AI audio modal starter prompts"></div>
       <div class="asrc-refine-row" data-asrc-refine-row hidden>
-        <label class="visually-hidden" for="modal-asrc-refine">Refine the current Lyria 4 audio source</label>
-        <input id="modal-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this Lyria 4 source, e.g. darker resonance, longer natural decay...">
+        <label class="visually-hidden" for="modal-asrc-refine">Refine the current AI audio source</label>
+        <input id="modal-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this audio, e.g. darker resonance, longer natural decay...">
         <button type="button" class="btn" data-asrc-refine-btn>Refine source</button>
       </div>
       <div class="asrc-scrubber" data-asrc-scrubber hidden>
@@ -1248,7 +1248,7 @@ const more = moreObjects();
       minSliceSec: 0.35,
       maxSliceSec: 12,
       resynthLabel: 'Resynthesize to modal',
-      reimaginePlaceholder: 'Reimagine this slice with Lyria 4, e.g. struck bronze singing bowl or prepared piano wire...',
+      reimaginePlaceholder: 'Reimagine this slice with AI, e.g. struck bronze singing bowl or prepared piano wire...',
       onTrayAutoLoad() {
         setAudioDrawerOpen(true);
       },
