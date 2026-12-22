@@ -34,7 +34,7 @@ export const tools = [
     badge: 'Hive 2 · Tonverk · Bitwig',
     kind: 'wavetable',
     publicHome: true,
-    description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and animated modifiers — play live and export .uhm, Tonverk .wav, and Bitwig .wt.',
+    description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and modifiers — play live and export .uhm, Tonverk .wav, Bitwig .wt, Serum, Vital, Pigments, and Eurorack.',
   },
   {
     slug: 'sample-forge',

@@ -29,7 +29,7 @@ export const FUNCTIONS = {
 export const VARIABLES = ['e', 'pi', 'x', 'y', 'frame', 'table', 'index', 'phase', 'rand', 'randf', 'rands', 'main', 'aux1', 'aux2'];
 
 export const BLENDS = ['replace', 'add', 'sub', 'multiply', 'multiplyabs', 'divide', 'divideabs', 'min', 'max'];
-const INTERPOLATE_TYPES = ['switch', 'crossfade', 'morph', 'morph1', 'morph2', 'zerophase'];
+export const INTERPOLATE_TYPES = ['switch', 'crossfade', 'spectrum', 'zerophase', 'morph1', 'morph2'];
 const ENVELOPE_CURVES = ['linear', 'logarithmic', 'exponential', 'quadric'];
 const BUFFERS = ['main', 'aux1', 'aux2'];
 const DIRECTIONS = ['forward', 'backward'];
@@ -50,6 +50,7 @@ export function parseFormula(src) {
       skip();
       if (s[i] !== ')') throw new Error(`missing ) at ${i}`);
       i++;
+      if (e && typeof e === 'object') e.paren = true;
       return e;
     }
     const numMatch = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(s.slice(i));
@@ -72,6 +73,9 @@ export function parseFormula(src) {
         if (s[i] !== ')') throw new Error(`missing ) after ${name}`);
         i++;
         if (args.length !== FUNCTIONS[name]) throw new Error(`${name} expects ${FUNCTIONS[name]} argument(s)`);
+        if (name === 'select' && args[0]?.t === 'bin' && ['<', '>', '<=', '>=', '==', '!='].includes(args[0].op) && !args[0].paren) {
+          throw new Error('select() comparison condition must be parenthesized, e.g. select((a>b), x, y)');
+        }
         return { t: 'call', name, args, site: nextSite++ };
       }
       if (!VARIABLES.includes(name)) throw new Error(`unknown variable ${name}`);
@@ -403,6 +407,13 @@ export function validateScript(text, options = {}) {
       if ('base' in rec.params && !['all', 'each'].includes(rec.params.base.toLowerCase())) errors.push(`${where}: unknown base`);
       if ('db' in rec.params && !Number.isFinite(Number(rec.params.db))) errors.push(`${where}: bad db value`);
     }
+    if (name === 'Move') {
+      if (!('end' in rec.params)) errors.push(`${where}: Move requires end=`);
+      if (!('to' in rec.params)) errors.push(`${where}: Move requires to=`);
+      if ('start' in rec.params && 'end' in rec.params && Number(rec.params.start) > Number(rec.params.end)) {
+        errors.push(`${where}: Move start > end`);
+      }
+    }
     if (name === 'Interpolate') {
       if ('type' in rec.params && !INTERPOLATE_TYPES.includes(rec.params.type.toLowerCase())) errors.push(`${where}: unknown interpolate type ${rec.params.type}`);
     }
@@ -652,7 +663,7 @@ export function renderScript(text, options = {}) {
           target[f] = out;
         }
       } else {
-        // morph / morph1 / morph2 / zerophase
+        // spectrum / morph1 / morph2 / zerophase
         const spA = frameSpectrum(first);
         const spB = frameSpectrum(last);
         const zeroPhase = type === 'zerophase';
@@ -740,5 +751,186 @@ export function validateAndRender(text, options = {}) {
   if (maxPeak < 1e-4) {
     return { ok: false, errors: ['rendered wavetable is silent'], frames: null, numFrames: v.numFrames, commands: v.commands };
   }
-  return { ok: true, errors: [], frames, numFrames: v.numFrames, commands: v.commands };
+  const quality = analyzeWavetableQuality(frames);
+  if (strictOpts.strictQuality && quality.warnings.length) {
+    return {
+      ok: false,
+      errors: quality.warnings,
+      warnings: quality.warnings,
+      quality,
+      frames,
+      numFrames: v.numFrames,
+      commands: v.commands,
+    };
+  }
+  return {
+    ok: true,
+    errors: [],
+    warnings: quality.warnings,
+    quality,
+    frames,
+    numFrames: v.numFrames,
+    commands: v.commands,
+  };
+}
+
+/**
+ * Auto-parenthesize bare comparison operators in the first argument of select(...)
+ * inside quoted formulas so Hive 2's parser accepts them:
+ *   select(a>0, x, y) -> select((a>0), x, y)
+ */
+export function parenthesizeSelectConditions(script) {
+  return String(script || '').replace(/"([^"]*)"/g, (_whole, formula) => {
+    let out = '';
+    let idx = 0;
+    while (idx < formula.length) {
+      const m = /\bselect\s*\(/g;
+      m.lastIndex = idx;
+      const hit = m.exec(formula);
+      if (!hit) {
+        out += formula.slice(idx);
+        break;
+      }
+      out += formula.slice(idx, hit.index + hit[0].length);
+      let pos = hit.index + hit[0].length;
+      let depth = 0;
+      let commaPos = -1;
+      while (pos < formula.length) {
+        const ch = formula[pos];
+        if (ch === '(') depth += 1;
+        else if (ch === ')') {
+          if (depth === 0) break;
+          depth -= 1;
+        } else if (ch === ',' && depth === 0) {
+          commaPos = pos;
+          break;
+        }
+        pos += 1;
+      }
+      if (commaPos === -1) {
+        out += formula.slice(hit.index + hit[0].length);
+        break;
+      }
+      const condRaw = formula.slice(hit.index + hit[0].length, commaPos);
+      const cond = condRaw.trim();
+      let alreadyWrapped = false;
+      if (cond.startsWith('(') && cond.endsWith(')')) {
+        let d = 0;
+        alreadyWrapped = true;
+        for (let k = 0; k < cond.length - 1; k += 1) {
+          if (cond[k] === '(') d += 1;
+          else if (cond[k] === ')') d -= 1;
+          if (d === 0) { alreadyWrapped = false; break; }
+        }
+      }
+      let hasTopComparison = false;
+      {
+        let d = 0;
+        for (let k = 0; k < cond.length; k += 1) {
+          const ch = cond[k];
+          if (ch === '(') d += 1;
+          else if (ch === ')') d -= 1;
+          else if (d === 0 && (ch === '<' || ch === '>' || cond.slice(k, k + 2) === '==' || cond.slice(k, k + 2) === '!=')) {
+            hasTopComparison = true;
+            break;
+          }
+        }
+      }
+      out += (hasTopComparison && !alreadyWrapped) ? `(${cond})` : condRaw;
+      idx = commaPos;
+    }
+    return `"${out}"`;
+  });
+}
+
+function pearsonCorr(a, b) {
+  const n = Math.min(a.length, b.length);
+  let meanA = 0;
+  let meanB = 0;
+  for (let i = 0; i < n; i += 1) { meanA += a[i]; meanB += b[i]; }
+  meanA /= n;
+  meanB /= n;
+  let num = 0;
+  let denA = 0;
+  let denB = 0;
+  for (let i = 0; i < n; i += 1) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    num += da * db;
+    denA += da * da;
+    denB += db * db;
+  }
+  const den = Math.sqrt(denA * denB);
+  return den > 1e-12 ? num / den : 1;
+}
+
+function frameRmsDb(fr) {
+  let sum = 0;
+  for (let i = 0; i < fr.length; i += 1) sum += fr[i] * fr[i];
+  const rms = Math.sqrt(sum / fr.length);
+  return 20 * Math.log10(Math.max(1e-6, rms));
+}
+
+function median(arr) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : 0.5 * (s[mid - 1] + s[mid]);
+}
+
+/**
+ * Heuristic audio-quality checks without Hive:
+ * - Loop wrap discontinuity (especially on the last frame)
+ * - Abrupt interior layer endings (sharp correlation drop or RMS lurch)
+ * - Uneven morphs (low median adjacent-frame correlation)
+ */
+export function analyzeWavetableQuality(frames) {
+  const warnings = [];
+  const n = frames.length;
+  if (!n) return { warnings, maxLoopJump: 0, lastFrameLoopJump: 0, minStepCorr: 1, maxRmsJumpDb: 0, medianStepCorr: 1 };
+
+  const loopJumps = frames.map((fr) => Math.abs(fr[fr.length - 1] - fr[0]));
+  const maxLoopJump = Math.max(...loopJumps);
+  const lastFrameLoopJump = loopJumps[n - 1];
+  const medLoop = median(loopJumps);
+  if (lastFrameLoopJump > 0.08 || (lastFrameLoopJump > 0.05 && lastFrameLoopJump > Math.max(0.02, medLoop * 3))) {
+    warnings.push(`last frame (${n - 1}) loop wrap discontinuity (${lastFrameLoopJump.toFixed(3)} vs median ${medLoop.toFixed(3)})`);
+  } else if (maxLoopJump > 0.12) {
+    const worstIdx = loopJumps.indexOf(maxLoopJump);
+    warnings.push(`frame ${worstIdx} loop wrap discontinuity (${maxLoopJump.toFixed(3)})`);
+  }
+
+  const corrs = [];
+  const rmsDbs = frames.map(frameRmsDb);
+  let maxRmsJumpDb = 0;
+  let worstRmsStep = -1;
+  for (let f = 0; f < n - 1; f += 1) {
+    corrs.push(pearsonCorr(frames[f], frames[f + 1]));
+    const dRms = Math.abs(rmsDbs[f + 1] - rmsDbs[f]);
+    if (dRms > maxRmsJumpDb) { maxRmsJumpDb = dRms; worstRmsStep = f; }
+  }
+  const minStepCorr = corrs.length ? Math.min(...corrs) : 1;
+  const medianStepCorr = corrs.length ? median(corrs) : 1;
+
+  if (n >= 8) {
+    if (medianStepCorr < 0.6) {
+      warnings.push(`uneven morph: median adjacent-frame correlation is ${medianStepCorr.toFixed(2)}`);
+    } else {
+      for (let f = 0; f < corrs.length; f += 1) {
+        const neighbors = [];
+        if (f > 0) neighbors.push(corrs[f - 1]);
+        if (f + 1 < corrs.length) neighbors.push(corrs[f + 1]);
+        const neighAvg = neighbors.length ? neighbors.reduce((a, b) => a + b, 0) / neighbors.length : medianStepCorr;
+        if (corrs[f] < 0.65 && neighAvg - corrs[f] > 0.25) {
+          warnings.push(`abrupt transition between frames ${f} and ${f + 1} (correlation ${corrs[f].toFixed(2)} vs neighbor ${neighAvg.toFixed(2)})`);
+          break;
+        }
+      }
+    }
+    if (maxRmsJumpDb > 2.5 && worstRmsStep >= 0) {
+      warnings.push(`abrupt level jump of ${maxRmsJumpDb.toFixed(1)} dB between frames ${worstRmsStep} and ${worstRmsStep + 1}`);
+    }
+  }
+
+  return { warnings, maxLoopJump, lastFrameLoopJump, minStepCorr, maxRmsJumpDb, medianStepCorr };
 }

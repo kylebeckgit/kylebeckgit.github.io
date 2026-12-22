@@ -432,7 +432,7 @@ function keyframeIndices(kfCount, numFrames) {
 
 /**
  * Emit a strict Hive 2 .uhm script from 2..8 { mag, phase } keyframes using
- * Wave start=f end=f + Interpolate type=morph + optional Phase drift.
+ * Wave start=f end=f + Interpolate type=morph1 + optional Phase drift.
  */
 export function buildKeyframeTableScript(keyframes, {
   numFrames = 64,
@@ -452,7 +452,7 @@ export function buildKeyframeTableScript(keyframes, {
   }
   for (let i = 0; i < idxs.length - 1; i += 1) {
     if (idxs[i + 1] - idxs[i] > 1) {
-      lines.push(`Interpolate start=${idxs[i]} end=${idxs[i + 1]} type=morph`);
+      lines.push(`Interpolate start=${idxs[i]} end=${idxs[i + 1]} type=morph1`);
     }
   }
   if (spread > 0.001) {
@@ -749,6 +749,10 @@ export function appendModifiersToScript(script, mods) {
   const m = normalizeModifiers(mods);
   if (!hasActiveModifiers(m)) return script;
 
+  const nfMatch = /^\s*NumFrames\s*=\s*(\d+)/m.exec(script);
+  const numFrames = nfMatch ? Math.max(1, Math.min(256, Number(nfMatch[1]))) : 256;
+  const moveMainToAux1 = `Move start=0 end=${numFrames - 1} to=0 source=main target=aux1`;
+
   const t = curveExpr(m.curve);
   const extra = [];
   if (needsPreNorm(m)) {
@@ -758,12 +762,12 @@ export function appendModifiersToScript(script, mods) {
   const waveLines = [];
   if (Math.abs(m.bend) > 0.005) {
     const bendExp = r3(-m.bend * 1.65);
-    waveLines.push('Move source=main target=aux1');
+    waveLines.push(moveMainToAux1);
     waveLines.push(`Wave "aux1_fp(frame,pow(phase,pow(2,${num(bendExp)}*(0.2+0.8*${t}))))"`);
   }
   if (m.sync > 0.001) {
     const syncRate = r3(m.sync * 4.5);
-    waveLines.push('Move source=main target=aux1');
+    waveLines.push(moveMainToAux1);
     waveLines.push(`Wave "aux1_fp(frame,frac(phase*(1+${num(syncRate)}*${t})))*(1-${t}+${t}*sin(pi*phase))"`);
   }
   if (m.pd > 0.001) {
@@ -776,7 +780,7 @@ export function appendModifiersToScript(script, mods) {
     waveLines.push(`Wave "x*(1-${num(mix)}*${t}+${num(mix)}*${t}*cos(${kShift}*2*pi*phase))"`);
   } else if (m.shift < -0.005) {
     const mix = r3(Math.abs(m.shift) * 0.85);
-    waveLines.push('Move source=main target=aux1');
+    waveLines.push(moveMainToAux1);
     waveLines.push(`Wave "x*(1-${num(mix)}*${t})+${num(mix)}*${t}*aux1_fp(frame,frac(0.5*phase))*sin(pi*phase)"`);
   }
   if (m.fold > 0.001) {

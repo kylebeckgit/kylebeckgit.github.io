@@ -1443,7 +1443,7 @@ export function mount(root) {
     }
   }));
   for (const sendBtn of root.querySelectorAll('[data-send-bridge]')) {
-    sendBtn.addEventListener('click', async () => {
+    sendBtn.addEventListener('click', () => gatedExport(async () => {
       if (!frames.length) return;
       try {
         const title = custom ? custom.title : `${modeName(params.mode)} (seed ${params.seed})`;
@@ -1457,7 +1457,7 @@ export function mount(root) {
       } catch {
         window.location.href = '/tools/wavetable-bridge/';
       }
-    });
+    }));
   }
   $('[data-copy]').addEventListener('click', () => gatedExport(async () => {
     try { await navigator.clipboard.writeText(currentScript); say('Script copied'); }

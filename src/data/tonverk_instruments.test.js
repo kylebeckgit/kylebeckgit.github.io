@@ -27,8 +27,12 @@ test('lists nine public Polar instruments and omits the VSCO kit', () => {
     assert.equal(item.minimumAmount, 0);
     assert.equal(item.presetAmount, 200);
     assert.equal(('gum' + 'roadUrl') in item, false);
-    assert.equal(isPolarCheckoutUrl(item.polarCheckoutUrl), true, item.name);
-    assert.match(item.polarCheckoutUrl, /^https:\/\/buy\.polar\.sh\/polar_cl_/);
+    if (item.tier === 'free') {
+      assert.equal(isPolarCheckoutUrl(item.polarCheckoutUrl), true, item.name);
+      assert.match(item.polarCheckoutUrl, /^https:\/\/buy\.polar\.sh\/polar_cl_/);
+    } else {
+      assert.equal('polarCheckoutUrl' in item, false, `vault item ${item.name} must not expose polarCheckoutUrl`);
+    }
     assert.doesNotMatch(item.name + item.polarName + item.description, /VSCO|Hail Mary/i);
   }
   assert.equal(isPolarCheckoutUrl(data.demo.polarCheckoutUrl), false);
@@ -79,3 +83,9 @@ test('each public instrument heading or patch row has a stable in-page id', () =
 function instrumentsDataIds() {
   return data.instruments.map((item) => instrumentAnchorId(item.name));
 }
+
+test('member vault on /tonverk/ exposes no Polar checkout links and points members to /members/#h-account', () => {
+  assert.doesNotMatch(page, /Download any instrument in the vault below directly via Polar/);
+  assert.match(page, /Members can download the vault instruments from the <a href="\/members\/#h-account">members page<\/a>/);
+  assert.match(page, /data-member-unlocked hidden href="\/members\/#h-account"/);
+});

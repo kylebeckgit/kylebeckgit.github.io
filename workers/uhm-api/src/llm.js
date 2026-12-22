@@ -1,7 +1,7 @@
 /** Multi-technique Hive 2 .uhm script generation with Gemini and strict validation + 1 repair pass. */
 
 import { LLM_EXAMPLES } from '../../../src/tools/uhm-generator/samples.js';
-import { STRICT_MAX_LINE_LENGTH, validateAndRender } from '../../../src/tools/uhm-generator/validate.js';
+import { STRICT_MAX_LINE_LENGTH, validateAndRender, parenthesizeSelectConditions } from '../../../src/tools/uhm-generator/validate.js';
 
 export const DEFAULT_LLM_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 export const DEFAULT_LLM_MODEL = 'gemini-3.1-flash-lite';
@@ -23,6 +23,9 @@ export function systemPrompt() {
     '3. Allowed variables: e, pi, x, y, frame, table, index, phase, rand, randf, rands, main, aux1, aux2.',
     '4. Allowed functions: sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, abs, ceil, floor, frac, round, select(c,a,b), exp, fac, ln, log, log10, pow(a,b), sqrt, lin_db, db_lin, env(t), lowpass(in,cut,res), bandpass(in,cut,res), highpass(in,cut,res), main_fi, main_fp, aux1_fi, aux1_fp, aux2_fi, aux2_fp.',
     '5. Allowed Blend values: replace, add, sub, multiply, multiplyabs, divide, divideabs, min, max.',
+    '5b. Allowed Interpolate types: switch, crossfade, spectrum, zerophase, morph1, morph2 (NEVER type=morph).',
+    '5c. Move MUST include start=, end=, and to= (e.g. Move start=0 end=63 to=0 source=main target=aux1).',
+    '5d. Always parenthesize comparisons inside select(), e.g. select((phase>0.5), a, b). Avoid abrupt start/end layer cuts; crossfade layers smoothly so adjacent frames correlate and every frame loops cleanly.',
     '6. Allowed buffers for target/source: main, aux1, aux2. `table` runs 0..1 across start..end; `phase` runs 0..1 across each cycle.',
     '7. Keep every frame periodic and loop-friendly (integer harmonic multipliers of `2*pi*phase`, or smooth windowing like `sin(pi*phase)` on hard-sync waves).',
     '8. Layer multiple techniques in one script (e.g. Wave + aux1/aux2 + Envelope + SVF filter + Spectrum + Phase + Blend modes) so the timbre evolves dramatically across `table`.',
@@ -45,11 +48,12 @@ function parseJsonPayload(text) {
 }
 
 export function cleanScript(raw) {
-  return String(raw || '')
+  const stripped = String(raw || '')
     .replace(/\r\n?/g, '\n')
     .replace(/^```(?:uhm|text)?\s*\n?/i, '')
     .replace(/\n?```\s*$/, '')
     .trim() + '\n';
+  return parenthesizeSelectConditions(stripped);
 }
 
 function cleanTitle(raw, fallbackPrompt) {

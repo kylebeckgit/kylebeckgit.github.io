@@ -106,7 +106,7 @@ const workerUrl = membership.workerUrl || '';
 
       <div data-vault-in hidden>
         <h3>Member access active — Full vault unlocked</h3>
-        <p>You're signed in as a member. Download any instrument in the vault below directly via Polar.</p>
+        <p>You're signed in as a member. Members can download the vault instruments from the <a href="/members/#h-account">members page</a>.</p>
       </div>
       <div class="vault-banner-actions" data-vault-in-actions hidden>
         <a class="sec-link" href="/members/">Manage membership</a>
@@ -120,7 +120,6 @@ const workerUrl = membership.workerUrl || '';
       </div>
       <ul class="inst-grid inst-grid-3">
         {memberStandalone.map((i) => {
-          const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
           const id = instrumentAnchorId(i.name);
           return (
             <li class="inst-card">
@@ -144,9 +143,7 @@ const workerUrl = membership.workerUrl || '';
               <div class="inst-foot">
                 {i.specs && <span class="inst-specs">{i.specs}</span>}
                 <a class="btn inst-unlock" data-member-locked href={`/members/?return=/tonverk/#${id}`}>Unlock with membership</a>
-                {polar && (
-                  <a class="buy inst-btn" data-member-unlocked hidden href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
-                )}
+                <a class="buy inst-btn" data-member-unlocked hidden href="/members/#h-account">Download on members page</a>
               </div>
             </li>
           );
@@ -175,13 +172,9 @@ const workerUrl = membership.workerUrl || '';
             <ul class="patch-list">
               {glockenPatches.map((patch) => {
                 const pid = instrumentAnchorId(patch.name);
-                const polar = isPolarCheckoutUrl(patch.polarCheckoutUrl);
                 return (
                   <li id={pid} class="patch-row">
                     <span class="patch-name">{patch.variant || patch.name}</span>
-                    {polar && (
-                      <a class="patch-dl" data-member-unlocked hidden href={patch.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
-                    )}
                   </li>
                 );
               })}
@@ -189,6 +182,7 @@ const workerUrl = membership.workerUrl || '';
             <div class="inst-foot">
               <span class="inst-specs">4 instruments · One-shot</span>
               <a class="btn inst-unlock" data-member-locked href="/members/?return=/tonverk/#synth-glockenspiel-collection">Unlock all 4</a>
+              <a class="buy inst-btn" data-member-unlocked hidden href="/members/#h-account">Download on members page</a>
             </div>
           </li>
         )}
@@ -376,8 +370,6 @@ const workerUrl = membership.workerUrl || '';
     background: var(--fg);
     color: var(--bg);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   .demo-slot { margin-top: 1.25rem; }
   .inst-group { margin-top: 2.25rem; }

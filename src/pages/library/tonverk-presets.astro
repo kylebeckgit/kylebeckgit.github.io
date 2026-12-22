@@ -1,33 +1,38 @@
 ---
 import Base from '../../layouts/Base.astro';
 import data from '../../data/tonverk_presets.json';
+import instrumentsData from '../../data/tonverk_instruments.json';
 const clean = (n) => n.replace(/^Tonverk Multisample Instrument:\s*/,'');
+const tierByName = new Map(instrumentsData.instruments.map((item) => [item.name, item.tier]));
 ---
 <Base title="Tonverk Presets" path="/library/tonverk-presets/" description="Multisample instruments for the Elektron Tonverk: bass, keys, mallets and percussion.">
   <p class="eyebrow"><a href="/library/">Library</a></p>
   <h1>Tonverk presets</h1>
-  <p class="lede">Multisample instruments for the Elektron Tonverk. Polar checkout for the nine public instruments is on the <a href="/tonverk/">Tonverk page</a>.</p>
+  <p class="lede">Multisample instruments for the Elektron Tonverk. Three are free and six are in the member vault on the <a href="/tonverk/">Tonverk page</a>.</p>
   {data.map((cat) => cat.subcategories.map((s) => (
     <section aria-label={s.name} class="tp-group">
       <div class="sechead">
         <h2>{s.name}</h2>
         <span class="tp-count">{s.items.length} {s.items.length === 1 ? 'instrument' : 'instruments'}</span>
       </div>
-      <ul class="tp-grid">{s.items.map((i) => (
-        <li class="tp-card">
-          <div class="tp-meta">
-            <span class="tp-cat">{s.name}</span>
-            {i.url ? <span class="tp-pill solid">Free</span> : <span class="tp-pill">Archive</span>}
-          </div>
-          {i.url ? <a href={i.url}><h3>{clean(i.name)}</h3></a> : <h3>{clean(i.name)}</h3>}
-          {i.description && <p>{i.description}</p>}
-          {i.url && (
-            <div class="tp-foot">
-              <a class="tp-cta" href={i.url}>Get free <span class="tp-arrow" aria-hidden="true">→</span></a>
+      <ul class="tp-grid">{s.items.map((i) => {
+        const tier = i.url ? (tierByName.get(clean(i.name)) || 'free') : null;
+        return (
+          <li class="tp-card">
+            <div class="tp-meta">
+              <span class="tp-cat">{s.name}</span>
+              {tier === 'free' ? <span class="tp-pill solid">Free</span> : tier === 'member' ? <span class="tp-pill">Members only</span> : <span class="tp-pill">Archive</span>}
             </div>
-          )}
-        </li>
-      ))}</ul>
+            {i.url ? <a href={i.url}><h3>{clean(i.name)}</h3></a> : <h3>{clean(i.name)}</h3>}
+            {i.description && <p>{i.description}</p>}
+            {i.url && (
+              <div class="tp-foot">
+                <a class="tp-cta" href={i.url}>{tier === 'member' ? 'View in vault' : 'Get free'} <span class="tp-arrow" aria-hidden="true">→</span></a>
+              </div>
+            )}
+          </li>
+        );
+      })}</ul>
     </section>)))}
 </Base>
 
@@ -90,8 +95,6 @@ const clean = (n) => n.replace(/^Tonverk Multisample Instrument:\s*/,'');
     background: var(--fg);
     color: var(--bg);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   .tp-card > a {
     text-decoration: none;

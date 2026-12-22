@@ -1,4 +1,4 @@
-// Interactive UI for Zebra 3 Spline Studio (Audio-to-MSEG & Procedural Morph Generator):
+// Interactive UI for Spline & Curve Studio (Audio-to-MSEG & Procedural Morph Generator):
 // Audio-traced envelopes, Bouncing ball, Euclidean, Polyrhythm, Ratchet & gate, and multi-slot Morph sets.
 
 import {
@@ -425,7 +425,7 @@ export function mountSplineStudio(app) {
         );
         if (ok) {
           copyBtn.classList.add('is-copied');
-          copyBtn.textContent = `Copied ✓`;
+          copyBtn.textContent = 'Copied';
         }
       });
 

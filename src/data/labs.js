@@ -9,7 +9,7 @@ export const labs = [
     external: false,
     title: 'Style room',
     platform: 'Audio stream',
-    status: 'WIP',
+    status: 'Work in progress',
     tags: ['6 morphable styles', 'AI companion stem'],
     cta: 'Open Style room',
     description: 'An endless Web Audio stream trained on my YouTube jams — morph smoothly across 6 styles, or generate an AI companion stem as a member.',

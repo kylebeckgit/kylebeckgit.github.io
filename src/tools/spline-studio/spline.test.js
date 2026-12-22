@@ -121,7 +121,7 @@ test('Zebra 3 SVG -> Hive 2 .uhm reproduces waveform shape and supports multi-SV
   assert.ok(single.match >= 94, `expected >= 94% match, got ${single.match}%`);
 
   const multi = zebraSvgToUhm([ZEBRA_SVG_EXAMPLE, REAL_ZEBRA3_MSEG_SVG], { harmonics: 24, numFrames: 8 });
-  assert.match(multi.script, /Interpolate type=morph/);
+  assert.match(multi.script, /Interpolate start=\d+ end=\d+ type=morph1/);
   assert.equal(multi.renderedFrames.length, 8);
 });
 
@@ -176,7 +176,7 @@ test('parses and round-trips real Zebra 3 native // u-he Bezier Curve text', () 
 
   // Direct conversion of two native Zebra 3 curves into a morphing .uhm
   const morphed = zebraSvgToUhm([REAL_ZEBRA3_UHE_COSINE, REAL_ZEBRA3_UHE_RAMP], { harmonics: 32, numFrames: 16 });
-  assert.match(morphed.script, /Interpolate type=morph/);
+  assert.match(morphed.script, /Interpolate start=\d+ end=\d+ type=morph1/);
   assert.equal(morphed.renderedFrames.length, 16);
   // Ideal discontinuous sawtooth at 32 harmonics has ~5% Gibbs energy above harmonic 32
   assert.ok(morphed.match >= 93, `expected >= 93% match, got ${morphed.match}%`);
@@ -204,7 +204,7 @@ test('101-frame Zebra 3 WAV -> morphing .uhm + 64-frame Tonverk WAV round-trip',
 
   const uhm = framesToUhm(parsed.frames, { keyframes: 6, harmonics: 16, numFrames: 64 });
   assert.match(uhm.script, /NumFrames=64/);
-  assert.match(uhm.script, /Interpolate type=morph/);
+  assert.match(uhm.script, /Interpolate start=\d+ end=\d+ type=morph1/);
   assert.ok(uhm.match >= 96, `expected >= 96% match across 101-frame morph, got ${uhm.match}%`);
 });
 
@@ -232,7 +232,7 @@ test('built-in MSEG starters and 101-frame Zebra 3 wavetable demos convert clean
     const frames = buildDemoZebraWavFrames(demo.id);
     assert.equal(frames.length, 101, demo.id);
     const uhm = framesToUhm(frames, { keyframes: 8, harmonics: 28, numFrames: 64, name: demo.label });
-    assert.match(uhm.script, /Interpolate type=morph/);
+    assert.match(uhm.script, /Interpolate start=\d+ end=\d+ type=morph1/);
     assert.ok(uhm.match >= 92, `${demo.id} match ${uhm.match}%`);
   }
 });
@@ -449,4 +449,46 @@ test('encodeBitwigBwcurve produces valid Bitwig BtWg00030002 .bwcurve binary wit
   const ascii = new TextDecoder('latin1').decode(bytes);
   assert.ok(ascii.includes('application/bitwig-curve'));
   assert.ok(ascii.includes('Marble Drop'));
+});
+
+test('Wavetable Bridge shares the 3-free-export uhm-wavetable-exports allowance with the generator and unlocks for paid members', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createExportLimit } = await import('../modal-preview/export-limit.js');
+  const { UHM_STORAGE_KEY } = await import('../uhm-generator/export-gate.js');
+  const { createBridgeExportGate } = await import('./bridge-ui.js');
+
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+
+  const freeLimit = createExportLimit({ storage, storageKey: UHM_STORAGE_KEY, fetchImpl: async () => ({ ok: true, json: async () => ({ isMember: false }) }) });
+  await freeLimit.ready;
+  const gate = createBridgeExportGate(freeLimit);
+  let ran = 0;
+  let blocked = 0;
+  assert.equal(await gate({ filename: 'a.wav', csv: 'wav:a' }, () => { ran++; }, () => { blocked++; }), true);
+  assert.equal(await gate({ filename: 'b.wt', csv: 'wt:b' }, () => { ran++; }, () => { blocked++; }), true);
+  assert.equal(await gate({ filename: 'c.uhm', csv: 'uhm:c' }, () => { ran++; }, () => { blocked++; }), true);
+  assert.equal(await gate({ filename: 'd.zip', csv: 'zip:d' }, () => { ran++; }, () => { blocked++; }), false);
+  assert.equal(ran, 3);
+  assert.equal(blocked, 1);
+
+  const memberLimit = createExportLimit({ storage, storageKey: UHM_STORAGE_KEY, fetchImpl: async () => ({ ok: true, json: async () => ({ isMember: true }) }) });
+  await memberLimit.ready;
+  const memberGate = createBridgeExportGate(memberLimit);
+  assert.equal(await memberGate({ filename: 'e.zip', csv: 'zip:e' }, () => { ran++; }), true);
+  assert.equal(ran, 4);
+
+  const bridgeSrc = readFileSync(new URL('./bridge-ui.js', import.meta.url), 'utf8');
+  assert.match(bridgeSrc, /pageUhmExportLimit/);
+  assert.match(bridgeSrc, /gatedBridgeExport\(dlTonverkBtn, 'wav'/);
+  assert.match(bridgeSrc, /gatedBridgeExport\(dlBitwigBtn, 'wt'/);
+  assert.match(bridgeSrc, /gatedBridgeExport\(dlUhmBtn, 'uhm'/);
+  assert.match(bridgeSrc, /gatedBridgeExport\(copyUhmBtn, 'uhm'/);
+  assert.match(bridgeSrc, /gatedBridgeExport\(wtBatchZipBtn, 'zip'/);
+
+  const genUiSrc = readFileSync(new URL('../uhm-generator/ui.js', import.meta.url), 'utf8');
+  assert.match(genUiSrc, /sendBtn\.addEventListener\('click', \(\) => gatedExport\(/);
 });

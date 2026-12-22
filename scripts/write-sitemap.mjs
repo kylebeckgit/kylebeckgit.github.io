@@ -12,9 +12,7 @@ const site = 'https://kyle-beck.com';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Public pages that stay out of the sitemap on purpose (no noindex added to them).
 // Their links are still followed, so pages only reachable through them are kept.
-export const EXCLUDED_URLS = new Set([
-  `${site}/labs/style-room/`,
-]);
+export const EXCLUDED_URLS = new Set([]);
 // Public pages that are listed even though no page links to them yet. They
 // still have to exist in dist and must not be noindex.
 export const EXTRA_URLS = new Set([
@@ -29,6 +27,8 @@ const ROUTE_EXTRA_SOURCES = {
   '/packs/': ['src/data/packs.json'],
   '/packs/zebra3-themes-vol1/': ['src/data/zebra3-themes-vol1.js', 'src/data/packs.json'],
   '/packs/chordspeak-tonverk/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
+  '/packs/tau-ceti-tonverk/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
+  '/packs/tonverk-wavetable-bundle/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
   '/tonverk/': ['src/data/tonverk_instruments.json'],
   '/library/tonverk-presets/': ['src/data/tonverk_presets.json'],
   '/about/': ['src/data/copy.json'],

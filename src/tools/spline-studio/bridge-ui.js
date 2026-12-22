@@ -10,6 +10,8 @@ import {
   resampleFrameCount, uhmFrameToZebraSvg,
 } from './uhm-bridge.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
+import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
+import { pageUhmExportLimit, UHM_LIMIT_TEXT } from '../uhm-generator/export-gate.js';
 
 function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -49,6 +51,18 @@ function slug(text, fallback = 'wavetable') {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48) || fallback;
+}
+
+export function createBridgeExportGate(limit) {
+  return async function gateBridgeExport(record, fn, onBlocked) {
+    const allowed = allowProfileExport(record, limit);
+    if (allowed !== true && !(await allowed)) {
+      if (onBlocked) onBlocked();
+      return false;
+    }
+    await fn();
+    return true;
+  };
 }
 
 export function mountWavetableBridge(app) {
@@ -109,6 +123,35 @@ export function mountWavetableBridge(app) {
   const wtDrop = q('[data-wt-drop]');
   const wtSourceBadge = q('[data-wt-source-badge]');
   const wtStatus = q('[data-wt-status]');
+  const exportLimit = pageUhmExportLimit();
+  const gateBridgeExport = createBridgeExportGate(exportLimit);
+
+  function bridgeExportRecord(kind, extraKey = '') {
+    const base = slug(wtState.sourceName, 'wavetable');
+    const fingerprint = wtState.uhmOut?.script || `${base}:${wtState.frames.length}:${extraKey}`;
+    return { filename: `${base}.${kind}`, csv: `${kind}:${fingerprint}` };
+  }
+
+  function showBridgeLimit(anchor) {
+    const note = showExportLimitMessage(anchor || wtStatus);
+    if (note) {
+      const span = note.querySelector('span');
+      if (span) span.textContent = UHM_LIMIT_TEXT + ' ';
+    }
+    if (wtStatus) wtStatus.textContent = UHM_LIMIT_TEXT;
+  }
+
+  async function gatedBridgeExport(anchor, kind, fn, extraKey = '') {
+    const ok = await gateBridgeExport(
+      bridgeExportRecord(kind, extraKey),
+      async () => {
+        hideExportLimitMessage(anchor || wtStatus);
+        await fn();
+      },
+      () => showBridgeLimit(anchor),
+    );
+    return ok;
+  }
   const wtBatchBar = q('[data-wt-batch-bar]');
   const wtBatchTitle = q('[data-wt-batch-title]');
   const wtBatchChips = q('[data-wt-batch-chips]');
@@ -307,7 +350,7 @@ export function mountWavetableBridge(app) {
       btn.type = 'button';
       btn.className = 'sp-btn sp-kf-btn' + (wtState.copiedKeys.has(kf.keyIndex) ? ' is-copied' : '');
       btn.textContent = wtState.copiedKeys.has(kf.keyIndex)
-        ? `✓ Copied #${kf.keyIndex + 1}`
+        ? `Copied #${kf.keyIndex + 1}`
         : `Copy #${kf.keyIndex + 1}`;
       btn.addEventListener('click', async () => {
         const text = wtState.zebraFormat === 'svg' ? kf.svg : kf.uhe;
@@ -712,8 +755,10 @@ export function mountWavetableBridge(app) {
     if (wtStatus) wtStatus.textContent = 'Cleared batch queue.';
   });
 
-  wtBatchZipBtn?.addEventListener('click', async () => {
+  wtBatchZipBtn?.addEventListener('click', () => {
     if (wtState.batchItems.length < 2) return;
+    const batchKey = wtState.batchItems.map((it) => it.name || '').join('|');
+    gatedBridgeExport(wtBatchZipBtn, 'zip', async () => {
     wtBatchZipBtn.disabled = true;
     if (wtStatus) wtStatus.textContent = `Converting ${wtState.batchItems.length} wavetables into Tonverk .wav, Bitwig .wt & Hive 2 .uhm...`;
     try {
@@ -731,6 +776,7 @@ export function mountWavetableBridge(app) {
     } finally {
       wtBatchZipBtn.disabled = false;
     }
+    }, batchKey);
   });
 
   q('[data-wt-paste-btn]')?.addEventListener('click', async () => {
@@ -820,28 +866,40 @@ export function mountWavetableBridge(app) {
     recomputeWavetable({ preserveIdx: true });
   });
 
-  q('[data-wt-dl-tonverk]')?.addEventListener('click', () => {
+  const dlTonverkBtn = q('[data-wt-dl-tonverk]');
+  dlTonverkBtn?.addEventListener('click', () => {
     if (!wtState.frames.length) return;
-    const tonverkFrames = resampleFrameCount(wtState.frames, 64);
-    const wav = encodeWav32Float(tonverkFrames, 48000);
-    downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-tonverk-64f.wav`, wav, 'audio/wav');
-    if (wtStatus) wtStatus.textContent = 'Downloaded 64-frame, 48 kHz mono 32-bit float .wav for Elektron Tonverk.';
+    gatedBridgeExport(dlTonverkBtn, 'wav', () => {
+      const tonverkFrames = resampleFrameCount(wtState.frames, 64);
+      const wav = encodeWav32Float(tonverkFrames, 48000);
+      downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-tonverk-64f.wav`, wav, 'audio/wav');
+      if (wtStatus) wtStatus.textContent = 'Downloaded 64-frame, 48 kHz mono 32-bit float .wav for Elektron Tonverk.';
+    });
   });
-  q('[data-wt-dl-bitwig]')?.addEventListener('click', () => {
+  const dlBitwigBtn = q('[data-wt-dl-bitwig]');
+  dlBitwigBtn?.addEventListener('click', () => {
     if (!wtState.frames.length) return;
-    const bwFrames = wtState.frames.length > 512 ? resampleFrameCount(wtState.frames, 256) : wtState.frames;
-    const wt = encodeBitwigWt(bwFrames);
-    downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-${bwFrames.length}f.wt`, wt, 'application/octet-stream');
-    if (wtStatus) wtStatus.textContent = `Downloaded native Bitwig .wt (${bwFrames.length} frames × 2048, float32). Right-click Wavetables in Polymer → Import Wavetables.`;
+    gatedBridgeExport(dlBitwigBtn, 'wt', () => {
+      const bwFrames = wtState.frames.length > 512 ? resampleFrameCount(wtState.frames, 256) : wtState.frames;
+      const wt = encodeBitwigWt(bwFrames);
+      downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-${bwFrames.length}f.wt`, wt, 'application/octet-stream');
+      if (wtStatus) wtStatus.textContent = `Downloaded native Bitwig .wt (${bwFrames.length} frames × 2048, float32). Right-click Wavetables in Polymer → Import Wavetables.`;
+    });
   });
-  q('[data-wt-dl-uhm]')?.addEventListener('click', () => {
+  const dlUhmBtn = q('[data-wt-dl-uhm]');
+  dlUhmBtn?.addEventListener('click', () => {
     if (!wtState.uhmOut) return;
-    downloadText(`${slug(wtState.sourceName, 'wavetable')}.uhm`, wtState.uhmOut.script, 'text/plain;charset=utf-8');
-    if (wtStatus) wtStatus.textContent = 'Downloaded Hive 2 .uhm script.';
+    gatedBridgeExport(dlUhmBtn, 'uhm', () => {
+      downloadText(`${slug(wtState.sourceName, 'wavetable')}.uhm`, wtState.uhmOut.script, 'text/plain;charset=utf-8');
+      if (wtStatus) wtStatus.textContent = 'Downloaded Hive 2 .uhm script.';
+    });
   });
-  q('[data-wt-copy-uhm]')?.addEventListener('click', () => {
+  const copyUhmBtn = q('[data-wt-copy-uhm]');
+  copyUhmBtn?.addEventListener('click', () => {
     if (!wtState.uhmOut) return;
-    copyText(wtState.uhmOut.script, wtStatus, 'Copied Hive 2 .uhm script.');
+    gatedBridgeExport(copyUhmBtn, 'uhm', () => {
+      copyText(wtState.uhmOut.script, wtStatus, 'Copied Hive 2 .uhm script.');
+    });
   });
 
   q('[data-wt-zebra-kfs]')?.addEventListener('change', (e) => {

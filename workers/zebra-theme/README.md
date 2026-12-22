@@ -35,7 +35,7 @@ Colors come from the description. The layout is the Tau Ceti Hull layout. Every 
 ## Membership
 
 - Free: unlimited previews, no download.
-- Member: the site membership, $6 a month or $48 a year. 5 custom theme downloads each calendar month. Unused downloads do not roll over. The monthly member theme (Moss Brass) is separate and does not use one of the five. Join at `/members/`.
+- Member: the site membership, $10 a month or $79 a year. 5 custom theme downloads each calendar month. Unused downloads do not roll over. The monthly member theme (Moss Brass) is separate and does not use one of the five. Join at `/members/`.
 
 Sign-in is the members page. The theme page reads that session, and the worker checks Polar before a download. Counts live in the DownloadLedger durable object.
 

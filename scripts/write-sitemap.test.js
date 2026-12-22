@@ -40,7 +40,7 @@ test('sitemap includes reachable public pages and skips noindex, 404, and unlink
 });
 
 test('sitemap leaves out /labs/style-room/ but keeps the other public pages and pages only it links to', async () => {
-  assert.ok(EXCLUDED_URLS.has('https://kyle-beck.com/labs/style-room/'));
+  assert.equal(EXCLUDED_URLS.has('https://kyle-beck.com/labs/style-room/'), false);
   const root = await mkdtemp(path.join(tmpdir(), 'sitemap-'));
   try {
     await writeFile(path.join(root, 'index.html'), page({ links: ['/labs/'] }));
@@ -57,19 +57,20 @@ test('sitemap leaves out /labs/style-room/ but keeps the other public pages and 
       'https://kyle-beck.com/',
       'https://kyle-beck.com/labs/',
       'https://kyle-beck.com/labs/modal-generator/',
+      'https://kyle-beck.com/labs/style-room/',
       'https://kyle-beck.com/only-from-style-room/',
     ]);
     const xml = await (await import('node:fs/promises')).readFile(path.join(root, 'sitemap.xml'), 'utf8');
-    assert.doesNotMatch(xml, /\/labs\/style-room\//);
+    assert.match(xml, /\/labs\/style-room\//);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test('built sitemap.xml has no /labs/style-room/, keeps the expected pages, and includes ISO lastmod dates', async () => {
+test('built sitemap.xml includes /labs/style-room/, keeps the expected pages, and includes ISO lastmod dates', async () => {
   const { readFile } = await import('node:fs/promises');
   const xml = await readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
-  assert.doesNotMatch(xml, /\/labs\/style-room\//);
+  assert.match(xml, /\/labs\/style-room\//);
   for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/tools/modal-resonator-suite/', '/tools/', '/library/', '/tonverk/', '/contact/']) {
     assert.match(xml, new RegExp(`<url><loc>https://kyle-beck\\.com${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</loc><lastmod>\\d{4}-\\d{2}-\\d{2}</lastmod></url>`), p);
   }

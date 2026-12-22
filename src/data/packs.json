@@ -4,7 +4,7 @@
   "title": "Zebra 3 Themes Vol 1",
   "subtitle": "13 themes for u-he Zebra 3",
   "status": "Coming soon",
-  "price": "Tau Ceti free \u00b7 $10 for all 13",
+  "price": "Tau Ceti free · $10 for all 13",
   "platform": "u-he Zebra 3",
   "pitch": "13 themes for u-he Zebra 3.",
   "cover": "/packs/zebra3-themes-vol1/cover-square.jpg",
@@ -52,6 +52,10 @@
   "cover": "/packs/chordspeak-tonverk/cover.webp",
   "coverNote": "Concept 1 waterfall with no printed title, 1200px WebP (with 1056px and 224px derivatives).",
   "inside": [
+   [
+    "Version",
+    "v7"
+   ],
    [
     "Wavetables",
     "64, in ten families"
@@ -340,7 +344,7 @@
   "inside": [
    [
     "Packs included",
-    "Chordspeak for Tonverk (64 tables) + Tau Ceti for Tonverk (64 tables)"
+    "Chordspeak for Tonverk v7 (64 tables) + Tau Ceti for Tonverk (64 tables)"
    ],
    [
     "Total wavetables",

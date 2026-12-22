@@ -2,7 +2,7 @@
  * Same-origin IndexedDB Unified Source Tray for kyle-beck.com audio tools.
  *
  * Lets one 48 kHz Lyria 4 generation (or dropped local audio file) flow directly
- * across Wavetable Generator, Modal Resonator Suite, and Zebra 3 Spline Studio
+ * across Wavetable Generator, Modal Resonator Suite, and Spline & Curve Studio
  * without regenerating audio or re-uploading files.
  *
  * Pure pack/unpack helpers are exported so Node unit tests can verify exact

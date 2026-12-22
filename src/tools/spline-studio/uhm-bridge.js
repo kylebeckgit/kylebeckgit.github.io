@@ -467,20 +467,31 @@ export function evaluateUhmScript(script) {
         for (let i = 0; i < FRAME_SIZE; i += 1) frames[f][i] = re[i];
       }
     } else if (cmd === 'interpolate') {
-      // Linear/morph interpolation between populated (non-zero) keyframe indices
-      const keys = [];
-      for (let f = 0; f < numFrames; f += 1) {
-        let energy = 0;
-        for (let i = 0; i < FRAME_SIZE; i += 1) energy += Math.abs(frames[f][i]);
-        if (energy > 1e-6) keys.push(f);
-      }
-      for (let k = 0; k < keys.length - 1; k += 1) {
-        const f0 = keys[k];
-        const f1 = keys[k + 1];
+      // Linear/morph interpolation between start..end if specified, else populated keyframes
+      if (attrs.start != null || attrs.end != null) {
+        const f0 = start;
+        const f1 = end;
         for (let f = f0 + 1; f < f1; f += 1) {
           const t = (f - f0) / (f1 - f0);
           for (let i = 0; i < FRAME_SIZE; i += 1) {
             frames[f][i] = frames[f0][i] * (1 - t) + frames[f1][i] * t;
+          }
+        }
+      } else {
+        const keys = [];
+        for (let f = 0; f < numFrames; f += 1) {
+          let energy = 0;
+          for (let i = 0; i < FRAME_SIZE; i += 1) energy += Math.abs(frames[f][i]);
+          if (energy > 1e-6) keys.push(f);
+        }
+        for (let k = 0; k < keys.length - 1; k += 1) {
+          const f0 = keys[k];
+          const f1 = keys[k + 1];
+          for (let f = f0 + 1; f < f1; f += 1) {
+            const t = (f - f0) / (f1 - f0);
+            for (let i = 0; i < FRAME_SIZE; i += 1) {
+              frames[f][i] = frames[f0][i] * (1 - t) + frames[f1][i] * t;
+            }
           }
         }
       }
@@ -642,7 +653,13 @@ export function framesToUhm(frames, {
       lines.push(`Wave${scope} blend=add "${chunk.join(' + ')}"`);
     }
   }
-  if (kCount > 1) lines.push('Interpolate type=morph');
+  if (kCount > 1) {
+    for (let i = 0; i < pickedOrig.length - 1; i += 1) {
+      const a = pickedOrig[i].dstIdx;
+      const b = pickedOrig[i + 1].dstIdx;
+      if (b - a > 1) lines.push(`Interpolate start=${a} end=${b} type=morph1`);
+    }
+  }
   lines.push('Normalize metric=peak base=each');
 
   const script = lines.join('\n') + '\n';

@@ -320,7 +320,7 @@ export function extractWavetableFromAudio(samples, sampleRate, options = {}) {
     lines.push(...emitKeyframeLines(frameIndex, partials));
   }
 
-  const interpType = zeroPhase ? 'zerophase' : 'morph';
+  const interpType = zeroPhase ? 'zerophase' : 'morph1';
   for (let k = 0; k < kfIndices.length - 1; k++) {
     const a = kfIndices[k];
     const b = kfIndices[k + 1];

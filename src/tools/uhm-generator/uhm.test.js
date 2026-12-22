@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MODES, DEFAULTS, generateScript, renderFrames, normalizeParams, randomize, fileName, harmonics } from './engine.js';
-import { validateScript, renderScript, validateAndRender, parseFormula, COMMANDS, MAX_LINE_LENGTH, STRICT_MAX_LINE_LENGTH } from './validate.js';
+import { validateScript, renderScript, validateAndRender, parenthesizeSelectConditions, parseFormula, COMMANDS, MAX_LINE_LENGTH, STRICT_MAX_LINE_LENGTH } from './validate.js';
 import { waveLines, MAX_WAVE_LINE } from './engine.js';
 import { fft, ifft, frameSpectrum, fromSpectrum, encodeWavetableWav } from './dsp.js';
 import { LLM_EXAMPLES } from './samples.js';
@@ -102,7 +102,7 @@ test('the validator rejects invented syntax', () => {
 });
 
 test('formula parser follows Hive operators', () => {
-  assert.doesNotThrow(() => parseFormula('select(phase<0.5,1,0)+pow(2,3)^1%2'));
+  assert.doesNotThrow(() => parseFormula('select((phase<0.5),1,0)+pow(2,3)^1%2'));
   assert.throws(() => parseFormula('sin(phase, 2)'));
 });
 
@@ -179,7 +179,7 @@ test('multi-technique renderer supports aux1/aux2, Envelope, SVF filters, Spectr
     'Spectrum lowest=1 highest=16 Blend=multiply "1/(1 + 0.05*index)"',
     'Phase lowest=2 highest=16 Blend=add "0.2*table"',
     'Move start=0 end=0 to=7 source=aux1 target=aux2 Blend=replace',
-    'Interpolate start=0 end=7 type=morph target=aux2',
+    'Interpolate start=0 end=7 type=morph1 target=aux2',
     'Wave Blend=add "0.2*aux2"',
     'Spectrum lowest=0 highest=0 "0"',
     'Normalize metric=rms db=-3 base=all',
@@ -758,4 +758,64 @@ test('Modifier Rack morph curves and FX routing orders pass strict .uhm validati
     orderDiff = Math.max(orderDiff, Math.abs(orderOutputs['wave-spec-filt'][12][i] - orderOutputs['filt-wave-spec'][12][i]));
   }
   assert.ok(orderDiff > 0.1, `different FX orders should produce distinct waveforms, diff=${orderDiff}`);
+});
+
+test('strict Hive 2 validator rejects type=morph, accepts type=spectrum, requires Move end=/to=, and requires parenthesized select()', () => {
+  const badMorph = validateAndRender('NumFrames = 8\nWave start=0 end=0 "sin(2*pi*phase)"\nWave start=7 end=7 "sin(6*pi*phase)"\nInterpolate start=0 end=7 type=morph\n');
+  assert.equal(badMorph.ok, false);
+  assert.ok(badMorph.errors.some((e) => e.includes('unknown interpolate type morph')));
+
+  for (const goodType of ['spectrum', 'morph1', 'morph2', 'zerophase', 'crossfade', 'switch']) {
+    const okInterp = validateAndRender(`NumFrames = 8\nWave start=0 end=0 "sin(2*pi*phase)"\nWave start=7 end=7 "sin(6*pi*phase)"\nInterpolate start=0 end=7 type=${goodType}\n`);
+    assert.equal(okInterp.ok, true, `type=${goodType}: ${okInterp.errors.join('; ')}`);
+  }
+
+  const badMove = validateScript('NumFrames = 8\nWave "sin(2*pi*phase)"\nMove source=main target=aux1\n');
+  assert.equal(badMove.ok, false);
+  assert.ok(badMove.errors.some((e) => e.includes('Move requires end=')));
+  assert.ok(badMove.errors.some((e) => e.includes('Move requires to=')));
+
+  const goodMove = validateAndRender('NumFrames = 8\nWave "sin(2*pi*phase)"\nMove start=0 end=7 to=0 source=main target=aux1\n');
+  assert.equal(goodMove.ok, true, goodMove.errors.join('; '));
+
+  const badSelect = validateScript('NumFrames = 4\nWave "select(cos(2*pi*phase)>0, 1, -1)"\n');
+  assert.equal(badSelect.ok, false);
+  assert.ok(badSelect.errors.some((e) => e.includes('parenthesized')));
+
+  const fixedSelect = parenthesizeSelectConditions('NumFrames = 4\nWave "select(cos(2*pi*phase)>0, 1, -1)"\n');
+  assert.match(fixedSelect, /select\(\(cos\(2\*pi\*phase\)>0\), 1, -1\)/);
+  assert.equal(validateAndRender(fixedSelect).ok, true);
+});
+
+test('sculpt appendModifiersToScript emits Move with start=, end=, and to= that passes validation', async () => {
+  const { appendModifiersToScript, buildKeyframeTableScript } = await import('./sculpt.js');
+  const base = buildKeyframeTableScript(null, { numFrames: 32 });
+  assert.match(base, /Interpolate start=0 end=31 type=morph1/);
+  assert.doesNotMatch(base, /type=morph\b/);
+  const modded = appendModifiersToScript(base, { bend: 0.5, sync: 0.4, shift: -0.4 });
+  assert.match(modded, /Move start=0 end=31 to=0 source=main target=aux1/);
+  const check = validateAndRender(modded);
+  assert.equal(check.ok, true, check.errors.join('; '));
+});
+
+test('quality checks warn on last-frame loop click and abrupt interior layer jump', () => {
+  const clickScript = [
+    'NumFrames = 8',
+    'Wave start=0 end=6 "sin(2*pi*phase)"',
+    'Wave start=7 end=7 "cos(2*pi*1.5*phase)"',
+    'Normalize metric=Peak db=0 base=each',
+  ].join('\n') + '\n';
+  const clickRes = validateAndRender(clickScript);
+  assert.equal(clickRes.ok, true);
+  assert.ok(clickRes.warnings.some((w) => w.includes('last frame')), `expected last-frame warning, got: ${clickRes.warnings}`);
+
+  const lurchScript = [
+    'NumFrames = 12',
+    'Wave start=0 end=4 "sin(2*pi*phase)"',
+    'Wave start=5 end=11 "-sin(2*pi*phase) + 0.8*cos(6*pi*phase)"',
+    'Normalize metric=Peak db=0 base=each',
+  ].join('\n') + '\n';
+  const lurchRes = validateAndRender(lurchScript);
+  assert.equal(lurchRes.ok, true);
+  assert.ok(lurchRes.warnings.some((w) => w.includes('abrupt transition')), `expected abrupt transition warning, got: ${lurchRes.warnings}`);
 });
