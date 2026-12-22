@@ -14,6 +14,7 @@ import {
   morphSampledCurves,
   serializeMultiUheBezier,
 } from './mseg.js';
+import { encodeBitwigBwcurve, segmentsToBitwigPoints } from './bwcurve.js';
 import {
   adjustTensionSegments,
   deleteAnchorAt,
@@ -415,10 +416,37 @@ test('Step sequencer mode + full morph set ZIP and multi-curve native Bezier exp
 
   const { zip, filename, fileCount } = await buildMorphSetZip(set, 'Test Morph');
   assert.equal(filename, 'test-morph.zip');
-  assert.equal(fileCount, 4 * 2 + 2); // 4 svg + 4 bezier + all-slots-bezier.txt + README.txt
+  assert.equal(fileCount, 4 * 3 + 2); // 4 svg + 4 bezier + 4 bitwig .bwcurve + all-slots-bezier.txt + README.txt
   const names = listZip(zip).map((e) => e.name);
   assert.equal(names.filter((n) => n.endsWith('.svg')).length, 4);
   assert.equal(names.filter((n) => n.includes('/bezier/') && n.endsWith('.txt')).length, 4);
+  assert.equal(names.filter((n) => n.includes('/bitwig/') && n.endsWith('.bwcurve')).length, 4);
   assert.ok(names.includes('test-morph/all-slots-bezier.txt'));
   assert.ok(names.includes('test-morph/README.txt'));
+});
+
+test('encodeBitwigBwcurve produces valid Bitwig BtWg00030002 .bwcurve binary with exact body offset', () => {
+  const bounce = generateMseg({ mode: 'bounce', beats: 4, bounces: 5, tension: 0.65 });
+  const pts = segmentsToBitwigPoints(bounce.segments, 4);
+  assert.equal(pts.length, bounce.segments.length + 1);
+  assert.equal(pts[0].x, 0);
+  assert.equal(pts[pts.length - 1].x, 1);
+  assert.ok(pts.some((p) => Math.abs(p.slope) > 0.1), 'preserves Bézier curvature as Bitwig slope');
+
+  const bytes = encodeBitwigBwcurve(bounce.segments, {
+    beats: 4,
+    name: 'Marble Drop',
+    category: 'Envelope',
+    tags: ['bounce', 'mseg'],
+  });
+  const header = new TextDecoder().decode(bytes.subarray(0, 42));
+  assert.ok(header.startsWith('BtWg00030002'), `header: ${header}`);
+  const bodyOffset = parseInt(header.slice(12, 24), 16);
+  assert.equal(bytes[bodyOffset], 0x00);
+  assert.equal(bytes[bodyOffset + 1], 0x12);
+  assert.equal(bytes[bodyOffset + 2], 0x7f, 'body offset points directly at Bitwig curve list tag 00 12 7F');
+
+  const ascii = new TextDecoder('latin1').decode(bytes);
+  assert.ok(ascii.includes('application/bitwig-curve'));
+  assert.ok(ascii.includes('Marble Drop'));
 });

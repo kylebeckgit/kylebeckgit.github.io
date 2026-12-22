@@ -14,6 +14,7 @@ import {
   serializeMultiUheBezier,
 } from './mseg.js';
 import { sampleSegments, serializeUheBezier, serializeZebraSvg } from './svg.js';
+import { encodeBitwigBwcurve } from './bwcurve.js';
 import {
   adjustTensionSegments,
   cloneSegments,
@@ -1248,6 +1249,20 @@ export function mountSplineStudio(app) {
     if (!msegState.result) return;
     downloadText(`${slug(msegState.result.summary, 'zebra3-mseg')}.svg`, msegState.result.svg, 'image/svg+xml');
     if (msegStatus) msegStatus.textContent = 'Downloaded .svg file.';
+  });
+  q('[data-mseg-bwcurve]')?.addEventListener('click', () => {
+    if (!msegState.result?.segments?.length) return;
+    const beats = msegState.result.beats || msegState.beats || 4;
+    const name = msegState.result.summary || 'Spline Studio Curve';
+    const bytes = encodeBitwigBwcurve(msegState.result.segments, {
+      beats,
+      name,
+      category: msegState.mode === 'steps' ? 'Sequence' : 'Envelope',
+      tags: ['spline-studio', msegState.mode],
+    });
+    const filename = `${slug(name, 'bitwig-curve')}.bwcurve`;
+    downloadBlob(filename, new Blob([bytes], { type: 'application/octet-stream' }));
+    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} — drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
   });
 
 

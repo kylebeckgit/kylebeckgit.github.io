@@ -6,13 +6,13 @@ import '../../../tools/audio-source/source.css';
 import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-studio/mseg.js';
 ---
 <Base
-  title="Zebra 3 Spline Studio (Audio-to-MSEG & Morph Generator)"
+  title="Zebra 3 & Bitwig Spline Studio (Audio-to-MSEG & Curve Generator)"
   path="/tools/zebra-spline-studio/"
-  description="Trace audio loops into Zebra 3 MSEG splines, or generate bouncing ball, Euclidean, polyrhythm, and multi-slot morph sets you can paste straight into u-he Zebra 3."
+  description="Trace audio loops into Zebra 3 MSEG splines and Bitwig .bwcurve files, or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot morph sets."
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Zebra 3 Spline Studio</h1>
-  <p class="lede">Trace drum loops, mic recordings, or AI grooves into Zebra 3 MSEG splines — or generate physics, Euclidean, polyrhythm, and multi-slot morph sets you can’t quickly draw by hand.</p>
+  <p class="lede">Trace drum loops, mic recordings, or AI grooves into Zebra 3 MSEGs &amp; Bitwig <code>.bwcurve</code> files — or sculpt physics, Euclidean, polyrhythm, step sequencer, and multi-slot morph sets you can’t quickly draw by hand.</p>
 
   <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="sp-head">
@@ -140,12 +140,13 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
             </div>
             <div class="sp-row">
               <button type="button" class="sp-btn solid" data-mseg-copy>Copy SVG for Zebra 3</button>
+              <button type="button" class="sp-btn" data-mseg-bwcurve>Download Bitwig .bwcurve</button>
               <button type="button" class="sp-btn" data-mseg-download>Download .svg</button>
               <button type="button" class="sp-btn" data-mseg-random>Randomize</button>
               <span class="sp-badge" data-mseg-summary></span>
             </div>
             <p class="sp-status" data-mseg-status role="status" aria-live="polite"></p>
-            <p class="sp-note">In Zebra 3’s MSEG editor, right-click the curve display and choose <strong>Paste</strong>.</p>
+            <p class="sp-note"><strong>Zebra 3:</strong> right-click the MSEG curve display and choose <strong>Paste</strong>. <strong>Bitwig Studio:</strong> drag the <code>.bwcurve</code> file onto Curves, Segments, Slopes, Scrawl, or Transfer.</p>
           </div>
 
           <div class="sp-controls">
@@ -305,7 +306,7 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
               <button type="button" class="sp-btn" data-morph-copy-all>Copy all slots (Bezier)</button>
               <button type="button" class="sp-btn" data-morph-clear>Close set</button>
             </div>
-            <p class="sp-note" style="margin:0">Click any slot card above to sculpt its points on the main canvas. Download the full .zip (every edited slot as .svg + native Bezier .txt) or copy each slot into Zebra 3’s MSEG timeline.</p>
+            <p class="sp-note" style="margin:0">Click any slot card above to sculpt its points on the main canvas. Download the full .zip (every edited slot as Zebra 3 .svg + native Bezier .txt + Bitwig .bwcurve) or copy each slot into Zebra 3’s MSEG timeline.</p>
           </div>
         </section>
 
