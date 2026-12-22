@@ -157,7 +157,7 @@ export async function handle(request, deps = {}) {
         ready: Boolean(env.LYRIA_API_KEY || env.LLM_API_KEY),
         model: env.LYRIA_MODEL || DEFAULT_LYRIA_MODEL,
         limits: { memberPerDay: lyriaLimits.memberLimit, ipPerDay: lyriaLimits.ipLimit },
-        capabilities: ['multi_turn', 'audio_reference', 'stem_isolation', 'groove', 'formant', 'chain'],
+        capabilities: ['multi_turn', 'audio_reference', 'stem_isolation', 'groove', 'formant', 'chain', 'multisample', 'companion'],
       },
       membersUrl: MEMBERS_URL,
     }, 200, origin);

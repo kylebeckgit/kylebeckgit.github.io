@@ -152,7 +152,7 @@ test('renderWavetableReferenceClip renders a 4s sweep and splitAttackAndTail sep
   assert.ok(split.tailStartSec > 0.1);
 });
 
-test('Unified Source Tray pack/unpack round-trips exact Float32 samples and lists all 3 tools', () => {
+test('Unified Source Tray pack/unpack round-trips exact Float32 samples and lists all 4 tools', () => {
   const sig = new Float32Array([0.125, -0.5, 0.75, -1, 0.25]);
   const packed = packTrayAudio(sig, 48000);
   const unpacked = unpackTrayAudio(packed);
@@ -161,6 +161,6 @@ test('Unified Source Tray pack/unpack round-trips exact Float32 samples and list
   for (let i = 0; i < sig.length; i += 1) {
     assert.ok(Math.abs(unpacked.samples[i] - sig[i]) < 1e-6);
   }
-  assert.equal(SOURCE_TRAY_TOOLS.length, 3);
+  assert.equal(SOURCE_TRAY_TOOLS.length, 4);
   assert.ok(SOURCE_TRAY_TOOLS.every((t) => t.href.includes('source=tray')));
 });

@@ -9,7 +9,7 @@
 
 export const DEFAULT_LYRIA_MODEL = 'lyria-4';
 export const DEFAULT_GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-export const VALID_TARGETS = new Set(['wavetable', 'modal', 'groove', 'formant', 'chain']);
+export const VALID_TARGETS = new Set(['wavetable', 'modal', 'groove', 'formant', 'chain', 'multisample', 'companion']);
 export const ALLOWED_AUDIO_MIMES = new Set([
   'audio/wav',
   'audio/x-wav',
@@ -104,6 +104,22 @@ export function buildSourcePrompt(prompt, target = 'wavetable', {
       `${refLead} sparse percussive and sound-design one-shot session for hardware sample-chain slicing: ${clean}.`,
       'Cohesive single acoustic space with distinct individual strikes and clean silent gaps between each hit so transients slice cleanly.',
       'No continuous pad, no backing loop, dry close-mic studio capture.',
+    ].join(' ');
+  }
+
+  if (resolvedTarget === 'multisample') {
+    return [
+      `${refLead} sparse solo instrument multisample recording session: ${clean}.`,
+      'Play 6 to 10 individual sustained notes slowly stepping from low to mid to high registers, holding each note cleanly for 2 to 3 seconds with brief silence between notes.',
+      'Consistent close-mic studio tone, no chords, no drums, no backing accompaniment, dry natural decay.',
+    ].join(' ');
+  }
+
+  if (resolvedTarget === 'companion') {
+    const tempoHint = cleanBpm ? ` Lock tightly to ${cleanBpm} BPM.` : '';
+    return [
+      `${hasReference ? 'Listen closely to the attached instrumental jam loop and compose a musical companion layer locked to its tempo, key, harmony, and feel:' : 'Compose a musical accompaniment stem:'} ${clean}.${tempoHint}`,
+      'Keep the new companion part focused, clean, and well-separated in the mix so it can be isolated as a standalone stem.',
     ].join(' ');
   }
 

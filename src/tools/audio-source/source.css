@@ -330,3 +330,15 @@
   font-size: .82rem !important;
   white-space: nowrap;
 }
+
+.asrc-pool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .4rem;
+}
+
+.asrc-pool-chip {
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+}

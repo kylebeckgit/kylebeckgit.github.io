@@ -369,4 +369,10 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
   assert.ok(cfgBody.lyria.capabilities.includes('audio_reference'));
   assert.ok(cfgBody.lyria.capabilities.includes('stem_isolation'));
   assert.ok(cfgBody.lyria.capabilities.includes('groove'));
+  assert.ok(cfgBody.lyria.capabilities.includes('multisample'));
+  assert.ok(cfgBody.lyria.capabilities.includes('companion'));
+
+  // 6) Multisample & Companion targets shape prompts appropriately
+  assert.match(buildSourcePrompt('prepared piano', 'multisample'), /multisample recording session/i);
+  assert.match(buildSourcePrompt('brushed drums', 'companion', { hasReference: true, bpm: 112 }), /companion layer.*112 BPM/i);
 });

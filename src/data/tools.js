@@ -38,6 +38,16 @@ export const tools = [
     description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and animated modifiers — play live and export .uhm, Tonverk .wav, and Bitwig .wt.',
   },
   {
+    slug: 'sample-forge',
+    href: '/tools/sample-forge/',
+    title: 'Tonverk Sample Forge',
+    badge: 'Tonverk · Digitakt · M8 · SFZ',
+    kind: 'forge',
+    isNew: true,
+    publicHome: true,
+    description: 'Slice cohesive Lyria 4 or local audio into equal-grid 48 kHz sample chains, or extract pitch-detected Elektron Tonverk .elmulti multisample instruments.',
+  },
+  {
     slug: 'design-zebra-theme',
     href: '/design-zebra-theme/',
     title: 'Zebra theme designer',

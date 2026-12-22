@@ -54,10 +54,27 @@ a:hover{color:var(--acc)}
 .blend span{color:var(--mut);text-align:right;min-width:13ch;font-variant-numeric:tabular-nums}
 .player .chips{margin:10px 0 10px}
 .player .chip{font-size:13px;padding:6px 11px}
-.row2{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.row2{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.row2-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .row2 button{border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}
+.row2 button.on{border-color:var(--acc);color:#fff;background:rgba(212,66,28,.2)}
 .vol{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
 .vol input{accent-color:var(--fg);width:120px}
+.comp{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;font-size:13px}
+.comp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.comp-title{font-weight:600;color:var(--fg)}
+.comp-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(212,66,28,.18);color:#ff8a6b;border:1px solid rgba(212,66,28,.35)}
+.comp-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.comp-btn{min-height:34px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--fg);border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.comp-btn:hover:not(:disabled){border-color:rgba(239,236,230,.45)}
+.comp-btn.solid{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.comp-btn:disabled{opacity:.42;cursor:not-allowed}
+.comp-in{flex:1;min-width:160px;min-height:34px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--fg);font-size:13px}
+.comp-chips{display:flex;flex-wrap:wrap;gap:5px}
+.comp-chip{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--mut);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+.comp-chip:hover,.comp-chip.on{color:var(--fg);border-color:var(--acc)}
+.comp-st{margin:0;font-size:12.5px;color:var(--mut);line-height:1.4}
+.comp-st a{color:#ff8a6b}
 @media (max-width:560px){.player{bottom:12px;padding:14px}.card{padding:22px 18px}.card h1{font-size:23px}.vol input{width:90px}}
 
 </style>
@@ -80,7 +97,33 @@ a:hover{color:var(--acc)}
 <p class="src" id="src"></p>
 <div class="blend"><label for="blendR">Style</label><input type="range" id="blendR" min="0" max="5" step="0.01" aria-describedby="blendVal"><span id="blendVal"></span></div>
 <div class="chips" id="chips" role="group" aria-label="Style"></div>
-<div class="row2"><button id="nextBtn" type="button">Next</button><label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
+<div class="row2"><div class="row2-left"><button id="nextBtn" type="button">Next</button><button id="compToggle" type="button" aria-expanded="false" aria-controls="compPanel">Companion stem (Lyria 4)</button></div><label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
+<section class="comp hidden" id="compPanel" aria-label="Lyria 4 Companion Stem Studio">
+  <div class="comp-head"><span class="comp-title">Add a companion stem</span><span class="comp-badge">Lyria 4 · Members</span></div>
+  <div class="comp-row">
+    <button class="comp-btn" id="compCapBtn" type="button">Capture 10s live loop</button>
+    <label class="comp-btn">Drop your loop<input type="file" id="compFile" accept=".wav,.mp3,.aiff,.ogg,.m4a,audio/*" hidden></label>
+    <span class="comp-st" id="compRefMeta">No loop loaded yet</span>
+  </div>
+  <div class="comp-chips" id="compChips" role="group" aria-label="Companion instrument presets">
+    <button class="comp-chip" type="button" data-cp="Add sparse brushed jazz drums locked tightly to this groove" data-cs="brushed jazz drums">Brushed drums</button>
+    <button class="comp-chip" type="button" data-cp="Add a warm sparse upright acoustic bass line locked to these chords" data-cs="upright bass">Upright bass</button>
+    <button class="comp-chip" type="button" data-cp="Add a slow expressive solo cello counter-melody locked to this key" data-cs="solo cello">Ambient cello</button>
+    <button class="comp-chip" type="button" data-cp="Add dusty warm Fender Rhodes electric piano chord comping" data-cs="electric piano">Dusty Rhodes</button>
+    <button class="comp-chip" type="button" data-cp="Add a subtle evolving analog synth pad harmonizing with this loop" data-cs="analog synth pad">Analog pad</button>
+  </div>
+  <div class="comp-row">
+    <input class="comp-in" id="compPrompt" type="text" placeholder="Describe companion stem, e.g. sparse brushed jazz drums...">
+    <button class="comp-btn solid" id="compGenBtn" type="button" disabled>Generate stem</button>
+  </div>
+  <div class="comp-row hidden" id="compResultRow">
+    <button class="comp-btn" id="compPlayBtn" type="button">Play stem</button>
+    <button class="comp-btn" id="compIsoBtn" type="button">Isolate stem only</button>
+    <button class="comp-btn" id="compDlBtn" type="button">Download WAV</button>
+    <button class="comp-btn" id="compTrayBtn" type="button">Send to Sample Forge →</button>
+  </div>
+  <p class="comp-st" id="compStatus" role="status" aria-live="polite"></p>
+</section>
 </main>
 <script>
 /* kyle-beck.com shared audio: non-member tag (v1). Original synthesis only, no samples, no per-sample JS.
@@ -752,6 +795,185 @@ function draw(t){requestAnimationFrame(draw);g.fillStyle='#0c0d0f';g.fillRect(0,
 requestAnimationFrame(draw);
 chips();headsUp();setTimeout(headsUp,1200);
 window.StyleRoom={SR,setBlend,tagSettings,fireTag,isMember,blendLabel};
+
+// ---------- Style Room v2: Lyria 4 Companion Stem Studio ----------
+(()=>{
+const API_BASE='https://uhm-api.kyle-beck.com';
+const MEMBERS_API='https://members.kyle-beck.com';
+const toggle=$('compToggle'),panel=$('compPanel'),capBtn=$('compCapBtn'),fileIn=$('compFile'),refMeta=$('compRefMeta');
+const promptIn=$('compPrompt'),genBtn=$('compGenBtn'),resRow=$('compResultRow'),playBtn=$('compPlayBtn');
+const isoBtn=$('compIsoBtn'),dlBtn=$('compDlBtn'),trayBtn=$('compTrayBtn'),statusEl=$('compStatus');
+if(!toggle||!panel)return;
+
+const st={refSamples:null,refRate:24000,refTitle:'',outSamples:null,outRate:48000,outTitle:'',interactionId:'',stemHint:'companion instrument',busy:false,rec:null,playSrc:null,audioCtx:null};
+const say=(msg,link)=>{if(!link){statusEl.textContent=msg||'';return;}statusEl.innerHTML=esc(msg)+' <a href="/members/">Members page</a>';};
+function ctx(){if(SR.A&&SR.A.c)return SR.A.c;if(!st.audioCtx){const AC=window.AudioContext||window.webkitAudioContext;st.audioCtx=new AC();}if(st.audioCtx.state==='suspended')st.audioCtx.resume();return st.audioCtx;}
+
+function encodeWav16(samples,sr,targetSr){
+  const outSr=Math.min(Math.round(sr),targetSr||Math.round(sr));
+  const outLen=Math.max(Math.ceil(outSr*3.2),Math.round((samples.length*outSr)/sr));
+  const ratio=samples.length/Math.max(1,Math.round((samples.length*outSr)/sr));
+  const srcLen=Math.max(1,Math.round((samples.length*outSr)/sr));
+  const mono=new Float32Array(outLen);let peak=0;
+  for(let i=0;i<srcLen;i++){const p=i*ratio,i0=Math.floor(p),i1=Math.min(samples.length-1,i0+1),v=samples[i0]*(1-(p-i0))+samples[i1]*(p-i0);mono[i]=v;peak=Math.max(peak,Math.abs(v));}
+  for(let i=srcLen;i<outLen;i++)mono[i]=mono[i%srcLen];
+  const g=peak>1e-5?Math.min(1,0.9/peak):1;
+  const buf=new ArrayBuffer(44+outLen*2),v=new DataView(buf);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');v.setUint32(4,36+outLen*2,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);
+  v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,outSr,true);v.setUint32(28,outSr*2,true);
+  v.setUint16(32,2,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,outLen*2,true);
+  for(let i=0,off=44;i<outLen;i++,off+=2){const s=Math.max(-1,Math.min(1,mono[i]*g));v.setInt16(off,s<0?Math.round(s*0x8000):Math.round(s*0x7fff),true);}
+  return new Uint8Array(buf);
+}
+function toB64(bytes){let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,Math.min(bytes.length,i+0x8000)));return btoa(bin);}
+function fromB64(b64){const bin=atob(String(b64||'').replace(/\s+/g,''));const out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out.buffer;}
+function mixMono(ab){const n=ab.length,ch=ab.numberOfChannels,m=new Float32Array(n);for(let c=0;c<ch;c++){const d=ab.getChannelData(c);for(let i=0;i<n;i++)m[i]+=d[i]/ch;}return {samples:m,sampleRate:ab.sampleRate};}
+
+function setRef(samples,sr,title){
+  const maxS=Math.min(samples.length,Math.floor(sr*16));
+  st.refSamples=samples.subarray(0,maxS);st.refRate=sr;st.refTitle=title;
+  refMeta.textContent=title+' ('+(st.refSamples.length/sr).toFixed(1)+'s ready)';
+  genBtn.disabled=false;
+}
+
+toggle.addEventListener('click',()=>{
+  const open=panel.classList.contains('hidden');
+  panel.classList.toggle('hidden',!open);
+  toggle.classList.toggle('on',open);
+  toggle.setAttribute('aria-expanded',String(open));
+});
+
+$('compChips').addEventListener('click',e=>{
+  const b=e.target.closest('[data-cp]');if(!b)return;
+  promptIn.value=b.dataset.cp;st.stemHint=b.dataset.cs||'companion instrument';
+  document.querySelectorAll('.comp-chip').forEach(c=>c.classList.toggle('on',c===b));
+});
+
+capBtn.addEventListener('click',async()=>{
+  if(st.rec&&st.rec.state==='recording'){st.rec.stop();return;}
+  if(!SR.A||!SR.playing){say('Press Play in Style room first to capture a live loop.');return;}
+  if(typeof MediaRecorder==='undefined'){say('Live capture unavailable in this browser — drop a WAV or MP3 loop instead.');return;}
+  try{
+    const stream=SR.tap(),chunks=[];
+    const rec=new MediaRecorder(stream);st.rec=rec;
+    let left=10;capBtn.textContent='Recording '+left+'s... (click to stop)';
+    const iv=setInterval(()=>{left--;if(left>0)capBtn.textContent='Recording '+left+'s... (click to stop)';else clearInterval(iv);},1000);
+    const stopTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop();},10000);
+    rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data);};
+    rec.onstop=async()=>{
+      clearInterval(iv);clearTimeout(stopTimer);capBtn.textContent='Capture 10s live loop';st.rec=null;
+      try{
+        const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});
+        const dec=await ctx().decodeAudioData(await blob.arrayBuffer());
+        const m=mixMono(dec);
+        const tr=SR.state().track;
+        setRef(m.samples,m.sampleRate,(tr&&tr.style?LBL[tr.style]:'Style room')+' loop');
+        say('Captured live loop. Pick a companion preset and click Generate stem.');
+      }catch(err){say('Could not decode captured loop.');}
+    };
+    rec.start();say('Capturing live Style room audio...');
+  }catch(err){say('Could not tap live audio.');}
+});
+
+fileIn.addEventListener('change',async()=>{
+  const f=fileIn.files&&fileIn.files[0];fileIn.value='';if(!f)return;
+  try{
+    const dec=await ctx().decodeAudioData(await f.arrayBuffer());
+    const m=mixMono(dec);
+    setRef(m.samples,m.sampleRate,f.name.replace(/\.[^.]+$/,''));
+    say('Loaded '+f.name+' locally. Pick a companion preset and click Generate stem.');
+  }catch{say('Could not decode that audio file.');}
+});
+
+async function getMemberToken(){
+  try{const r=await fetch(MEMBERS_API+'/session',{credentials:'include',cache:'no-store'});if(!r.ok)return '';const j=await r.json();return j&&j.isMember&&j.memberToken?j.memberToken:'';}catch{return '';}
+}
+
+async function runCompanion({isolate=false}={}){
+  if(st.busy)return;
+  const prompt=String(promptIn.value||'').trim();
+  if(!isolate&&(!st.refSamples||prompt.length<3)){say('Capture or drop a loop and describe the companion stem first.');return;}
+  if(isolate&&!st.interactionId){return;}
+  st.busy=true;genBtn.disabled=true;isoBtn.disabled=true;
+  try{
+    const tok=await getMemberToken();
+    const tr=SR.state().track;
+    const payload=isolate
+      ?{prompt:'',target:'companion',stem:st.stemHint,previousInteractionId:st.interactionId,memberToken:tok||undefined}
+      :{prompt,target:'companion',bpm:tr&&tr.bpm?Math.round(tr.bpm):undefined,referenceAudioBase64:toB64(encodeWav16(st.refSamples,st.refRate,24000)),referenceMimeType:'audio/wav',memberToken:tok||undefined};
+    say(isolate?'Isolating '+st.stemHint+' stem with Lyria 4...':'Generating companion stem with Lyria 4...');
+    const startRes=await fetch(API_BASE+'/lyria',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    const startBody=await startRes.json().catch(()=>null);
+    if(!startRes.ok){
+      if(startRes.status===403||startBody&&startBody.error==='member_required')say('Lyria 4 companion stems are for members. Sign in on the',true);
+      else say(startBody&&startBody.detail||'Could not start Lyria 4 generation.');
+      return;
+    }
+    let audioB64=startBody.audioBase64,iid=startBody.interactionId;
+    const t0=Date.now();
+    while(!audioB64&&iid&&Date.now()-t0<180000){
+      const sec=Math.round((Date.now()-t0)/1000);
+      say((isolate?'Isolating '+st.stemHint:'Rendering companion stem')+'... ('+sec+'s)');
+      await new Promise(r=>setTimeout(r,2500));
+      const hdrs=tok?{authorization:'Bearer '+tok}:{};
+      const pr=await fetch(API_BASE+'/lyria/'+encodeURIComponent(iid),{headers:hdrs});
+      const pb=await pr.json().catch(()=>null);
+      if(!pr.ok){say(pb&&pb.detail||'Polling failed.');return;}
+      if(pb&&pb.status==='completed'&&pb.audioBase64){audioB64=pb.audioBase64;iid=pb.interactionId||iid;break;}
+      if(pb&&pb.status==='failed'){say(pb.detail||'Lyria 4 failed for that prompt.');return;}
+    }
+    if(!audioB64){say('Timed out waiting for Lyria 4.');return;}
+    say('Decoding 48 kHz companion stem...');
+    const dec=await ctx().decodeAudioData(fromB64(audioB64).slice(0));
+    const m=mixMono(dec);
+    st.outSamples=m.samples;st.outRate=m.sampleRate;st.interactionId=iid;
+    st.outTitle=(isolate?st.stemHint+' (isolated)':(st.refTitle+' + '+st.stemHint)).slice(0,48);
+    resRow.classList.remove('hidden');
+    say((isolate?'Isolated stem ready':'Companion stem ready')+' ('+(m.samples.length/m.sampleRate).toFixed(1)+'s @ 48 kHz). Play, isolate, download WAV, or send to Sample Forge.');
+  }catch(err){say(err&&err.message||'Could not generate companion stem.');}
+  finally{st.busy=false;genBtn.disabled=!st.refSamples;isoBtn.disabled=!st.interactionId;}
+}
+
+genBtn.addEventListener('click',()=>runCompanion({isolate:false}));
+isoBtn.addEventListener('click',()=>runCompanion({isolate:true}));
+
+function stopStem(){if(st.playSrc){try{st.playSrc.stop();}catch{}st.playSrc=null;}playBtn.textContent='Play stem';}
+playBtn.addEventListener('click',()=>{
+  if(st.playSrc){stopStem();return;}
+  if(!st.outSamples)return;
+  const c=ctx(),buf=c.createBuffer(1,st.outSamples.length,st.outRate);
+  buf.getChannelData(0).set(st.outSamples);
+  const src=c.createBufferSource();src.buffer=buf;src.connect(c.destination);
+  src.onended=()=>{if(st.playSrc===src)stopStem();};
+  st.playSrc=src;src.start();playBtn.textContent='Stop stem';
+});
+
+dlBtn.addEventListener('click',()=>{
+  if(!st.outSamples)return;
+  const wav=encodeWav16(st.outSamples,st.outRate,48000);
+  const blob=new Blob([wav],{type:'audio/wav'}),u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=(st.outTitle||'companion-stem').toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-48k.wav';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1200);
+});
+
+trayBtn.addEventListener('click',async()=>{
+  if(!st.outSamples)return;
+  try{
+    const req=indexedDB.open('kb-audio-source-tray',1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('slot'))req.result.createObjectStore('slot');};
+    const db=await new Promise((res,rej)=>{req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});
+    const copy=new Float32Array(st.outSamples.length);copy.set(st.outSamples);
+    await new Promise((res,rej)=>{
+      const tx=db.transaction('slot','readwrite');
+      tx.objectStore('slot').put({title:st.outTitle||'Style room companion',sourceKind:'lyria',interactionId:st.interactionId,prompt:promptIn.value||'',originTool:'style-room',packed:{sampleRate:Math.round(st.outRate),length:copy.length,buffer:copy.buffer},timestamp:Date.now()},'active');
+      tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);
+    });
+    db.close();
+    window.location.href='/tools/sample-forge/?source=tray';
+  }catch{say('Could not save to Source Tray.');}
+});
+})();
 })();
 
 </script>

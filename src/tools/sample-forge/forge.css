@@ -1,0 +1,362 @@
+/* Tonverk Sample-Chain & Multisample Forger — matches kyle-beck.com editorial front-panel styling */
+#forge-app {
+  --ctl-h: 2.35rem;
+  --ctl-line: color-mix(in srgb, var(--fg) 30%, var(--line));
+  margin-top: 1.35rem;
+  border: 1px solid var(--ctl-line);
+  border-radius: 6px;
+  background: var(--card);
+  overflow: hidden;
+  font-family: var(--body);
+}
+
+#forge-app [hidden] {
+  display: none !important;
+}
+
+#forge-app button.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  padding: .35rem .75rem;
+  border: 1px solid var(--ctl-line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: .88rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+#forge-app button.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#forge-app button.btn.solid {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+#forge-app button.btn.solid:hover:not(:disabled) {
+  background: var(--accent-hover, var(--accent));
+  color: #fff;
+}
+
+#forge-app button.btn[aria-pressed="true"] {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+
+#forge-app button.btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.fg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding: .65rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.fg-head-title {
+  font-weight: 650;
+  font-size: .96rem;
+}
+
+.fg-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.fg-section {
+  padding: .9rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.fg-section:last-child {
+  border-bottom: 0;
+}
+
+.fg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .65rem .95rem;
+  margin-bottom: .85rem;
+}
+
+.fg-field {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  font-size: .84rem;
+  color: var(--muted);
+}
+
+.fg-field input[type="text"],
+.fg-field select {
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  padding: .3rem .55rem;
+  border: 1px solid var(--ctl-line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: .88rem;
+}
+
+.fg-field input[type="range"] {
+  width: 8.5rem;
+  accent-color: var(--accent);
+}
+
+.fg-field output {
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .86rem;
+  color: var(--fg);
+  min-height: var(--ctl-h);
+}
+
+.fg-check input {
+  accent-color: var(--accent);
+}
+
+.fg-pads {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr));
+  gap: .45rem;
+  margin: .75rem 0;
+}
+
+.fg-pad {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .45rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  transition: border-color .12s ease, opacity .12s ease;
+}
+
+.fg-pad.is-muted {
+  opacity: .42;
+}
+
+.fg-pad.is-playing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fg-pad-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem;
+  font-size: .78rem;
+  font-weight: 650;
+}
+
+.fg-pad-meta {
+  font-size: .74rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-pad-play {
+  width: 100%;
+  min-height: 2rem !important;
+  padding: .2rem .4rem !important;
+  font-size: .8rem !important;
+}
+
+.fg-pad-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: .75rem;
+  cursor: pointer;
+  padding: .1rem .25rem;
+}
+
+.fg-pad-toggle:hover {
+  color: var(--accent);
+}
+
+.fg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .75rem;
+}
+
+.fg-status {
+  margin: .55rem 0 0;
+  font-size: .88rem;
+  color: var(--fg);
+}
+
+.fg-status:empty {
+  display: none;
+}
+
+.fg-note {
+  margin: .4rem 0 0;
+  font-size: .84rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.fg-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: .65rem 0 .85rem;
+}
+
+.fg-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .3rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: .82rem;
+}
+
+.fg-zone-play {
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-weight: 650;
+  cursor: pointer;
+  padding: 0;
+}
+
+.fg-zone-play:hover {
+  color: var(--accent);
+}
+
+.fg-zone-sub {
+  color: var(--muted);
+  font-size: .76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-zone-del {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: .86rem;
+  padding: 0 .15rem;
+}
+
+.fg-zone-del:hover {
+  color: var(--accent);
+}
+
+/* Playable multisample preview keyboard */
+.fg-keys {
+  position: relative;
+  height: 6.2rem;
+  margin: .65rem 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.fg-key {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ctl-line);
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--body);
+}
+
+.fg-key.white {
+  height: 100%;
+  background: #fbf8f2;
+  color: #6a655c;
+  border-radius: 0 0 3px 3px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: .28rem;
+  font-size: .7rem;
+}
+
+.fg-key.black {
+  height: 60%;
+  background: #1a1916;
+  color: #f2ede3;
+  border-radius: 0 0 3px 3px;
+  z-index: 2;
+}
+
+.fg-key.is-zone::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.fg-key.is-down {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+
+.fg-details {
+  margin-top: .75rem;
+}
+
+.fg-details summary {
+  cursor: pointer;
+  font-size: .86rem;
+  color: var(--muted);
+}
+
+.fg-toml {
+  width: 100%;
+  min-height: 9rem;
+  margin-top: .45rem;
+  padding: .55rem;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--mono, monospace);
+  font-size: .8rem;
+  line-height: 1.45;
+}

@@ -16,6 +16,7 @@ import {
   sliceAudioWindow,
 } from './resynth.js';
 import { generateLyriaSource } from './client.js';
+import { getPoolItemsForTarget, loadPoolSource } from './pool.js';
 import { SOURCE_TRAY_TOOLS, loadSourceTray, saveSourceTray } from './tray.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -24,6 +25,7 @@ export function mountAudioSourcePanel(root, options = {}) {
   if (!root) return null;
   const {
     target = 'wavetable',
+    getTarget,
     toolId = '',
     apiBase = '',
     membersApi = 'https://members.kyle-beck.com',
@@ -94,6 +96,47 @@ export function mountAudioSourcePanel(root, options = {}) {
     const inputsEl = $('.asrc-inputs');
     if (inputsEl?.parentNode) inputsEl.parentNode.insertBefore(trayBanner, inputsEl);
     else root.prepend(trayBanner);
+  }
+
+  // Free curated "Flow Source Pool" strip so visitors can test scrubbing/resynthesis immediately
+  let poolRow = $('[data-asrc-pool-row]');
+  if (!poolRow && chipsWrap) {
+    const poolItems = getPoolItemsForTarget(target).slice(0, 4);
+    if (poolItems.length) {
+      poolRow = document.createElement('div');
+      poolRow.className = 'asrc-pool-row';
+      poolRow.dataset.asrcPoolRow = '';
+      const poolLabel = document.createElement('span');
+      poolLabel.className = 'asrc-send-label';
+      poolLabel.textContent = 'Free Flow Source Pool:';
+      poolRow.appendChild(poolLabel);
+      for (const item of poolItems) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'asrc-chip asrc-pool-chip';
+        btn.title = item.blurb;
+        btn.textContent = item.label;
+        btn.addEventListener('click', async () => {
+          if (state.busy) return;
+          setStatus(`Loading "${item.label}" from Flow Source Pool...`);
+          try {
+            const loaded = await loadPoolSource(item.id, state.audioCtx);
+            setStatus(`Loaded "${loaded.title}" (${loaded.duration.toFixed(1)}s · free 48 kHz pool texture). Scrub or reimagine with Lyria 4.`);
+            loadDecodedAudio({
+              samples: loaded.samples,
+              sampleRate: loaded.sampleRate,
+              title: loaded.title,
+              sourceKind: 'file',
+              interactionId: '',
+            });
+          } catch (err) {
+            setStatus(err?.message || 'Could not load pool source.');
+          }
+        });
+        poolRow.appendChild(btn);
+      }
+      chipsWrap.insertAdjacentElement('afterend', poolRow);
+    }
   }
 
   let captureSynthBtn = $('[data-asrc-capture-synth]');
@@ -662,6 +705,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     }
 
     const bpm = typeof getBpm === 'function' ? Number(getBpm()) || null : null;
+    const activeTarget = typeof getTarget === 'function' ? (getTarget() || target) : target;
     state.abortCtrl = new AbortController();
     setBusy(true);
     try {
@@ -669,7 +713,7 @@ export function mountAudioSourcePanel(root, options = {}) {
         apiBase,
         membersApi,
         prompt: clean,
-        target,
+        target: activeTarget,
         previousInteractionId,
         referenceAudioBase64,
         referenceMimeType,

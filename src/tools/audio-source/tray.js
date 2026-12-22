@@ -18,6 +18,7 @@ export const SOURCE_TRAY_TOOLS = [
   { id: 'uhm', label: 'Wavetable', href: '/tools/uhm-generator/?source=tray' },
   { id: 'modal', label: 'Modal', href: '/tools/modal-resonator-suite/?source=tray' },
   { id: 'spline', label: 'Spline MSEG', href: '/tools/zebra-spline-studio/?source=tray' },
+  { id: 'forge', label: 'Sample Forge', href: '/tools/sample-forge/?source=tray' },
 ];
 
 export function packTrayAudio(samples, sampleRate) {
