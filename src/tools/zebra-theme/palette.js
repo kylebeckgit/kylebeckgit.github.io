@@ -1072,3 +1072,19 @@ export function folderName(themeName) {
   return clean.slice(0, 48) || 'Custom';
 }
 
+/** Product names that must never appear in a theme or folder name. */
+export const THEME_BRAND = /\b(serum|vital|juno|roland|xfer|arturia|pigments|massive|diva|hive|zebra|phase\s*plant|phaseplant|kilohearts)\b/i;
+
+export function themeNameAllowed(name) {
+  return !THEME_BRAND.test(String(name || ''));
+}
+
+/** Keep a folder name only when it is free of product names. Otherwise use the fallback. */
+export function safeThemeFolderName(themeName, fallback = 'Custom') {
+  const requested = folderName(themeName);
+  if (themeNameAllowed(themeName) && themeNameAllowed(requested)) return requested;
+  const safe = folderName(fallback);
+  if (themeNameAllowed(fallback) && themeNameAllowed(safe)) return safe;
+  return 'Custom';
+}
+

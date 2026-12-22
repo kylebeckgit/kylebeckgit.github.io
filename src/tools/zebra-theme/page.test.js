@@ -5,8 +5,9 @@ import {
   PICTURE_FAILED_MESSAGE, PREVIEW_FAILED_MESSAGE, READABILITY_MESSAGE, REDRAW_MESSAGE,
   applyVisionFilter, buildShareUrl, codedApiError, createThemeHistory, drawTheme,
   previewRequests, publicMessage, readShareParams, summarizeChecks,
+  checksSummaryText, downloadFolderName, FOLDER_BRAND_MESSAGE,
 } from './page.js';
-import { buildPalette } from './palette.js';
+import { buildPalette, safeThemeFolderName, themeNameAllowed } from './palette.js';
 
 function context({ failImage = false } = {}) {
   return {
@@ -151,4 +152,28 @@ test('summarizeChecks returns passing contrast and CVD metrics for a generated p
   assert.ok(summary.contrastCount >= 10);
   assert.ok(summary.lowestContrast.ratio >= 3);
   assert.ok(summary.lowestCvd.de > 0);
+  const text = checksSummaryText(summary);
+  assert.match(text, /Checked for readability/);
+  assert.match(text, /Lowest contrast is/);
+  assert.match(text, /color-vision pair/);
+  assert.doesNotMatch(text, /CVD|ΔE|theme rules/);
+});
+
+test('download folder names reject product names and fall back to the theme name', () => {
+  assert.equal(themeNameAllowed('Charcoal Copper'), true);
+  assert.equal(themeNameAllowed('Serum'), false);
+  assert.equal(themeNameAllowed('Phase Plant'), false);
+  assert.equal(themeNameAllowed('Vital'), false);
+  assert.equal(downloadFolderName('Serum', 'Charcoal Copper'), 'Charcoal Copper');
+  assert.equal(downloadFolderName('Phase Plant', 'Night Orange'), 'Night Orange');
+  assert.equal(downloadFolderName('Night Cyan', 'Night Cyan'), 'Night Cyan');
+  assert.equal(safeThemeFolderName('Serum', 'Custom'), 'Custom');
+  assert.match(FOLDER_BRAND_MESSAGE, /product name/);
+});
+
+test('phone preview styles wrap the toolbar and give the heading full width', async () => {
+  const css = await readFile(new URL('../../styles/design-zebra-theme.css', import.meta.url), 'utf8');
+  assert.match(css, /\.zebra-theme \.preview-tools \{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.zebra-theme \.shead \{[^}]*flex-direction:\s*column/);
+  assert.match(css, /\.zebra-theme \.shead > div:first-child \{[^}]*width:\s*100%/);
 });

@@ -1,9 +1,9 @@
 /** Readme and installers packed with a generated theme. US spelling. */
 
-import { folderName } from './palette.js';
+import { safeThemeFolderName } from './palette.js';
 
 export function packageNames(themeName) {
-  const folder = folderName(themeName);
+  const folder = safeThemeFolderName(themeName);
   const outer = `Kyle Beck - Zebra 3 Theme - ${folder}`;
   return { folder, outer };
 }

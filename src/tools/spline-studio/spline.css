@@ -7,6 +7,10 @@
   overflow: hidden;
 }
 
+#spline-app section {
+  margin-top: 0;
+}
+
 #spline-app button,
 #spline-app input,
 #spline-app select,
@@ -745,4 +749,28 @@
 
 .sp-step-bar.is-off .sp-step-fill {
   opacity: .18;
+}
+
+@media (max-width: 919px) {
+  .sp-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .sp-canvas-wrap {
+    display: contents;
+  }
+  .sp-canvas,
+  .sp-edit-hint,
+  .sp-transform-bar,
+  .sp-audition-row {
+    order: 1;
+  }
+  .sp-controls {
+    order: 2;
+  }
+  .sp-export-row,
+  .sp-status,
+  .sp-paste-note {
+    order: 3;
+  }
 }

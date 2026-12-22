@@ -4,7 +4,8 @@ import { signMemberToken, SITE_MEMBER_PRODUCT_IDS } from './entitlement.js';
 import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
 import { handle } from '../../../workers/zebra-theme/src/index.js';
 import { DownloadLedger, durableLedger, memoryLedger } from '../../../workers/zebra-theme/src/ledger.js';
-import { acceptThemeName, asksForLightBackground, phraseFromPlan, shortThemeName, validatePlan } from '../../../workers/zebra-theme/src/llm.js';
+import { acceptThemeName, asksForLightBackground, phraseFromPlan, shortThemeName, synthPlanFromRequest, validatePlan } from '../../../workers/zebra-theme/src/llm.js';
+import { safeThemeFolderName, themeNameAllowed } from './palette.js';
 
 const GEMINI = {
   LLM_API_KEY: 'test-key',
@@ -76,7 +77,7 @@ test('a known color never calls the model', async () => {
 
 test('an unknown look becomes palette JSON, and the name stays a color', async () => {
   let seen;
-  const res = await postPalette('serum', {
+  const res = await postPalette('like a spaceship console', {
     env: GEMINI,
     fetchImpl: async (url, init) => {
       seen = { url, headers: init.headers, body: JSON.parse(init.body) };
@@ -90,8 +91,11 @@ test('an unknown look becomes palette JSON, and the name stays a color', async (
   assert.equal(seen.body.model, 'gemini-3.5-flash-lite');
   assert.deepEqual(seen.body.response_format, { type: 'json_object' });
   assert.match(seen.body.messages[0].content, /colors, materials, lettering, knobs, and panels/i);
+  assert.match(seen.body.messages[0].content, /Serum is charcoal panels, cyan knobs/i);
+  assert.match(seen.body.messages[0].content, /Phase Plant is black panels, orange knobs/i);
+  assert.doesNotMatch(seen.body.messages[0].content, /dark grey panels with bright accent knobs/i);
   assert.equal(body.model, true);
-  assert.equal(body.description, 'serum');
+  assert.equal(body.description, 'like a spaceship console');
   assert.match(body.theme_name, /grey/i);
   assert.match(body.theme_name, /cyan/i);
   assert.equal(BRAND.test(body.theme_name), false);
@@ -105,13 +109,13 @@ test('a missing key, a 429, a timeout, and bad JSON use the helpful message', as
   assert.equal(missing.status, 400);
   assert.equal((await missing.json()).detail, MEMBER_UNKNOWN_MESSAGE);
 
-  const limited = await postPalette('like Vital', {
+  const limited = await postPalette('like a spaceship console', {
     env: GEMINI,
     fetchImpl: async () => new Response('slow down', { status: 429 }),
   });
   assert.equal((await limited.json()).detail, UNKNOWN_MESSAGE);
 
-  const broken = await postPalette('like Vital', {
+  const broken = await postPalette('like a spaceship console', {
     env: GEMINI,
     fetchImpl: async () => new Response(JSON.stringify({
       choices: [{ message: { content: 'Sure, here is a theme' } }],
@@ -119,7 +123,7 @@ test('a missing key, a 429, a timeout, and bad JSON use the helpful message', as
   });
   assert.equal((await broken.json()).detail, UNKNOWN_MESSAGE);
 
-  const timed = await postPalette('like Vital', {
+  const timed = await postPalette('like a spaceship console', {
     env: { ...GEMINI, LLM_TIMEOUT_MS: '40' },
     fetchImpl: (_url, init) => new Promise((_resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('hung')), 200);
@@ -137,7 +141,7 @@ test('a missing key, a 429, a timeout, and bad JSON use the helpful message', as
 });
 
 test('extra keys and product names are rejected, and a light background stays refused', async () => {
-  const named = await postPalette('serum', {
+  const named = await postPalette('like a spaceship console', {
     env: GEMINI,
     fetchImpl: async () => modelJson({ surface: 'navy', name: 'Serum' }),
   });
@@ -145,7 +149,7 @@ test('extra keys and product names are rejected, and a light background stays re
   assert.equal(named.status, 200);
   assert.equal(namedBody.theme_name, 'Navy');
 
-  const branded = await postPalette('my old Juno', {
+  const branded = await postPalette('my old analog synth', {
     env: GEMINI,
     fetchImpl: async () => modelJson({ surface: 'juno' }),
   });
@@ -192,7 +196,7 @@ test('fallback names are one or two plain words', async () => {
   assert.equal(named.status, 200);
   assert.equal(namedBody.theme_name, 'Vapor Pink');
 
-  const stacked = await postPalette('serum', {
+  const stacked = await postPalette('like a spaceship console', {
     env: GEMINI,
     fetchImpl: async () => modelJson({ surface: 'black', knobs: 'steel', grid: 'charcoal', name: 'Black Steel Charcoal Grid' }),
   });
@@ -250,7 +254,7 @@ test('white knobs and paper lettering stay on a dark theme', async () => {
   assert.equal(knobBody.intent.surfaceWord, 'charcoal');
   assert.equal(knobBody.intent.knobWord, 'white');
 
-  const paper = await postPalette('like a juno', {
+  const paper = await postPalette('like a juno with paper lettering', {
     env: GEMINI,
     fetchImpl: async () => modelJson({ surface: 'charcoal', lettering: 'paper' }),
   });
@@ -281,11 +285,60 @@ test('a synth name stays on a dark background', async () => {
   const body = await juno.json();
   assert.equal(juno.status, 200);
   assert.notEqual(body.detail, LIGHT_THEME_MESSAGE);
-  assert.equal(body.intent.surfaceWord, 'grey');
+  assert.equal(body.intent.surfaceWord, 'charcoal');
   assert.equal(body.intent.knobWord, 'orange');
   assert.equal(body.intent.light, false);
   assert.equal(body.theme_name.split(/\s+/).length <= 2, true);
   assert.doesNotMatch(body.theme_name, /juno|grid/i);
+});
+
+test('serum and phase plant map to their own dark palettes', async () => {
+  assert.equal(synthPlanFromRequest('make it look like serum').knobs, 'cyan');
+  assert.equal(synthPlanFromRequest('make it look like phase plant').surface, 'black');
+  assert.equal(synthPlanFromRequest('make it look like phase plant').knobs, 'orange');
+  assert.equal(acceptThemeName('Serum'), '');
+  assert.equal(acceptThemeName('Phase Plant'), '');
+  assert.equal(themeNameAllowed('Serum'), false);
+  assert.equal(themeNameAllowed('Phase Plant'), false);
+  assert.equal(safeThemeFolderName('Serum', 'Charcoal Copper'), 'Charcoal Copper');
+  assert.equal(safeThemeFolderName('Phase Plant', 'Night Orange'), 'Night Orange');
+
+  let serumCalls = 0;
+  const serum = await postPalette('make it look like serum', {
+    env: GEMINI,
+    fetchImpl: async () => {
+      serumCalls += 1;
+      return modelJson({ surface: 'navy', knobs: 'blue', name: 'Night Blue' });
+    },
+  });
+  const serumBody = await serum.json();
+  assert.equal(serum.status, 200);
+  assert.equal(serumCalls, 0);
+  assert.equal(serumBody.intent.surfaceWord, 'charcoal');
+  assert.equal(serumBody.intent.knobWord, 'cyan');
+  assert.equal(serumBody.intent.letterWord, 'ivory');
+  assert.equal(serumBody.intent.light, false);
+  assert.equal(BRAND.test(serumBody.theme_name), false);
+  assert.doesNotMatch(serumBody.theme_name, /serum|phase plant|vital/i);
+  assert.notEqual(serumBody.theme_name, 'Night Blue');
+
+  let plantCalls = 0;
+  const plant = await postPalette('make it look like phase plant', {
+    env: GEMINI,
+    fetchImpl: async () => {
+      plantCalls += 1;
+      return modelJson({ surface: 'navy', knobs: 'blue', name: 'Night Blue' });
+    },
+  });
+  const plantBody = await plant.json();
+  assert.equal(plant.status, 200);
+  assert.equal(plantCalls, 0);
+  assert.equal(plantBody.intent.surfaceWord, 'black');
+  assert.equal(plantBody.intent.knobWord, 'orange');
+  assert.equal(plantBody.intent.letterWord, 'ivory');
+  assert.equal(plantBody.intent.light, false);
+  assert.doesNotMatch(plantBody.theme_name, /serum|phase plant|vital/i);
+  assert.notEqual(plantBody.intent.knobWord, serumBody.intent.knobWord);
 });
 
 test('a follow-up keeps the colors the model leaves empty', async () => {
@@ -317,15 +370,15 @@ test('a member gets 50 model calls a day, and one IP gets 10', async () => {
     return modelJson({ surface: 'navy', accent: 'cyan' });
   };
   for (let i = 0; i < 10; i += 1) {
-    const res = await postPalette('serum', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.10' });
+    const res = await postPalette('like a spaceship console', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.10' });
     assert.equal(res.status, 200);
   }
-  const blocked = await postPalette('like Vital', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.10' });
+  const blocked = await postPalette('like a spaceship console', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.10' });
   assert.equal(blocked.status, 400);
   assert.equal((await blocked.json()).detail, UNKNOWN_MESSAGE);
   assert.equal(calls, 10);
 
-  const other = await postPalette('serum', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.11' });
+  const other = await postPalette('like a spaceship console', { env: GEMINI, fetchImpl, ledger, ip: '198.51.100.11' });
   assert.equal(other.status, 200);
   assert.equal(calls, 11);
 });
@@ -340,7 +393,7 @@ test('an unusable model reply is tried once more, as one call', async () => {
   const write = console.error;
   console.error = (...args) => { errors.push(args.join(' ')); };
   try {
-    const res = await postPalette('serum', {
+    const res = await postPalette('like a spaceship console', {
       env: GEMINI,
       ledger,
       fetchImpl: async () => {

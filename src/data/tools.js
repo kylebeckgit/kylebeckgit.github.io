@@ -6,7 +6,7 @@ export const tools = [
     badge: 'Zebra 3',
     kind: 'modal',
     publicHome: true,
-    description: 'Build, visualize, and export modal resonator profiles for Zebra 3 — describe a body, shape partials, or analyze a recording.',
+    description: 'Shape modal resonator profiles for Zebra 3. Describe a body, edit partials, or analyze a recording.',
   },
   {
     slug: 'zebra-spline-studio',
@@ -15,7 +15,7 @@ export const tools = [
     badge: 'Zebra 3 · Bitwig',
     kind: 'spline',
     publicHome: true,
-    description: 'Trace audio loops into Zebra 3 MSEGs and Bitwig .bwcurve files — or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot curve sets.',
+    description: 'Trace audio into Zebra 3 MSEGs and Bitwig .bwcurve files, or build bouncing-ball, Euclidean, and step curves.',
   },
   {
     slug: 'wavetable-bridge',
@@ -25,7 +25,7 @@ export const tools = [
     kind: 'bridge',
     isNew: true,
     publicHome: true,
-    description: 'Drop any wavetable, scrub it live in 3D, clean up phase or loops, and export native Tonverk .wav, Bitwig .wt, Hive 2 .uhm, and Zebra 3 OSC splines.',
+    description: 'Drop a wavetable, preview it, clean up phase or loops, and export Tonverk, Bitwig, Hive 2, and Zebra 3 files.',
   },
   {
     slug: 'wavetable-generator',
@@ -34,7 +34,7 @@ export const tools = [
     badge: 'Hive 2 · Tonverk · Bitwig',
     kind: 'wavetable',
     publicHome: true,
-    description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and animated modifiers — play live and export .uhm, Tonverk .wav, and Bitwig .wt.',
+    description: 'Design wavetables with synthesis modes, a harmonic painter, or audio resynthesis. Play them, then export .uhm, Tonverk .wav, and Bitwig .wt.',
   },
   {
     slug: 'sample-forge',
@@ -44,7 +44,7 @@ export const tools = [
     kind: 'forge',
     isNew: true,
     publicHome: true,
-    description: 'Slice AI-generated or local audio into equal-grid 48 kHz sample chains, or extract pitch-detected Elektron Tonverk .elmulti multisample instruments.',
+    description: 'Slice audio into 48 kHz sample chains, or extract Tonverk .elmulti multisample instruments.',
   },
   {
     slug: 'design-zebra-theme',

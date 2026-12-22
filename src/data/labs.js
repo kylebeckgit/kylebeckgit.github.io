@@ -1,6 +1,6 @@
 export const labsHeading = 'Sound Laboratory';
-export const labsLede = 'Things I build for fun that may break or behave oddly. Use for your enjoyment, but at your own risk!';
-export const labsHomeNote = 'Things I build for fun that may break or behave oddly.';
+export const labsLede = 'Things I build for fun. They may break or behave oddly.';
+export const labsHomeNote = 'Things I build for fun. They may break or behave oddly.';
 
 export const labs = [
   {
@@ -12,8 +12,8 @@ export const labs = [
     status: 'WIP',
     tags: ['6 morphable styles', 'AI companion stem'],
     cta: 'Open Style room',
-    description: 'An endless Web Audio stream trained on my YouTube jams — morph smoothly across 6 styles, or generate an AI companion stem as a member.',
-    homeDescription: 'An endless Web Audio stream trained on my YouTube jams, with 6 morphable styles and an AI companion stem studio.',
+    description: 'An endless browser stream trained on my YouTube jams. Morph across 6 styles, or make an AI companion stem as a member.',
+    homeDescription: 'An endless browser stream from my YouTube jams, with 6 styles and an AI companion stem.',
     kind: 'style-room',
   },
   {
@@ -25,8 +25,8 @@ export const labs = [
     status: '17 instruments',
     tags: ['Web Audio', 'MIDI'],
     cta: 'Explore all 17 instruments',
-    description: '17 standalone Web Audio instruments and live Wasatch weather scenes built from physics, geometry, and odd tunings — playable offline with MIDI support.',
-    homeDescription: '17 standalone Web Audio instruments and live Wasatch weather scenes built from physics, geometry, and odd tunings.',
+    description: '17 browser instruments and live Wasatch weather scenes, built from physics, geometry, and odd tunings. They play offline and take MIDI.',
+    homeDescription: '17 browser instruments and live Wasatch weather scenes, built from physics, geometry, and odd tunings.',
     kind: 'instruments',
   },
 ];
@@ -38,7 +38,7 @@ export const featuredInstruments = [
     category: 'Physics',
     href: 'https://kyle-instruments.kbsound.workers.dev/gravity-arp.html',
     accent: '#e07a3f',
-    description: 'Tempo-synced balls fall onto draggable bars whose lengths set scale-quantized pitches, turning physics into arpeggios.',
+    description: 'Balls fall onto bars you drag. Bar length sets the pitch.',
   },
   {
     slug: 'wasatch-scene',
@@ -46,7 +46,7 @@ export const featuredInstruments = [
     category: 'Live weather',
     href: 'https://kyle-instruments.kbsound.workers.dev/wasatch-scene.html',
     accent: '#5ca4d4',
-    description: 'An animated view of the Cottonwood ridges driven by live National Weather Service data, with music that follows snow, cloud, wind, sun, and moon.',
+    description: 'Cottonwood ridges drawn from live weather, with music that follows snow, cloud, wind, and sun.',
   },
   {
     slug: 'catenary-harp',
@@ -54,7 +54,7 @@ export const featuredInstruments = [
     category: 'Geometry',
     href: 'https://kyle-instruments.kbsound.workers.dev/catenary-harp.html',
     accent: '#c9a24b',
-    description: 'Cables hang between two posts as catenaries; pitch comes from sag and span as you drag posts and midpoints.',
+    description: 'Cables hang between two posts. Drag them to change the pitch.',
   },
   {
     slug: 'voronoi-vessels',
@@ -62,7 +62,7 @@ export const featuredInstruments = [
     category: 'Resonators',
     href: 'https://kyle-instruments.kbsound.workers.dev/voronoi-vessels.html',
     accent: '#78b88a',
-    description: 'Coupled resonators shaped by a Voronoi diagram — cell area sets pitch, and a strike leaks energy across shared edges.',
+    description: 'Resonators laid out as a Voronoi diagram. Cell size sets pitch, and a strike leaks into neighbors.',
   },
   {
     slug: 'thermal-keys',
@@ -70,7 +70,7 @@ export const featuredInstruments = [
     category: 'Physical model',
     href: 'https://kyle-instruments.kbsound.workers.dev/thermal-keys.html',
     accent: '#d9534f',
-    description: 'A keyboard with thermal mass: playing injects heat that conducts to neighbors, flattening pitch and stretching partials as keys cool.',
+    description: 'A keyboard that heats up as you play. Neighboring keys warm too, and the pitch sags as they cool.',
   },
   {
     slug: 'fracture-tuning',
@@ -78,6 +78,6 @@ export const featuredInstruments = [
     category: 'Microtonal · MPE',
     href: 'https://kyle-instruments.kbsound.workers.dev/fracture-tuning.html',
     accent: '#a47cd9',
-    description: 'Additive polysynth that morphs every held note between 5-limit just intonation and a stretched, sour tuning, with MIDI and MPE input.',
+    description: 'A polysynth that morphs held notes between just intonation and a stretched tuning. MIDI and MPE work.',
   },
 ];
