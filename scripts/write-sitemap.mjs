@@ -58,8 +58,9 @@ async function resolveLastmod(url, builtFile) {
   if (sources.length > 0) {
     let gitDate = '';
     try {
-      gitDate = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...sources], {
+      gitDate = execFileSync('git', ['log', '-1', '--format=%cd', '--date=format-local:%Y-%m-%d', '--', ...sources], {
         cwd: repoRoot,
+        env: { ...process.env, TZ: 'UTC' },
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       }).trim();
