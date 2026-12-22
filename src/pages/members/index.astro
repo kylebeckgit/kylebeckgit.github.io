@@ -14,6 +14,7 @@ const workerUrl = membership.workerUrl || '';
 const portalUrl = membership.polar.portalUrl;
 const trust = membership.billingTrust || {};
 const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join(' ');
+const packDiscount = membership.packDiscount || null;
 ---
 <Base title="Members" path="/members/" description="What a site membership includes, and how to sign in, on Kyle Beck's site.">
   <h1>Members</h1>
@@ -28,6 +29,7 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
         <li>AI-assisted multi-technique .uhm wavetable generation and custom Zebra 3 theme descriptions</li>
         <li>Zebra 3 Themes Vol 1 (all 13 themes) and Make Your Own Zebra 3 Theme with AI, the guide</li>
         <li>Full Elektron Tonverk multisample instrument vault (all instruments, collections, and future releases)</li>
+        {packDiscount && <li>{packDiscount.percent}% off standalone wavetable packs ({packDiscount.appliesTo})</li>}
       </ul>
     </div>
   </section>
@@ -93,6 +95,12 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
         <li>Make Your Own Zebra 3 Theme with AI, the guide</li>
       </ul>
       <p class="note" data-downloads-note>Fresh download links appear here when you sign in. Any other time, get them from the <a href={portalUrl}>Polar customer portal</a>.</p>
+      {packDiscount && (
+        <div class="member-discount">
+          <h3>Member pack discount</h3>
+          <p>Use code <code class="discount-code" data-discount-code>{packDiscount.code}</code> at Polar checkout for <strong>{packDiscount.percent}% off</strong> standalone wavetable packs ({packDiscount.appliesTo}) — <button type="button" class="linkbtn" data-copy-discount={packDiscount.code}>Copy code</button> or <a href="/packs/">browse packs</a>.</p>
+        </div>
+      )}
       <p><button type="button" class="linkbtn" data-signout>Sign out</button></p>
     </div>
   </section>
@@ -298,6 +306,17 @@ const billingTrust = [trust.yearlyReminder, trust.cancel].filter(Boolean).join('
         }
         field.value = '';
         signIn(token);
+      });
+      root.querySelector('[data-copy-discount]')?.addEventListener('click', async (event) => {
+        const btn = event.currentTarget;
+        const code = btn.dataset.copyDiscount || '';
+        if (!code) return;
+        try {
+          await navigator.clipboard.writeText(code);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        } catch {}
       });
       root.querySelector('[data-signout]').addEventListener('click', async () => {
         status.textContent = 'Signing you out.';

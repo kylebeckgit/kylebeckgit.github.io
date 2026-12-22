@@ -6,6 +6,8 @@ import '../styles/design-zebra-theme.css';
 
 const gal = '/packs/zebra3-themes-vol1/gallery';
 const guide = 'https://buy.polar.sh/polar_cl_HTLagLd5DEuP64fxvTC9TngDmshdv9qYK43W10ONXfg';
+const monthlyPrice = membership.priceOptions.find((o) => o.cadence === 'month')?.price || '$10';
+const yearlyPrice = membership.priceOptions.find((o) => o.cadence === 'year')?.price || '$79';
 const cards = [
   ['Burgundy Teal', 'burgundy-teal', 'burgundy panels with teal highlights'],
   ['Graphite', 'graphite', 'cool graphite with a pale grid'],
@@ -211,12 +213,12 @@ const cards = [
         </div>
         <div class="pcard main">
           <h3>Member</h3>
-          <div class="amt">$6 <small>a month</small></div>
+          <div class="amt">{monthlyPrice} <small>a month</small></div>
           <ul><li>5 custom themes a month</li><li>This month’s member theme</li><li>Mac and Windows installers</li></ul>
           <a class="btn" href="/members/">Become a member</a>
         </div>
       </div>
-      <p class="diy">Or $48 a year, on the members page. Rather build it yourself? <a class="link" href={guide}>Make Your Own Zebra 3 Theme with AI</a> is $9. Or get <a class="link" href="/packs/zebra3-themes-vol1/">Vol 1</a>, 13 themes for $10.</p>
+      <p class="diy">Or {yearlyPrice} a year, on the members page. Rather build it yourself? <a class="link" href={guide}>Make Your Own Zebra 3 Theme with AI</a> is $9. Or get <a class="link" href="/packs/zebra3-themes-vol1/">Vol 1</a>, 13 themes for $10.</p>
     </section>
   </div>
 </Base>

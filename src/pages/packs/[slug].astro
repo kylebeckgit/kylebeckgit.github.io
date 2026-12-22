@@ -24,6 +24,7 @@ const license = visible(p.license);
 const demos = (p.demos || []).filter((d) => !isPlaceholder(d.name));
 const samplerLabel = visible(p.demo?.label);
 const others = packs.filter((x) => x.slug !== p.slug);
+const isSingleTonverkPack = p.slug === 'chordspeak-tonverk' || p.slug === 'tau-ceti-tonverk';
 ---
 <Base title={p.title} path={`/packs/${p.slug}/`} description={`${p.title}: ${p.subtitle} by Kyle Beck.`}>
   <p class="crumb"><a href="/packs/">Packs</a></p>
@@ -38,6 +39,9 @@ const others = packs.filter((x) => x.slug !== p.slug);
         {samplerLive && <a class={`sec-link ${demoLs ? 'lemonsqueezy-button' : ''}`} href={samplerHref}>Free sampler</a>}
       </div>
       <p class="fine">{buyLive && p.buyNote ? p.buyNote + ' ' : ''}Works with {p.worksWith.device} {p.worksWith.os}.</p>
+      {isSingleTonverkPack && (
+        <p class="fine">Want both packs? Get the <a href="/packs/tonverk-wavetable-bundle/">Tonverk Wavetable Bundle</a> (Chordspeak + Tau Ceti) for $19 and save $5 — or <a href="/members/">members</a> save 25% on individual packs.</p>
+      )}
       <nav class="jump" aria-label="On this page">{p.showDemos && demos.length > 0 && <a href="#listen">Listen</a>}<a href="#inside">What's inside</a><a href="#works">Works with</a><a href="#made">About the pack</a><a href="#faq">FAQ</a></nav>
     </div>
   </section>

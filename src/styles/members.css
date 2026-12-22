@@ -17,3 +17,7 @@
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
 details.note{margin-top:1rem}
 details.note summary{cursor:pointer}
+.member-discount{margin:1.25rem 0;padding:.85rem 1rem;border:1px solid var(--line);border-radius:4px;background:var(--card)}
+.member-discount h3{margin:0 0 .35rem;font-size:1rem}
+.member-discount p{margin:0;line-height:1.5}
+.discount-code{display:inline-block;padding:.1rem .45rem;border:1px solid var(--line);border-radius:3px;background:var(--bg);font-weight:700;letter-spacing:.04em}

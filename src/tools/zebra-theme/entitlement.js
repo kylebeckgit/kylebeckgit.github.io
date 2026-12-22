@@ -8,7 +8,7 @@ export const MEMBER_DOWNLOADS_PER_MONTH = 5;
 
 export const PLACEHOLDER_MEMBER_PRODUCT_ID = 'placeholder_sandbox_zebra_theme_member';
 
-/** Live site memberships. Monthly is $6, yearly is $48. Either one includes theme downloads. */
+/** Live site memberships. Monthly is $10, yearly is $79 (grandfathered $6/$48 share the same product IDs). Either one includes theme downloads. */
 export const SITE_MEMBER_PRODUCT_IDS = [
   '404f0f0a-b563-412a-b4d3-042bb7ef2c07',
   'f92799dc-4fef-4192-998a-21a00c175f36',

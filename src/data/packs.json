@@ -317,5 +317,89 @@
     "delicate sines, drawbar organ & brassy polysynths"
    ]
   ]
+ },
+ {
+  "slug": "tonverk-wavetable-bundle",
+  "title": "Tonverk Wavetable Bundle",
+  "subtitle": "Chordspeak + Tau Ceti — 128 wavetables (save $5)",
+  "status": "",
+  "price": "$19",
+  "platform": "Elektron Tonverk",
+  "blurb": "Both 64-wavetable Tonverk packs in one bundle: Chordspeak for Tonverk and Tau Ceti for Tonverk — 128 wavetables total across 18 families.",
+  "requirements": "Elektron Tonverk OS 1.3.0 or later (Wavefinder; Waveswarmer on OS 1.5). Also includes Serum, Vital, Bitwig (WAV + native .wt), and Hive 2 (.uhm) formats.",
+  "buyUrl": "https://buy.polar.sh/polar_cl_c8aTUMMbUhhJvSFexIpIPGDwC3siaQj2m012I3UOy6N",
+  "polarCheckoutUrl": "https://buy.polar.sh/polar_cl_c8aTUMMbUhhJvSFexIpIPGDwC3siaQj2m012I3UOy6N",
+  "demo": {
+   "mode": "email-required",
+   "polarCheckoutUrl": "",
+   "directUrl": "",
+   "label": ""
+  },
+  "pitch": "Both 64-wavetable packs — Chordspeak for Tonverk and Tau Ceti for Tonverk — together for $19 instead of $24.",
+  "cover": "/packs/tonverk-wavetable-bundle/cover.webp",
+  "inside": [
+   [
+    "Packs included",
+    "Chordspeak for Tonverk (64 tables) + Tau Ceti for Tonverk (64 tables)"
+   ],
+   [
+    "Total wavetables",
+    "128 wavetables across 18 families"
+   ],
+   [
+    "Also included",
+    "Serum, Vital, and Bitwig WAVs for both packs, plus native Bitwig .wt and Hive 2 .uhm for Tau Ceti"
+   ],
+   [
+    "Format",
+    "WAV, mono, 32-bit float, 48 kHz (64 waves of 2048 samples per table)"
+   ]
+  ],
+  "worksWith": {
+   "device": "Elektron Tonverk",
+   "os": "OS 1.3.0 or later (Wavefinder; Waveswarmer on OS 1.5)",
+   "load": [
+    "On the Tonverk, open SETTINGS > USB DISK MODE and press YES, then connect it to your computer.",
+    "Copy both the Chordspeak and Tau Ceti folders from each pack's Tonverk/User/Wavetables directory into User/Wavetables on the SD card.",
+    "Eject the card on the computer, then press NO on the Tonverk to leave disk mode.",
+    "On an audio track, choose Wavefinder (or Waveswarmer on OS 1.5), pick a table with SLOT, and sweep POS to move through the waves.",
+    "For Serum, Vital, Bitwig, or Hive 2, use the dedicated synth folders included in each download."
+   ]
+  },
+  "story": "Get both flagship Tonverk wavetable packs together and save $5. Chordspeak brings 64 invented chord-language tables built around syllables, statements, questions, breath, and struck metal; Tau Ceti adds 64 hard-sci-fi tables covering first-contact voices, infrared plasma basses, orbital pads, crystalline alloys, and stepped telemetry signals.",
+  "photos": [],
+  "faq": [
+   [
+    "Is this identical to buying both packs separately?",
+    "Yes — you receive the exact same full download files for both Chordspeak for Tonverk and Tau Ceti for Tonverk, including all desktop synth formats."
+   ],
+   [
+    "Which Tonverk OS do I need?",
+    "OS 1.3.0 or later, which added the Wavefinder machine. On OS 1.5 you can also load the tables in Waveswarmer."
+   ],
+   [
+    "What can't I do?",
+    "You may not redistribute, resell, share or upload the wavetable files themselves, alone or inside another pack or instrument, modified or not. You may not use them as training data for AI or machine-learning models."
+   ]
+  ],
+  "license": "You may use the wavetables in your own music, sound design, recordings, film, video, games, broadcast and live performance, including commercial releases, with nothing more to pay and no credit required. You may not redistribute or resell the wavetable files, or use them as training data for AI models. This license is for one person and cannot be transferred.",
+  "demos": [],
+  "free": false,
+  "showDemos": false,
+  "showSampler": false,
+  "buyLabel": "Get both packs for $19",
+  "buyNote": "Checkout is on Polar.",
+  "categories": [
+   [
+    "Chordspeak for Tonverk",
+    64,
+    "10 chord-language families (words, statements, questions, vowels, metal)"
+   ],
+   [
+    "Tau Ceti for Tonverk",
+    64,
+    "8 hard-sci-fi families (orbital pads, plasma basses, alloys, stepped signals)"
+   ]
+  ]
  }
 ]
