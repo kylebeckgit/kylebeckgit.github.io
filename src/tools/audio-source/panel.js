@@ -725,7 +725,15 @@ export function mountAudioSourcePanel(root, options = {}) {
 
       if (!result.ok) {
         if (result.error === 'member_required') {
-          setStatus('Lyria 4 source generation is for members. Drop your own audio file for free, or sign in on the', { memberLink: true });
+          if (result.reason === 'invalid_token') {
+            setStatus('Your member token was rejected by uhm-api (MEMBER_TOKEN_SECRET mismatch or expired token). Try signing in again on the', { memberLink: true });
+          } else if (result.reason === 'missing_member_token_in_session') {
+            setStatus('Signed in as a member, but /session did not include a memberToken. Re-sign in on the', { memberLink: true });
+          } else if (result.reason === 'no_active_subscription' || result.reason === 'customer_not_found') {
+            setStatus(`Membership check did not find an active Polar subscription (${result.reason}). Check your plan on the`, { memberLink: true });
+          } else {
+            setStatus('Lyria 4 source generation is for members. Drop your own audio file for free, or sign in on the', { memberLink: true });
+          }
         } else {
           setStatus(result.detail || 'Could not generate Lyria 4 audio.');
         }

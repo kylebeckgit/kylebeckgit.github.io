@@ -111,19 +111,20 @@ function bearerToken(request) {
 }
 
 async function verifyActiveMember(token, cfg, fetchImpl) {
-  if (!token || !cfg?.memberTokenSecret || !cfg?.token) return null;
+  if (!token) return { ok: false, reason: 'missing_token' };
+  if (!cfg?.memberTokenSecret || !cfg?.token) return { ok: false, reason: 'auth_not_configured' };
   const proof = await verifyMemberToken(token, cfg.memberTokenSecret);
-  if (!proof?.sub) return null;
+  if (!proof?.sub) return { ok: false, reason: 'invalid_token' };
   try {
     const state = await polarFetch(cfg, `/customers/${encodeURIComponent(proof.sub)}/state`, {
       token: cfg.token,
       fetchImpl,
     });
     const access = accessFromState(state, cfg);
-    if (!access.member) return null;
-    return { customerId: access.customerId || proof.sub };
+    if (!access.member) return { ok: false, reason: 'no_active_subscription' };
+    return { ok: true, customerId: access.customerId || proof.sub };
   } catch (error) {
-    if (error.status === 404) return null;
+    if (error.status === 404) return { ok: false, reason: 'customer_not_found' };
     const polar = new Error('The membership check did not answer. Try again.');
     polar.code = 'polar';
     polar.status = 502;
@@ -176,11 +177,14 @@ export async function handle(request, deps = {}) {
     }
 
     let member = null;
+    let authReason = '';
     if (cfg.allowDev && localOrigin(origin)) {
       member = { customerId: 'dev' };
     } else {
       try {
-        member = await verifyActiveMember(body?.memberToken, cfg, fetchImpl);
+        const auth = await verifyActiveMember(body?.memberToken, cfg, fetchImpl);
+        if (auth.ok) member = { customerId: auth.customerId };
+        else authReason = auth.reason;
       } catch (err) {
         return json({ error: 'polar', detail: err.message }, 502, origin);
       }
@@ -188,6 +192,7 @@ export async function handle(request, deps = {}) {
     if (!member) {
       return json({
         error: 'member_required',
+        reason: authReason || 'missing_token',
         detail: 'AI multi-technique wavetables are for members. Sign in on the Members page to unlock them.',
         membersUrl: MEMBERS_URL,
       }, 403, origin);
@@ -275,12 +280,15 @@ export async function handle(request, deps = {}) {
     }
 
     let member = null;
+    let authReason = '';
     const token = body?.memberToken || bearerToken(request);
     if (cfg.allowDev && localOrigin(origin)) {
       member = { customerId: 'dev' };
     } else {
       try {
-        member = await verifyActiveMember(token, cfg, fetchImpl);
+        const auth = await verifyActiveMember(token, cfg, fetchImpl);
+        if (auth.ok) member = { customerId: auth.customerId };
+        else authReason = auth.reason;
       } catch (err) {
         return json({ error: 'polar', detail: err.message }, 502, origin);
       }
@@ -288,6 +296,7 @@ export async function handle(request, deps = {}) {
     if (!member) {
       return json({
         error: 'member_required',
+        reason: authReason || 'missing_token',
         detail: 'Lyria 4 source audio generation is for members. Drop your own audio file for free, or sign in on the Members page.',
         membersUrl: MEMBERS_URL,
       }, 403, origin);

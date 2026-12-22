@@ -6,7 +6,7 @@
 const POLL_INTERVAL_MS = 2500;
 const MAX_POLL_MS = 180_000;
 
-export async function fetchMemberToken(membersApi) {
+export async function fetchMemberSession(membersApi) {
   const base = String(membersApi || 'https://members.kyle-beck.com').replace(/\/$/, '');
   try {
     const res = await fetch(`${base}/session`, {
@@ -14,12 +14,23 @@ export async function fetchMemberToken(membersApi) {
       credentials: 'include',
       cache: 'no-store',
     });
-    if (!res.ok) return '';
+    if (!res.ok) return { isMember: false, memberToken: '', reason: `session_http_${res.status}` };
     const json = await res.json();
-    return json?.isMember === true && json.memberToken ? json.memberToken : '';
+    const isMember = json?.isMember === true;
+    const memberToken = isMember && typeof json.memberToken === 'string' ? json.memberToken : '';
+    return {
+      isMember,
+      memberToken,
+      reason: isMember && !memberToken ? 'missing_member_token_in_session' : (json?.reason || ''),
+    };
   } catch {
-    return '';
+    return { isMember: false, memberToken: '', reason: 'session_unreachable' };
   }
+}
+
+export async function fetchMemberToken(membersApi) {
+  const s = await fetchMemberSession(membersApi);
+  return s.memberToken;
 }
 
 function sleep(ms, signal) {
@@ -55,7 +66,17 @@ export async function generateLyriaSource({
     return { ok: false, error: 'not_configured', detail: 'Lyria 4 endpoint is not configured.' };
   }
 
-  const memberToken = await fetchMemberToken(membersApi);
+  const session = await fetchMemberSession(membersApi);
+  const memberToken = session.memberToken;
+  if (session.isMember && !memberToken) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'member_required',
+      reason: session.reason || 'missing_member_token_in_session',
+      detail: 'You are signed in on Members, but members.kyle-beck.com/session did not return a memberToken. Sign out and back in on Members, or check MEMBER_TOKEN_SECRET on the members worker.',
+    };
+  }
   const progressVerb = stem
     ? `Isolating ${stem} stem with Lyria 4`
     : referenceAudioBase64
@@ -93,6 +114,7 @@ export async function generateLyriaSource({
       ok: false,
       status: startRes.status,
       error: startBody?.error || (startRes.status === 403 ? 'member_required' : 'request_failed'),
+      reason: startBody?.reason || '',
       detail: startBody?.detail || 'Could not start Lyria 4 generation.',
     };
   }

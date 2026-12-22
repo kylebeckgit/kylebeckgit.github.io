@@ -36,33 +36,65 @@
 #uhm-app .uhm-status { margin-left: auto; color: var(--muted); font-size: .82rem; }
 #uhm-app .uhm-status a { color: var(--accent); font-weight: 600; }
 
-/* Harmonic Painter & Modifier Rack */
-#uhm-app .uhm-paint-grid {
-  display: grid; gap: .75rem; margin-bottom: .65rem;
+/* Draw & Paint (Multi-keyframe Waveform / Harmonics / Phase), Image -> Wavetable & Modifier Rack */
+#uhm-app .uhm-kf-bar,
+#uhm-app .uhm-draw-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem;
+  margin-bottom: .5rem;
 }
-@media (min-width: 780px) {
-  #uhm-app .uhm-paint-grid { grid-template-columns: 1fr 1fr; }
-}
-#uhm-app .uhm-paint-stop {
-  display: flex; flex-direction: column; gap: .35rem;
-}
-#uhm-app .uhm-paint-top {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem;
-  font-size: .86rem;
+#uhm-app .uhm-kf-list {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem;
 }
 #uhm-app .uhm-paint-macros {
   display: flex; flex-wrap: wrap; gap: .25rem;
 }
-#uhm-app canvas.uhm-paint-canvas {
-  height: 124px; cursor: crosshair; touch-action: none;
-  background: var(--bg);
+#uhm-app .uhm-inline-field {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-size: .82rem; color: var(--muted); margin-left: auto;
+}
+#uhm-app canvas.uhm-draw-canvas {
+  height: 158px; cursor: crosshair; touch-action: none;
+  background: var(--bg); margin-bottom: .55rem;
 }
 #uhm-app .uhm-paint-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem;
 }
+#uhm-app .uhm-img-layout {
+  display: grid; gap: .75rem; align-items: start;
+}
+@media (min-width: 680px) {
+  #uhm-app .uhm-img-layout { grid-template-columns: 152px minmax(0, 1fr); }
+}
+#uhm-app .uhm-img-preview-col {
+  display: flex; flex-direction: column; gap: .4rem;
+}
+#uhm-app canvas.uhm-img-preview {
+  width: 144px; height: 144px; background: var(--bg);
+}
+#uhm-app .uhm-img-pick {
+  text-align: center; justify-content: center;
+}
+#uhm-app .uhm-img-controls {
+  display: flex; flex-direction: column; gap: .55rem;
+}
+#uhm-app .uhm-img-controls .uhm-examples { margin-top: 0; }
+#uhm-app .uhm-img-opts {
+  display: flex; flex-wrap: wrap; align-items: end; gap: .55rem .8rem;
+}
 #uhm-app .uhm-mods {
   margin-top: .95rem; padding-top: .8rem;
   border-top: 1px solid var(--line);
+}
+#uhm-app .uhm-mod-route {
+  display: grid; grid-template-columns: 1fr 1fr; gap: .45rem;
+  margin-bottom: .65rem;
+}
+#uhm-app .uhm-mod-route-field {
+  display: flex; flex-direction: column; gap: .2rem;
+  font-size: .78rem; color: var(--muted); min-width: 0;
+}
+#uhm-app .uhm-mod-route-field select {
+  max-width: none; width: 100%; font-size: .8rem; padding: 0 .35rem;
 }
 #uhm-app .uhm-mods .uhm-knobs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -76,6 +108,9 @@
   margin-top: .65rem; font-size: .86rem;
 }
 #uhm-app .uhm-mod-body select { max-width: none; width: 100%; }
+#uhm-app .uhm-wav-group {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem;
+}
 
 #uhm-app .uhm-bar,
 #uhm-app .uhm-util {

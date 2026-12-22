@@ -156,35 +156,84 @@ export function fromSpectrum(mag, phase, n = (mag.length - 1) * 2) {
   return re;
 }
 
-// Encode an array of 2048-sample frames as a 32-bit IEEE float mono 48 kHz WAV
-// (compatible with Elektron Tonverk Wavefinder <=64 frames, Serum, Vital, and Bitwig).
-export function encodeWavetableWav(frames, sampleRate = 48000) {
+// Bandlimited resampling of a single wavetable cycle to a target sample length (e.g. 2048 -> 256).
+export function resampleFrameLength(frame, targetLen = 2048) {
+  const n = frame?.length || 0;
+  if (!n || n === targetLen) return Float64Array.from(frame || []);
+  const isPow2 = (x) => x >= 2 && (x & (x - 1)) === 0;
+  if (isPow2(n) && isPow2(targetLen)) {
+    const { mag, phase } = frameSpectrum(frame);
+    const dstHalf = targetLen >>> 1;
+    const outMag = new Float64Array(dstHalf + 1);
+    const outPhase = new Float64Array(dstHalf + 1);
+    const copyMax = Math.min(mag.length - 1, dstHalf - 1);
+    outMag[0] = mag[0];
+    for (let k = 1; k <= copyMax; k++) {
+      outMag[k] = mag[k];
+      outPhase[k] = phase[k];
+    }
+    return fromSpectrum(outMag, outPhase, targetLen);
+  }
+  const out = new Float64Array(targetLen);
+  for (let i = 0; i < targetLen; i++) {
+    const pos = (i / targetLen) * n;
+    const i0 = Math.floor(pos) % n;
+    const i1 = (i0 + 1) % n;
+    const t = pos - Math.floor(pos);
+    out[i] = frame[i0] * (1 - t) + frame[i1] * t;
+  }
+  return out;
+}
+
+// Encode an array of frames as mono WAV.
+// Defaults to 32-bit IEEE float 48 kHz (Tonverk/Bitwig/Zebra); pass options for Serum/Vital `clm ` chunk or 16-bit PCM Eurorack.
+export function encodeWavetableWav(frames, sampleRate = 48000, options = {}) {
+  const { pcm16 = false, clmFrameSize = 0 } = options || {};
   const list = Array.isArray(frames) ? frames : [];
   const totalSamples = list.reduce((sum, f) => sum + (f?.length || 0), 0);
-  const dataBytes = totalSamples * 4;
-  const buffer = new ArrayBuffer(44 + dataBytes);
+  const bytesPerSample = pcm16 ? 2 : 4;
+  const dataBytes = totalSamples * bytesPerSample;
+  const hasClm = Number.isInteger(clmFrameSize) && clmFrameSize > 0;
+  const clmPayload = hasClm
+    ? `<!>${String(clmFrameSize).padStart(4, '0')} 00000000 wavetable (kyle-beck.com)`.padEnd(48, ' ').slice(0, 48)
+    : '';
+  const clmChunkBytes = hasClm ? 8 + clmPayload.length : 0;
+  const buffer = new ArrayBuffer(44 + clmChunkBytes + dataBytes);
   const view = new DataView(buffer);
   const writeStr = (off, str) => {
     for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
   };
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + dataBytes, true);
+  view.setUint32(4, 36 + clmChunkBytes + dataBytes, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 3, true); // IEEE float
+  view.setUint16(20, pcm16 ? 1 : 3, true); // 1 = PCM16, 3 = IEEE float32
   view.setUint16(22, 1, true); // mono
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 4, true);
-  view.setUint16(32, 4, true);
-  view.setUint16(34, 32, true);
-  writeStr(36, 'data');
-  view.setUint32(40, dataBytes, true);
-  let offset = 44;
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, bytesPerSample * 8, true);
+  let offset = 36;
+  if (hasClm) {
+    writeStr(offset, 'clm ');
+    view.setUint32(offset + 4, clmPayload.length, true);
+    writeStr(offset + 8, clmPayload);
+    offset += clmChunkBytes;
+  }
+  writeStr(offset, 'data');
+  view.setUint32(offset + 4, dataBytes, true);
+  offset += 8;
   for (const frame of list) {
     for (let i = 0; i < frame.length; i++) {
-      view.setFloat32(offset, frame[i], true);
-      offset += 4;
+      if (pcm16) {
+        const clamped = Math.max(-1, Math.min(1, frame[i] || 0));
+        view.setInt16(offset, Math.round(clamped * 32767), true);
+        offset += 2;
+      } else {
+        view.setFloat32(offset, frame[i] || 0, true);
+        offset += 4;
+      }
     }
   }
   return new Uint8Array(buffer);
