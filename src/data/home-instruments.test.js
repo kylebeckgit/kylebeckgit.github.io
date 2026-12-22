@@ -74,21 +74,26 @@ test('library catalog points public instruments at Tonverk anchors and leaves th
   }
 });
 
-test('Labs lists Unusual instruments with the external kyle-instruments link', () => {
-  const labs = readFileSync(new URL('../pages/labs/index.astro', import.meta.url), 'utf8');
-  assert.match(
-    labs,
-    /<a href="https:\/\/kyle-instruments\.kbsound\.workers\.dev\/" rel="noopener"><h2>Unusual instruments<\/h2><\/a><p>Browser based instruments for you to tinker around with\.<\/p>/,
-  );
-  assert.match(labs, /<a href="\/labs\/style-room\/"><h2>Style room<\/h2><\/a>/);
-  assert.doesNotMatch(labs, /modal-generator|Modal generator/);
+test('Labs data lists Style room and Unusual instruments with featured picks', async () => {
+  const { labs, featuredInstruments, labsHeading, labsLede } = await import('./labs.js');
+  const labsPage = readFileSync(new URL('../pages/labs/index.astro', import.meta.url), 'utf8');
+  assert.equal(labsHeading, 'Sound Laboratory');
+  assert.match(labsLede, /may break or behave oddly/i);
+  const styleRoom = labs.find((item) => item.href === '/labs/style-room/');
+  const unusual = labs.find((item) => item.href === 'https://kyle-instruments.kbsound.workers.dev/');
+  assert.ok(styleRoom, 'Style room entry missing from src/data/labs.js');
+  assert.equal(styleRoom.title, 'Style room');
+  assert.ok(unusual, 'Unusual instruments entry missing from src/data/labs.js');
+  assert.equal(unusual.title, 'Unusual instruments');
+  assert.equal(unusual.external, true);
+  assert.ok(featuredInstruments.length >= 6, 'Expected at least 6 featured instruments');
+  assert.match(labsPage, /from '\.\.\/\.\.\/data\/labs\.js'/);
+  assert.doesNotMatch(labsPage, /modal-generator|Modal generator/);
   assert.doesNotMatch(tonverk, /h-unusual|instrumentsSite|They live on a separate site/);
-  assert.equal(home.includes('<a href="([^"]+)"[^>]*>'), true);
-  assert.equal(home.includes("item.href !== '/labs/'"), true);
-  assert.equal(home.includes("rel={item.href.startsWith('http') ? 'noopener' : undefined}"), true);
 });
 
-test('home Labs section uses the Sound Laboratory heading and lede teaser', () => {
+test('home Labs section imports Sound Laboratory data from src/data/labs.js', () => {
+  assert.match(home, /from '\.\.\/data\/labs\.js'/);
   assert.match(home, /<section class="block" aria-labelledby="h-fun">/);
   assert.match(home, /<h2 id="h-fun"><a href="\/labs\/">\{labsHeading\}<\/a><\/h2>/);
   assert.match(home, /<p class="note">\{labsNote\}<\/p>/);

@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Style room · Kyle Beck</title>
 <meta name="theme-color" content="#0c0d0f">
-<link rel="icon" href="data:,">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
 <meta name="description" content="Music generated in browser from my music.">
 <link rel="canonical" href="https://kyle-beck.com/labs/style-room/">
 <meta property="og:title" content="Style room · Kyle Beck">
@@ -21,7 +22,7 @@ button,input{font-family:inherit}
 a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--acc);text-underline-offset:3px}
 a:hover{color:var(--acc)}
 #viz{position:fixed;inset:0;width:100%;height:100%;display:block}
-.top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:baseline;padding:18px 22px;font-size:14px;z-index:2}
+.top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:baseline;padding:18px 22px;font-size:14px;z-index:4}
 .brand{font-weight:600;font-size:16px}
 .by a{color:var(--mut);text-decoration:none;display:inline-block;padding:14px 0;margin:-14px 0}.by a:hover{color:var(--fg)}
 .hidden{display:none!important}
@@ -81,7 +82,7 @@ a:hover{color:var(--acc)}
 </head>
 <body>
 <canvas id="viz" aria-hidden="true"></canvas>
-<header class="top"><div class="brand">Style room</div><div class="by"><a href="https://kyle-beck.com/">kyle-beck.com</a></div></header>
+<header class="top"><div class="brand">Style room</div><div class="by"><a href="/labs/">← Labs</a></div></header>
 <div class="overlay" id="startCard" role="dialog" aria-modal="true" aria-labelledby="startTitle"><div class="card">
 <h1 id="startTitle">Style room</h1>
 <p>Music generated in browser from my music. Each style has its own instruments and feel, and uses the chords, melodies and tempos from the sessions it was learned from. Pick one, or slide between two.</p>
