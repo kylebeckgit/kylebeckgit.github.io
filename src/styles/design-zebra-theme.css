@@ -79,8 +79,9 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .steps figcaption b { color:var(--fg); font-weight:600; }
 .zebra-theme .step-btn { display:block; width:100%; padding:0; border:0; background:transparent; cursor:pointer; text-align:left; color:inherit; }
 .zebra-theme .step-btn[aria-current="step"] canvas { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
-.zebra-theme .preview-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
-.zebra-theme .tool-group { display:inline-flex; gap:0; border:1px solid #cfc6b6; border-radius:4px; overflow:hidden; background:#fffdf8; }
+.zebra-theme .preview-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; max-width:100%; }
+.zebra-theme .tool-group { display:inline-flex; flex-wrap:wrap; gap:0; border:1px solid #cfc6b6; border-radius:4px; overflow:hidden; background:#fffdf8; max-width:100%; }
+.zebra-theme .vision-group { flex-wrap:wrap; }
 .zebra-theme .tool-btn { background:#fffdf8; color:var(--fg); border:1px solid #cfc6b6; border-radius:4px; padding:.4rem .75rem; min-height:40px; font-size:.88rem; font-weight:550; cursor:pointer; }
 .zebra-theme .tool-group .tool-btn { border:0; border-right:1px solid #cfc6b6; border-radius:0; }
 .zebra-theme .tool-group .tool-btn:last-child { border-right:0; }
@@ -141,4 +142,11 @@ main:has(.zebra-theme) { padding-top:0; }
   .zebra-theme .gal { grid-template-columns:1fr 1fr; }
   .zebra-theme .steps { flex-wrap:wrap; }
   .zebra-theme .steps figure { flex-basis:calc(50% - .4rem); }
+  .zebra-theme .shead { flex-direction:column; align-items:stretch; gap:.85rem; }
+  .zebra-theme .shead > div:first-child { width:100%; max-width:none; }
+  .zebra-theme .preview-tools { width:100%; }
+}
+@media (max-width: 430px) {
+  .zebra-theme .tool-btn { padding:.4rem .55rem; font-size:.84rem; }
+  .zebra-theme .preview-tools { gap:.4rem; }
 }

@@ -1,18 +1,77 @@
 /** Gemini, through its OpenAI-compatible chat endpoint. The key stays in the worker environment. */
 
-import { classifyColor, colorVocabulary, LIGHT_THEME_MESSAGE } from '../../../src/tools/zebra-theme/palette.js';
+import { classifyColor, colorVocabulary, LIGHT_THEME_MESSAGE, THEME_BRAND, themeNameAllowed as themeNameAllowedShared } from '../../../src/tools/zebra-theme/palette.js';
 
 export const DEFAULT_LLM_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 export const DEFAULT_LLM_MODEL = 'gemini-3.5-flash-lite';
 const PLAN_KEYS = new Set(['surface', 'accent', 'grid', 'knobs', 'lettering', 'material', 'name']);
 const MATERIALS = new Set(['', 'plain', 'matte', 'gloss']);
-const BRAND = /\b(serum|vital|juno|roland|xfer|arturia|pigments|massive|diva|hive|zebra)\b/i;
-const NAME_BLOCK = new Set(['serum', 'vital', 'juno', 'roland', 'xfer', 'arturia', 'pigments', 'massive', 'diva', 'hive', 'zebra', 'grid', 'theme']);
+const BRAND = THEME_BRAND;
+const NAME_BLOCK = new Set(['serum', 'vital', 'juno', 'roland', 'xfer', 'arturia', 'pigments', 'massive', 'diva', 'hive', 'zebra', 'phase', 'plant', 'phaseplant', 'kilohearts', 'grid', 'theme']);
 const NEUTRAL = new Set(['charcoal', 'graphite', 'gray', 'grey', 'black', 'slate', 'stone']);
 const NIGHT = new Set(['black', 'charcoal', 'graphite']);
 
 export function themeNameAllowed(name) {
-  return !BRAND.test(String(name || ''));
+  return themeNameAllowedShared(name);
+}
+
+const SYNTH_LOOKS = [
+  {
+    match: /\b(serum|xfer(?:\s+records)?)\b/i,
+    plan: { surface: 'charcoal', accent: 'cyan', grid: 'slate', knobs: 'cyan', lettering: 'ivory', material: 'gloss', name: 'Night Cyan' },
+  },
+  {
+    match: /\b(phase\s*plant|phaseplant|kilohearts)\b/i,
+    plan: { surface: 'black', accent: 'orange', grid: 'charcoal', knobs: 'orange', lettering: 'ivory', material: 'plain', name: 'Night Orange' },
+  },
+  {
+    match: /\bvital\b/i,
+    plan: { surface: 'charcoal', accent: 'gold', grid: 'slate', knobs: 'gold', lettering: 'ivory', material: 'plain', name: 'Night Gold' },
+  },
+  {
+    match: /\bmassive\b/i,
+    plan: { surface: 'charcoal', accent: 'blue', grid: 'slate', knobs: 'cyan', lettering: 'ivory', material: 'plain', name: 'Night Blue' },
+  },
+  {
+    match: /\bhive\b/i,
+    plan: { surface: 'charcoal', accent: 'amber', grid: 'slate', knobs: 'amber', lettering: 'ivory', material: 'plain', name: 'Night Amber' },
+  },
+  {
+    match: /\bdiva\b/i,
+    plan: { surface: 'charcoal', accent: 'copper', grid: 'slate', knobs: 'copper', lettering: 'ivory', material: 'matte', name: 'Night Copper' },
+  },
+  {
+    match: /\bpigments\b/i,
+    plan: { surface: 'charcoal', accent: 'teal', grid: 'slate', knobs: 'teal', lettering: 'ivory', material: 'plain', name: 'Night Teal' },
+  },
+  {
+    match: /\b(juno|roland)\b/i,
+    plan: { surface: 'charcoal', accent: 'orange', grid: 'slate', knobs: 'orange', lettering: 'ivory', material: 'plain', name: 'Night Orange' },
+  },
+];
+
+const LOOK_FILLER = /\b(make|it|look|looks|like|a|an|the|my|old|please|theme|synth|plugin|sound|ui|want|wanted|this|that|just|can|you|me)\b/gi;
+
+function knownSynth(text) {
+  return SYNTH_LOOKS.find((item) => item.match.test(String(text || ''))) || null;
+}
+
+function leftoverLookWords(text, look) {
+  LOOK_FILLER.lastIndex = 0;
+  return String(text || '')
+    .toLowerCase()
+    .replace(look.match, ' ')
+    .replace(LOOK_FILLER, ' ')
+    .replace(/[^a-z]+/g, ' ')
+    .trim();
+}
+
+/** Bare "make it look like serum" requests use that synth's own dark palette. */
+export function synthPlanFromRequest(text, previous = null) {
+  const look = knownSynth(text);
+  if (!look) return null;
+  if (leftoverLookWords(text, look)) return null;
+  return { ...look.plan };
 }
 
 /** A display name is one or two words, letters only, and not a product name. */
@@ -99,9 +158,10 @@ function systemPrompt(words) {
     `Every color must be one of these words: ${words}.`,
     'Colors, materials, lettering, knobs, and panels only. No layout.',
     'If they name a synth, plugin, or product, describe the look with those color words. Do not put the product name in any field.',
+    'Known looks, dark panels and background only: Serum is charcoal panels, cyan knobs, cyan accent, slate grid, ivory lettering, gloss. Phase Plant is black panels, orange knobs, orange accent, charcoal grid, ivory lettering. Vital is charcoal panels, gold knobs, gold accent, slate grid, ivory lettering. Massive is charcoal panels, cyan knobs, blue accent. Hive is charcoal panels, amber knobs. Diva is charcoal panels, copper knobs, matte. Juno is charcoal panels, orange knobs, ivory lettering. Pigments is charcoal panels, teal knobs.',
     'You may also set name to one or two plain words a person would pick, letters only. No product names, and no word Grid.',
     'If a current theme is listed, keep its colors and change only what they asked. Leave a color empty to keep it.',
-    'Use a dark background unless they explicitly ask for a light, white, or bright background. A synth name means dark grey panels with bright accent knobs.',
+    'Use a dark background unless they explicitly ask for a light, white, or bright background. Keep panels and background dark. Colors, materials, lettering, knobs, and panels only.',
   ].join(' ');
 }
 
@@ -207,9 +267,31 @@ function unusable(reason) {
   return { reason };
 }
 
+function finishPlan(plan, text, previous) {
+  const next = carryTheme(plan, previous);
+  if (asksForLightBackground(text)) {
+    const error = new Error(LIGHT_THEME_MESSAGE);
+    error.code = 'light';
+    throw error;
+  }
+  if (classifyColor(next.surface) === 'light') next.surface = 'grey';
+  for (const field of ['accent', 'grid', 'knobs', 'lettering']) {
+    if (next[field] === 'paper') next[field] = 'ivory';
+  }
+  if (!next.surface) return unusable('no surface');
+  const sentence = phraseFromPlan(next);
+  if (!themeNameAllowed(sentence)) return unusable('brand name');
+  return { sentence, name: next.name || '' };
+}
+
 export async function interpretLook(text, env, fetchImpl = fetch, previous = null) {
   const key = env.LLM_API_KEY;
   if (!key) return unusable('missing key');
+  const mapped = synthPlanFromRequest(text, previous);
+  if (mapped) {
+    const checked = validatePlan(mapped);
+    if (checked.ok) return finishPlan(checked.plan, text, previous);
+  }
   const url = env.LLM_API_URL || DEFAULT_LLM_URL;
   const model = env.LLM_MODEL || DEFAULT_LLM_MODEL;
   const timeoutMs = Number(env.LLM_TIMEOUT_MS) > 0 ? Number(env.LLM_TIMEOUT_MS) : 8000;
@@ -243,18 +325,5 @@ export async function interpretLook(text, env, fetchImpl = fetch, previous = nul
   try { parsed = parseJson(messageText(payload)); } catch { return unusable('bad json'); }
   const checked = validatePlan(parsed);
   if (!checked.ok) return unusable('invalid plan');
-  const plan = carryTheme(checked.plan, previous);
-  if (asksForLightBackground(text)) {
-    const error = new Error(LIGHT_THEME_MESSAGE);
-    error.code = 'light';
-    throw error;
-  }
-  if (classifyColor(plan.surface) === 'light') plan.surface = 'grey';
-  for (const field of ['accent', 'grid', 'knobs', 'lettering']) {
-    if (plan[field] === 'paper') plan[field] = 'ivory';
-  }
-  if (!plan.surface) return unusable('no surface');
-  const sentence = phraseFromPlan(plan);
-  if (!themeNameAllowed(sentence)) return unusable('brand name');
-  return { sentence, name: plan.name || '' };
+  return finishPlan(checked.plan, text, previous);
 }

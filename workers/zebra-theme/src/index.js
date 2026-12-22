@@ -15,7 +15,7 @@ import {
   verifyGrant,
   verifyMemberToken,
 } from '../../../src/tools/zebra-theme/entitlement.js';
-import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE } from '../../../src/tools/zebra-theme/palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, safeThemeFolderName } from '../../../src/tools/zebra-theme/palette.js';
 import { DownloadLedger, durableLedger } from './ledger.js';
 import { asksForLightBackground, interpretLook, shortThemeName } from './llm.js';
 import { polarFetch } from './polar.js';
@@ -247,6 +247,7 @@ export async function handle(request, deps) {
     } else {
       const palette = body.palette;
       if (!palette?.colors || !palette.theme_name) return json({ error: 'palette' }, 400, origin);
+      palette.theme_name = safeThemeFolderName(palette.theme_name, 'Custom');
       try {
         built = await buildThemeZip(await deps.loadBase(), palette);
       } catch (error) {

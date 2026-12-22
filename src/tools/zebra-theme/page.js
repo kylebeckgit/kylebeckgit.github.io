@@ -1,7 +1,7 @@
 /** Page behavior for Design your Zebra theme. Preview works in the browser. Downloads need the API. */
 
 import baseColours from './base-colours.json' with { type: 'json' };
-import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESSAGE } from './palette.js';
+import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESSAGE, safeThemeFolderName, themeNameAllowed } from './palette.js';
 import { dominantColors, loadCapture } from './preview.js';
 import { openSlotPack, paintSlotImageData } from './slot-preview.js';
 import { contrastChecks, cvdPairs } from './contrast.js';
@@ -22,6 +22,22 @@ export const PREVIEW_FAILED_MESSAGE = "That preview didn't work.";
 export const READABILITY_MESSAGE = "That theme would be hard to read. Try a different colour.";
 export const PICTURE_FAILED_MESSAGE = "That picture did not load.";
 export const SIGN_IN_AGAIN_MESSAGE = "Sign in again to download.";
+export const FOLDER_BRAND_MESSAGE = 'That folder name uses a product name. Using the theme name instead.';
+
+export function downloadFolderName(customName, themeName) {
+  const requested = String(customName || themeName || 'Zebra theme').trim();
+  if (themeNameAllowed(requested)) return requested;
+  return safeThemeFolderName(themeName || 'Custom', 'Custom');
+}
+
+export function checksSummaryText(summary) {
+  if (!summary) return '';
+  if (!summary.ok) return 'Contrast check warning';
+  const ratio = summary.lowestContrast ? String(summary.lowestContrast.ratio) : '';
+  const de = summary.lowestCvd ? String(summary.lowestCvd.de) : '';
+  if (ratio && de) return `Checked for readability. Lowest contrast is ${ratio} to 1. Closest color-vision pair is ${de} apart.`;
+  return 'Checked for readability.';
+}
 
 const CVD_MATRICES = {
   protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
@@ -334,11 +350,7 @@ export function boot(doc = document) {
     const summary = summarizeChecks(colors);
     if (!summary) return;
     if (checksSummary) {
-      const minRatio = summary.lowestContrast ? `${summary.lowestContrast.ratio}:1` : '';
-      const minDe = summary.lowestCvd ? `ΔE ${summary.lowestCvd.de}` : '';
-      checksSummary.textContent = summary.ok
-        ? `Checked against Zebra’s theme rules (${minRatio} min contrast, ${minDe} min CVD)`
-        : 'Contrast check warning';
+      checksSummary.textContent = checksSummaryText(summary);
     }
     if (checksList) {
       checksList.replaceChildren(...summary.rows.map((row) => {
@@ -599,7 +611,11 @@ export function boot(doc = document) {
       downloadNote.textContent = 'The download service is not running. From workers/zebra-theme, run node dev-server.mjs.';
       return;
     }
-    downloadNote.textContent = 'Preparing the zip.';
+    const requestedName = (customName || current?.theme_name || 'Zebra theme').trim();
+    const folderNameForDownload = kind === 'monthly' ? '' : downloadFolderName(customName, current.theme_name);
+    downloadNote.textContent = kind !== 'monthly' && customName && !themeNameAllowed(requestedName)
+      ? FOLDER_BRAND_MESSAGE
+      : 'Preparing the zip.';
     const headers = { 'content-type': 'application/json' };
     if (grant) headers.authorization = `Bearer ${grant}`;
     let res;
@@ -610,7 +626,7 @@ export function boot(doc = document) {
         body: JSON.stringify({
           kind,
           palette: kind === 'monthly' ? undefined : {
-            theme_name: (customName || current.theme_name || 'Zebra theme').trim(),
+            theme_name: folderNameForDownload,
             description: current.description,
             colors: current.colors,
             mod_families: current.mod_families,

@@ -35,6 +35,7 @@ import {
   extractKeyframesForZebra, framesToUhm, parseWavToFrames, parseWtToFrames,
   processWavetableFrames, resampleFrameCount, uhmFrameToZebraSvg, zebraSvgToUhm,
 } from './uhm-bridge.js';
+import { readFile } from 'node:fs/promises';
 import { listZip } from '../zebra-theme/zip.js';
 
 // Real CopySVG captured directly from u-he Zebra 3's MSEG editor.
@@ -449,4 +450,15 @@ test('encodeBitwigBwcurve produces valid Bitwig BtWg00030002 .bwcurve binary wit
   const ascii = new TextDecoder('latin1').decode(bytes);
   assert.ok(ascii.includes('application/bitwig-curve'));
   assert.ok(ascii.includes('Marble Drop'));
+});
+
+test('phone layout puts shape controls above export and drops the starter gap', async () => {
+  const css = await readFile(new URL('./spline.css', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../../pages/tools/zebra-spline-studio/index.astro', import.meta.url), 'utf8');
+  assert.match(css, /#spline-app section \{\s*margin-top:\s*0;/);
+  assert.match(css, /@media \(max-width: 919px\) \{[\s\S]*\.sp-controls \{\s*order:\s*2;/);
+  assert.match(css, /@media \(max-width: 919px\) \{[\s\S]*\.sp-export-row,[\s\S]*order:\s*3;/);
+  assert.match(page, /class="sp-row sp-audition-row"/);
+  assert.match(page, /class="sp-row sp-export-row"/);
+  assert.match(page, /class="sp-note sp-paste-note"/);
 });
