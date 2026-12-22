@@ -34,7 +34,7 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
             <span class="sp-badge" data-wt-source-badge>Saw → Folded Bell · 101 frames</span>
           </div>
           <div class="sp-row">
-            <label class="sp-btn solid">Load .wav / .wt / .uhm / .svg<input type="file" accept=".wav,.wt,.uhm,.svg,.txt,audio/wav,image/svg+xml,text/plain" data-wt-file hidden></label>
+            <label class="sp-btn solid">Load file(s) .wav / .wt / .uhm / .svg<input type="file" accept=".wav,.wt,.uhm,.svg,.txt,audio/wav,image/svg+xml,text/plain" multiple data-wt-file hidden></label>
             <button type="button" class="sp-btn" data-wt-paste-btn>Paste from clipboard</button>
           </div>
         </div>
@@ -45,7 +45,20 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
           ))}
           <button type="button" class="sp-btn" data-wt-demo={`uhm:${UHM_SAMPLES[2].id}`}>Hive 2: {UHM_SAMPLES[2].label} (.uhm)</button>
         </div>
-        <p class="sp-note">Auto-detects Zebra 3 101-frame <code>.wav</code> exports, Tonverk <code>.wav</code>, Bitwig <code>.wt</code>, Hive 2 <code>.uhm</code>, or pasted Zebra 3 curves.</p>
+        <p class="sp-note">Auto-detects Zebra 3 101-frame <code>.wav</code> exports, Tonverk <code>.wav</code>, Bitwig <code>.wt</code>, Hive 2 <code>.uhm</code>, or pasted Zebra 3 curves. Drop <strong>multiple files at once</strong> to batch-convert into a Tonverk + Bitwig + Hive 2 <code>.zip</code>.</p>
+      </div>
+
+      <!-- Batch Queue Bar (shown automatically when 2+ files are dropped/loaded) -->
+      <div class="sp-batch-bar" data-wt-batch-bar hidden>
+        <div class="sp-batch-top">
+          <strong data-wt-batch-title>Batch queue</strong>
+          <div class="sp-row">
+            <button type="button" class="sp-btn solid" data-wt-batch-zip>Download Batch .zip (Tonverk + Bitwig + Hive 2)</button>
+            <button type="button" class="sp-btn" data-wt-batch-clear>Clear batch</button>
+          </div>
+        </div>
+        <div class="sp-row sp-batch-chips" data-wt-batch-chips></div>
+        <p class="sp-note" style="margin:0">Click any item to preview in the waterfall. Active prep toggles (Normalize, Phase-align, Ping-pong) apply to every table in the batch export.</p>
       </div>
 
       <!-- Step 2: 3D Waterfall Preview + Scrub + Prep -->

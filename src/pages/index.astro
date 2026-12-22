@@ -60,11 +60,15 @@ const freebies = presets
     return { ...i, getHref: match ? instrumentPagePath(match.name) : '' };
   });
 const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($10)' : `Preview & buy (${p.price})`);
+const packMeta = {
+  'zebra3-themes-vol1': { isNew: true, pills: ['13 themes', '1 free theme'] },
+  'chordspeak-tonverk': { isNew: false, pills: ['64 wavetables', 'Serum · Vital · Bitwig'] },
+};
 ---
 <Base path="/">
   <section class="home-intro" aria-labelledby="h-home">
     <h1 id="h-home">Synth tools &amp; sound design</h1>
-    <p class="lede">Browser tools for u-he Zebra 3 and Hive 2, plus wavetable packs and multisamples for Elektron Tonverk.</p>
+    <p class="lede">Browser tools for u-he Zebra 3, Hive 2, Bitwig Studio, and Elektron Tonverk — plus wavetable packs and free multisamples.</p>
   </section>
 
   {bioLine && <p class="voice hello">{bioLine}</p>}
@@ -103,10 +107,22 @@ const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($
 
   <section class="block" aria-labelledby="h-packs">
     <h2 id="h-packs">Packs</h2>
-    <ul class="packlist">{packs.map((p) => (
+    <ul class="packlist">{packs.map((p) => {
+      const meta = packMeta[p.slug] || { isNew: false, pills: [] };
+      return (
       <li><a href={`/packs/${p.slug}/`} class="pl-cover"><Cover p={p} size="sm" /></a>
-        <div><a class="pl-title" href={`/packs/${p.slug}/`}>{p.title}</a><p>{p.subtitle}</p></div>
-        <a class="pl-cta" href={`/packs/${p.slug}/`}>{packCtaLabel(p)}</a></li>))}
+        <div class="pl-body">
+          <div class="pl-meta">
+            {p.platform && <span class="pl-platform">{p.platform}</span>}
+            {meta.isNew && <span class="pl-pill solid">New</span>}
+            {meta.pills.map((pill) => <span class="pl-pill">{pill}</span>)}
+          </div>
+          <a class="pl-title" href={`/packs/${p.slug}/`}>{p.title}</a>
+          <p>{p.subtitle}</p>
+        </div>
+        <a class="pl-cta" href={`/packs/${p.slug}/`}>{packCtaLabel(p)}</a></li>
+      );
+    })}
     </ul>
   </section>
 
@@ -192,6 +208,42 @@ const packCtaLabel = (p) => (p.slug === 'zebra3-themes-vol1' ? 'Preview & buy ($
       grid-template-columns: 1fr;
     }
   }
+  .pl-body { min-width: 0; }
+  .pl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0;
+  }
+  .pl-platform {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 0.15rem;
+  }
+  .pl-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .pl-pill.solid {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .pl-body p { margin-top: 0; }
   .freelist li { grid-template-columns: minmax(0, 1fr) auto; }
   .freelist a.fg-get {
     display: inline-flex;

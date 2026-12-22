@@ -4,7 +4,7 @@
 
 import { parseZebraCurve, sampleSegments } from './svg.js';
 import {
-  FRAME_SIZE, UHM_SAMPLES, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
+  FRAME_SIZE, UHM_SAMPLES, ZEBRA_WAV_DEMOS, buildBatchExportZip, buildDemoZebraWavFrames,
   encodeBitwigWt, encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra,
   fft, framesToUhm, parseWavToFrames, parseWtToFrames, processWavetableFrames,
   resampleFrameCount, uhmFrameToZebraSvg,
@@ -99,12 +99,20 @@ export function mountWavetableBridge(app) {
     scrubbingAudio: false,
     scrubOsc: null,
     scrubGain: null,
+
+    // Batch queue (active when 2+ files are dropped/loaded)
+    batchItems: [],
+    activeBatchIdx: 0,
   };
 
   const wtCanvas = q('[data-wt-canvas]');
   const wtDrop = q('[data-wt-drop]');
   const wtSourceBadge = q('[data-wt-source-badge]');
   const wtStatus = q('[data-wt-status]');
+  const wtBatchBar = q('[data-wt-batch-bar]');
+  const wtBatchTitle = q('[data-wt-batch-title]');
+  const wtBatchChips = q('[data-wt-batch-chips]');
+  const wtBatchZipBtn = q('[data-wt-batch-zip]');
   const wtFrameInput = q('[data-wt-frame]');
   const wtFrameOut = q('[data-wt-frame-out]');
   const wtBitwigBadge = q('[data-wt-bitwig-badge]');
@@ -554,41 +562,139 @@ export function mountWavetableBridge(app) {
     return false;
   }
 
-  async function loadWavetableFile(file) {
-    if (!file) return;
-    stopOscAudition();
+  async function decodeSingleFile(file) {
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'Wavetable';
-    try {
-      if (/\.wt$/i.test(file.name)) {
-        const parsed = parseWtToFrames(await file.arrayBuffer());
-        wtState.rawFrames = parsed.frames;
-        wtState.sourceName = baseName;
-        wtState.sourceKind = 'Bitwig .wt';
-        recomputeWavetable();
-        if (wtStatus) wtStatus.textContent = `Loaded Bitwig .wt "${file.name}" (${parsed.numFrames} frames × ${parsed.frameSize} samples).`;
-        return;
+    if (/\.wt$/i.test(file.name)) {
+      const parsed = parseWtToFrames(await file.arrayBuffer());
+      return {
+        name: baseName,
+        kind: 'Bitwig .wt',
+        rawFrames: parsed.frames,
+        summary: `Loaded Bitwig .wt "${file.name}" (${parsed.numFrames} frames × ${parsed.frameSize} samples).`,
+      };
+    }
+    if (/\.wav$/i.test(file.name)) {
+      const hintMatch = file.name.match(/_wt(\d+)/i);
+      const hintSize = hintMatch ? Number(hintMatch[1]) : FRAME_SIZE;
+      const parsed = parseWavToFrames(await file.arrayBuffer(), { frameSize: hintSize });
+      return {
+        name: baseName,
+        kind: 'WAV wavetable',
+        rawFrames: parsed.frames,
+        summary: `Loaded "${file.name}" (${parsed.numFrames} frames × ${parsed.frameSize} samples, ${parsed.sampleRate} Hz).`,
+      };
+    }
+    const text = await file.text();
+    if (/u-he Bezier Curve|<svg|<path|\bPX\s+XY\s*=/i.test(text)) {
+      const { segments } = parseZebraCurve(text);
+      if (segments.length) {
+        return {
+          name: baseName,
+          kind: 'Zebra 3 spline',
+          rawFrames: [sampleSegments(segments, FRAME_SIZE, { mode: 'osc' })],
+          text,
+          summary: `Loaded Zebra 3 spline "${file.name}" (${segments.length} Bézier segments).`,
+        };
       }
-      if (/\.wav$/i.test(file.name)) {
-        const hintMatch = file.name.match(/_wt(\d+)/i);
-        const hintSize = hintMatch ? Number(hintMatch[1]) : FRAME_SIZE;
-        const parsed = parseWavToFrames(await file.arrayBuffer(), { frameSize: hintSize });
-        wtState.rawFrames = parsed.frames;
-        wtState.sourceName = baseName;
-        wtState.sourceKind = 'WAV wavetable';
-        recomputeWavetable();
-        if (wtStatus) wtStatus.textContent = `Loaded "${file.name}" (${parsed.numFrames} frames × ${parsed.frameSize} samples, ${parsed.sampleRate} Hz).`;
-        return;
+    }
+    if (/\b(Wave|Spectrum|Phase|NumFrames)\b/i.test(text)) {
+      const ev = evaluateUhmScript(text);
+      if (ev.frames.length) {
+        return {
+          name: ev.info || baseName,
+          kind: 'Hive 2 .uhm',
+          rawFrames: ev.frames,
+          text,
+          summary: `Loaded .uhm "${file.name}" (${ev.frames.length} frames).`,
+        };
       }
-      const text = await file.text();
-      if (wtPasteBox) wtPasteBox.value = text;
-      loadTextInput(text, baseName);
-    } catch (err) {
-      if (wtStatus) wtStatus.textContent = err?.message || `Could not read "${file.name}".`;
+    }
+    throw new Error(`Could not recognize "${file.name}" as a wavetable or spline.`);
+  }
+
+  function renderBatchBar() {
+    if (!wtBatchBar) return;
+    if (wtState.batchItems.length < 2) {
+      wtBatchBar.hidden = true;
+      wtBatchChips?.replaceChildren();
+      return;
+    }
+    wtBatchBar.hidden = false;
+    if (wtBatchTitle) {
+      wtBatchTitle.textContent = `Batch queue · ${wtState.batchItems.length} wavetables ready`;
+    }
+    if (wtBatchChips) {
+      wtBatchChips.replaceChildren(...wtState.batchItems.map((item, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sp-btn';
+        btn.setAttribute('aria-pressed', String(idx === wtState.activeBatchIdx));
+        btn.textContent = `${item.name} (${item.rawFrames.length}f)`;
+        btn.addEventListener('click', () => {
+          wtState.activeBatchIdx = idx;
+          wtState.rawFrames = item.rawFrames;
+          wtState.sourceName = item.name;
+          wtState.sourceKind = item.kind;
+          if (item.text && wtPasteBox) wtPasteBox.value = item.text;
+          recomputeWavetable();
+          renderBatchBar();
+        });
+        return btn;
+      }));
+    }
+  }
+
+  async function loadWavetableFiles(fileList) {
+    const files = [...(fileList || [])].filter(Boolean);
+    if (!files.length) return;
+    stopOscAudition();
+    if (files.length === 1) {
+      wtState.batchItems = [];
+      wtState.activeBatchIdx = 0;
+      renderBatchBar();
+      try {
+        const item = await decodeSingleFile(files[0]);
+        wtState.rawFrames = item.rawFrames;
+        wtState.sourceName = item.name;
+        wtState.sourceKind = item.kind;
+        if (item.text && wtPasteBox) wtPasteBox.value = item.text;
+        recomputeWavetable();
+        if (wtStatus) wtStatus.textContent = item.summary;
+      } catch (err) {
+        if (wtStatus) wtStatus.textContent = err?.message || `Could not read "${files[0].name}".`;
+      }
+      return;
+    }
+
+    // Multi-file batch mode
+    const loaded = [];
+    let skipped = 0;
+    for (const f of files) {
+      try {
+        loaded.push(await decodeSingleFile(f));
+      } catch {
+        skipped += 1;
+      }
+    }
+    if (!loaded.length) {
+      if (wtStatus) wtStatus.textContent = 'None of those files could be parsed as wavetables.';
+      return;
+    }
+    wtState.batchItems = loaded;
+    wtState.activeBatchIdx = 0;
+    wtState.rawFrames = loaded[0].rawFrames;
+    wtState.sourceName = loaded[0].name;
+    wtState.sourceKind = loaded[0].kind;
+    recomputeWavetable();
+    renderBatchBar();
+    if (wtStatus) {
+      const skipNote = skipped ? ` (${skipped} skipped)` : '';
+      wtStatus.textContent = `Loaded ${loaded.length} wavetables into Batch queue${skipNote}. Click Download Batch .zip when ready.`;
     }
   }
 
   q('[data-wt-file]')?.addEventListener('change', (e) => {
-    loadWavetableFile(e.target.files?.[0]);
+    loadWavetableFiles(e.target.files);
     e.target.value = '';
   });
   wtDrop?.addEventListener('dragover', (e) => { e.preventDefault(); wtDrop.classList.add('is-over'); });
@@ -596,7 +702,35 @@ export function mountWavetableBridge(app) {
   wtDrop?.addEventListener('drop', (e) => {
     e.preventDefault();
     wtDrop.classList.remove('is-over');
-    loadWavetableFile(e.dataTransfer?.files?.[0]);
+    loadWavetableFiles(e.dataTransfer?.files);
+  });
+
+  q('[data-wt-batch-clear]')?.addEventListener('click', () => {
+    wtState.batchItems = [];
+    wtState.activeBatchIdx = 0;
+    renderBatchBar();
+    if (wtStatus) wtStatus.textContent = 'Cleared batch queue.';
+  });
+
+  wtBatchZipBtn?.addEventListener('click', async () => {
+    if (wtState.batchItems.length < 2) return;
+    wtBatchZipBtn.disabled = true;
+    if (wtStatus) wtStatus.textContent = `Converting ${wtState.batchItems.length} wavetables into Tonverk .wav, Bitwig .wt & Hive 2 .uhm...`;
+    try {
+      const res = await buildBatchExportZip(wtState.batchItems, {
+        removeDcNormalize: wtState.removeDcNormalize,
+        phaseAlign: wtState.phaseAlign,
+        pingPong: wtState.pingPong,
+        harmonics: wtState.harmonics,
+        keyframes: wtState.uhmKeyframes,
+      });
+      downloadBytes(res.filename, res.zip, 'application/zip');
+      if (wtStatus) wtStatus.textContent = `Downloaded ${res.filename} (${res.count} wavetables × Tonverk .wav, Bitwig .wt & Hive 2 .uhm).`;
+    } catch (err) {
+      if (wtStatus) wtStatus.textContent = err?.message || 'Could not export batch ZIP.';
+    } finally {
+      wtBatchZipBtn.disabled = false;
+    }
   });
 
   q('[data-wt-paste-btn]')?.addEventListener('click', async () => {

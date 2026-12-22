@@ -18,8 +18,8 @@ import { encodeWavetableWav } from './dsp.js';
 import {
   MODIFIER_CONTROLS, MODIFIER_DEFAULTS, PAINTER_HARMONICS,
   appendModifiersToScript, applyModifiersFast, buildHybridMorphScript,
-  buildPaintedScript, harmonicMacro, hasActiveModifiers, normalizeModifiers,
-  renderPaintedFramesFast,
+  buildPaintedScript, buildVariationPackZip, harmonicMacro, hasActiveModifiers,
+  normalizeModifiers, renderPaintedFramesFast,
 } from './sculpt.js';
 import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
@@ -72,7 +72,8 @@ export function mount(root) {
     if (!status) return;
     if (!memberLink) { status.textContent = text; return; }
     const link = document.createElement('a');
-    link.href = '/members/';
+    const back = typeof location !== 'undefined' ? `${location.pathname}${location.search || ''}` : '';
+    link.href = /^\/(?!\/)/.test(back) ? `/members/?return=${encodeURIComponent(back)}` : '/members/';
     link.textContent = 'Members page';
     status.replaceChildren(document.createTextNode(`${text} `), link);
   };
@@ -996,7 +997,11 @@ export function mount(root) {
     fn();
     renderScriptBox();
   }
-  exportLimit.ready.then(() => renderScriptBox());
+  const memberPill = $('[data-member-pill]');
+  exportLimit.ready.then(() => {
+    renderScriptBox();
+    if (memberPill) memberPill.hidden = !exportLimit.isMember();
+  });
 
   downloadBtn.addEventListener('click', () => gatedExport(() => {
     const blob = new Blob([currentScript], { type: 'text/plain;charset=utf-8' });
@@ -1041,6 +1046,35 @@ export function mount(root) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     say(`Downloaded ${a.download} (${wtFrames.length}f native Bitwig .wt)`);
+  }));
+  const downloadPackBtn = $('[data-download-pack]');
+  downloadPackBtn?.addEventListener('click', () => gatedExport(async () => {
+    if (!frames.length) return;
+    downloadPackBtn.disabled = true;
+    say('Building 6-variation pack (.zip) for Tonverk, Bitwig & Hive 2...');
+    try {
+      const title = custom ? custom.title : `${modeName(params.mode)} seed ${params.seed}`;
+      const pack = await buildVariationPackZip({
+        baseFrames: baseFrames.length ? baseFrames : frames,
+        baseScript: baseScript || currentScript,
+        name: title,
+        currentMods: mods,
+      });
+      const blob = new Blob([pack.zip], { type: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = pack.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      say(`Downloaded ${pack.filename} (6 variations × Tonverk .wav, Bitwig .wt & Hive 2 .uhm)`);
+    } catch (err) {
+      say(err?.message || 'Could not build variation pack.');
+    } finally {
+      downloadPackBtn.disabled = false;
+    }
   }));
   for (const sendBtn of root.querySelectorAll('[data-send-bridge]')) {
     sendBtn.addEventListener('click', async () => {

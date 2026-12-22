@@ -6,11 +6,12 @@ import {
 } from './svg.js';
 import { MSEG_STARTERS, euclideanPattern, extractAudioEnvelope, generateMseg } from './mseg.js';
 import {
-  FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildDemoZebraWavFrames,
-  encodeBitwigWt, encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra, framesToUhm,
-  parseWavToFrames, parseWtToFrames, processWavetableFrames, resampleFrameCount,
-  uhmFrameToZebraSvg, zebraSvgToUhm,
+  FRAME_SIZE, UHM_SAMPLES, ZEBRA_SVG_EXAMPLE, ZEBRA_WAV_DEMOS, buildBatchExportZip,
+  buildDemoZebraWavFrames, encodeBitwigWt, encodeWav32Float, evaluateUhmScript,
+  extractKeyframesForZebra, framesToUhm, parseWavToFrames, parseWtToFrames,
+  processWavetableFrames, resampleFrameCount, uhmFrameToZebraSvg, zebraSvgToUhm,
 } from './uhm-bridge.js';
+import { listZip } from '../zebra-theme/zip.js';
 
 // Real CopySVG captured directly from u-he Zebra 3's MSEG editor.
 const REAL_ZEBRA3_MSEG_SVG = `<?xml version="1.0" encoding="utf-8"?>
@@ -257,4 +258,25 @@ test('processWavetableFrames supports DC removal, fundamental phase alignment, a
   });
   // [0, 1, 2] -> [0, 1, 2, 1] (4 frames, seamless loop without duplicating endpoints)
   assert.equal(mirrored.length, 4);
+});
+
+test('buildBatchExportZip batch-converts multiple tables with prep toggles into Tonverk + Bitwig + Hive 2 ZIP', async () => {
+  const items = [
+    { name: 'Saw to Bell', rawFrames: buildDemoZebraWavFrames('saw-folded-bell').slice(0, 16) },
+    { name: 'Cosine Vocal', rawFrames: buildDemoZebraWavFrames('cosine-vocal-sweep').slice(0, 16) },
+  ];
+  const res = await buildBatchExportZip(items, {
+    removeDcNormalize: true,
+    phaseAlign: true,
+    pingPong: true,
+    harmonics: 20,
+    keyframes: 4,
+  });
+  assert.equal(res.count, 2);
+  assert.equal(res.fileCount, 7); // 2 * 3 formats + README.txt
+  const names = listZip(res.zip).map((e) => e.name);
+  assert.equal(names.filter((n) => n.includes('/Tonverk/') && n.endsWith('-64f.wav')).length, 2);
+  assert.equal(names.filter((n) => n.includes('/Bitwig/') && n.endsWith('-30f.wt')).length, 2, '16f ping-pong -> 30f Bitwig .wt');
+  assert.equal(names.filter((n) => n.includes('/Hive2/') && n.endsWith('.uhm')).length, 2);
+  assert.ok(names.includes('wavetable-batch/README.txt'));
 });

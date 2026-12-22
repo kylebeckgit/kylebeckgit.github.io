@@ -6,6 +6,7 @@ import {
   fitWaveformToBezier, parseZebraCurve, sampleSegments,
   serializeUheBezier, serializeZebraSvg, waveformMatchPercent,
 } from './svg.js';
+import { zipFiles } from '../zebra-theme/zip.js';
 
 export const FRAME_SIZE = 2048;
 
@@ -990,4 +991,91 @@ export function processWavetableFrames(frames, {
     list = mirrored;
   }
   return list;
+}
+
+function batchSlug(text, fallback = 'wavetable') {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 44) || fallback;
+}
+
+/**
+ * Batch-convert an array of `{ name, rawFrames }` wavetables using the chosen prep toggles
+ * into a single organized .zip containing:
+ *   - Tonverk/<name>-64f.wav (64f x 2048, 48 kHz mono 32-bit float)
+ *   - Bitwig/<name>-<N>f.wt  (native float32 .wt preserving exact frame count)
+ *   - Hive2/<name>.uhm       (strict morphing .uhm script)
+ *   - README.txt
+ */
+export async function buildBatchExportZip(items, {
+  removeDcNormalize = true,
+  phaseAlign = false,
+  pingPong = false,
+  harmonics = 28,
+  keyframes = 8,
+} = {}) {
+  if (!Array.isArray(items) || !items.length) {
+    throw new Error('No wavetables in batch to export.');
+  }
+  const enc = new TextEncoder();
+  const files = [];
+  const usedSlugs = new Map();
+  const manifest = [];
+
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const item = items[idx];
+    if (!item?.rawFrames?.length) continue;
+    const processed = processWavetableFrames(item.rawFrames, {
+      removeDcNormalize,
+      phaseAlign,
+      pingPong,
+    });
+    const base = batchSlug(item.name, `table-${idx + 1}`);
+    const seen = usedSlugs.get(base) || 0;
+    usedSlugs.set(base, seen + 1);
+    const stem = seen ? `${base}-${seen + 1}` : base;
+
+    const tvFrames = resampleFrameCount(processed, 64);
+    const wavBytes = encodeWav32Float(tvFrames, 48000);
+    const bwFrames = processed.length > 512 ? resampleFrameCount(processed, 256) : processed;
+    const wtBytes = encodeBitwigWt(bwFrames);
+    const uhm = framesToUhm(processed, {
+      keyframes,
+      harmonics,
+      numFrames: processed.length === 1 ? 1 : 64,
+      name: item.name || stem,
+    });
+
+    files.push({ name: `wavetable-batch/Tonverk/${stem}-64f.wav`, data: wavBytes });
+    files.push({ name: `wavetable-batch/Bitwig/${stem}-${bwFrames.length}f.wt`, data: wtBytes });
+    files.push({ name: `wavetable-batch/Hive2/${stem}.uhm`, data: enc.encode(uhm.script) });
+    manifest.push(`  - ${stem}: ${processed.length}f source -> Tonverk 64f .wav, Bitwig ${bwFrames.length}f .wt, Hive 2 .uhm`);
+  }
+
+  if (!files.length) throw new Error('No valid wavetable frames in batch.');
+  const flags = [
+    removeDcNormalize ? 'DC-clean + normalized' : 'raw gain',
+    phaseAlign ? 'phase-aligned' : 'original phase',
+    pingPong ? 'ping-pong mirrored' : 'one-way',
+  ].join(', ');
+  const readme = [
+    `Wavetable Bridge Batch Export (${manifest.length} wavetables)`,
+    `Generated with kyle-beck.com/tools/wavetable-bridge/`,
+    `Prep settings: ${flags}`,
+    '',
+    'Included tables:',
+    ...manifest,
+    '',
+  ].join('\n');
+  files.push({ name: 'wavetable-batch/README.txt', data: enc.encode(readme) });
+
+  const zip = await zipFiles(files);
+  return {
+    zip,
+    filename: `wavetable-batch-${manifest.length}tables.zip`,
+    count: manifest.length,
+    fileCount: files.length,
+  };
 }

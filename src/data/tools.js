@@ -23,7 +23,7 @@ export const tools = [
     href: '/tools/wavetable-bridge/',
     title: 'Wavetable Bridge',
     badge: 'Tonverk · Bitwig · Hive 2 · Zebra 3',
-    kind: 'wavetable',
+    kind: 'bridge',
     isNew: true,
     publicHome: true,
     description: 'Drop any wavetable, scrub it live in 3D, clean up phase or loops, and export native Tonverk .wav, Bitwig .wt, Hive 2 .uhm, and Zebra 3 OSC splines.',

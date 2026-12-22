@@ -2,8 +2,9 @@
 // (Wavefold, Spectral tilt, Sub lock, Grit) emitting 100% valid native Hive 2 .uhm commands.
 // Pure, deterministic, zero DOM.
 
-import { frameSpectrum, fromSpectrum } from './dsp.js';
-import { framesToUhm } from '../spline-studio/uhm-bridge.js';
+import { encodeWavetableWav, frameSpectrum, fromSpectrum } from './dsp.js';
+import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
+import { zipFiles } from '../zebra-theme/zip.js';
 
 export const PAINTER_HARMONICS = 32;
 export const MAX_LINE = 760;
@@ -464,4 +465,87 @@ export function buildHybridMorphScript(framesA, framesB, {
     name,
   });
   return { script: res.script, frames: morphed, match: res.match };
+}
+
+export const VARIATION_PRESETS = [
+  { slug: '01-clean', label: 'Clean', mods: {} },
+  { slug: '02-folded', label: 'West Coast Fold', mods: { fold: 0.62, tilt: 0.15 } },
+  { slug: '03-laser-dispersed', label: 'Laser Dispersed', mods: { disperse: 0.78, tilt: 0.2 } },
+  { slug: '04-vowel-sweep', label: 'Vowel Sweep', mods: { comb: -0.82, sub: 0.25 } },
+  { slug: '05-bronze-body', label: 'Bronze Body', mods: { body: 'bronze-plate', disperse: 0.35 } },
+  { slug: '06-sub-locked', label: 'Sub-Locked Grit', mods: { sub: 0.65, grit: 0.42, fold: 0.3 } },
+];
+
+function safeSlug(text, fallback = 'wavetable') {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || fallback;
+}
+
+/**
+ * Build a ready-to-drop 6-variation wavetable pack ZIP from the current sound:
+ *   - Tonverk/ : 6 x 64-frame, 48 kHz mono 32-bit float .wav
+ *   - Bitwig/  : 6 x native float32 .wt (preserving exact frame count)
+ *   - Hive2/   : 6 x strict native .uhm scripts
+ *   - README.txt
+ */
+export async function buildVariationPackZip({
+  baseFrames,
+  baseScript,
+  name = 'Wavetable',
+  currentMods = MODIFIER_DEFAULTS,
+} = {}) {
+  if (!baseFrames?.length || !baseScript) {
+    throw new Error('No wavetable loaded to package.');
+  }
+  const stem = safeSlug(name, 'wavetable');
+  const enc = new TextEncoder();
+  const files = [];
+  const active = normalizeModifiers(currentMods);
+  const hasCurrent = hasActiveModifiers(active);
+
+  // If the user already dialed in custom modifiers, bake them into the starting base first
+  const rootFrames = hasCurrent ? applyModifiersFast(baseFrames, active) : baseFrames;
+  const rootScript = hasCurrent ? appendModifiersToScript(baseScript, active) : baseScript;
+  const bwCount = Math.min(512, rootFrames.length);
+
+  for (const preset of VARIATION_PRESETS) {
+    const vFrames = applyModifiersFast(rootFrames, preset.mods);
+    const vScript = appendModifiersToScript(rootScript, preset.mods);
+    const fileStem = `${stem}-${preset.slug}`;
+
+    const tvFrames = resampleFrameCount(vFrames, 64);
+    const wavBytes = encodeWavetableWav(tvFrames, 48000);
+    const bwFrames = vFrames.length > 512 ? resampleFrameCount(vFrames, 256) : vFrames;
+    const wtBytes = encodeBitwigWt(bwFrames);
+
+    files.push({ name: `${stem}-pack/Tonverk/${fileStem}-64f.wav`, data: wavBytes });
+    files.push({ name: `${stem}-pack/Bitwig/${fileStem}-${bwFrames.length}f.wt`, data: wtBytes });
+    files.push({ name: `${stem}-pack/Hive2/${fileStem}.uhm`, data: enc.encode(vScript) });
+  }
+
+  const readme = [
+    `${name} - 6-Variation Wavetable Pack`,
+    `Generated with kyle-beck.com/tools/uhm-generator/`,
+    '',
+    'Folders:',
+    `  Tonverk/  64-frame x 2048, 48 kHz mono 32-bit float .wav (Wavefinder / Waveswarmer)`,
+    `  Bitwig/   ${bwCount}-frame x 2048, native float32 .wt (Polymer, Poly Grid, Wavetable LFO)`,
+    `  Hive2/    Native .uhm scripts (copy into u-he Hive 2 Wavetables folder)`,
+    '',
+    'Variations included:',
+    ...VARIATION_PRESETS.map((p) => `  - ${p.slug}: ${p.label}`),
+    '',
+  ].join('\n');
+  files.push({ name: `${stem}-pack/README.txt`, data: enc.encode(readme) });
+
+  const zip = await zipFiles(files);
+  return {
+    zip,
+    filename: `${stem}-variation-pack.zip`,
+    fileCount: files.length,
+    variationCount: VARIATION_PRESETS.length,
+  };
 }

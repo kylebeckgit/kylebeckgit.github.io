@@ -18,6 +18,15 @@
   border-bottom: 1px solid var(--line); background: var(--bg);
 }
 #uhm-app .uhm-head-title { font-weight: 650; font-size: .95rem; }
+#uhm-app .uhm-member-pill {
+  display: inline-flex; align-items: center;
+  padding: .12rem .5rem; border-radius: 999px;
+  font-size: .75rem; font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+#uhm-app .uhm-member-pill[hidden] { display: none; }
 #uhm-app .uhm-head-link {
   border: 0; background: transparent; padding: .2rem 0;
   color: var(--accent); font-family: var(--body); font-size: .88rem; font-weight: 600;

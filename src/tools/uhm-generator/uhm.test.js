@@ -14,10 +14,11 @@ import {
 import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
 import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
 import {
-  BODY_IMPRINTS, PAINTER_HARMONICS, appendModifiersToScript, applyModifiersFast,
-  buildHybridMorphScript, buildPaintedScript, harmonicMacro, hasActiveModifiers,
-  normalizeModifiers, renderPaintedFramesFast,
+  BODY_IMPRINTS, PAINTER_HARMONICS, VARIATION_PRESETS, appendModifiersToScript,
+  applyModifiersFast, buildHybridMorphScript, buildPaintedScript, buildVariationPackZip,
+  harmonicMacro, hasActiveModifiers, normalizeModifiers, renderPaintedFramesFast,
 } from './sculpt.js';
+import { listZip } from '../zebra-theme/zip.js';
 import { packHandoffFrames, unpackHandoffFrames } from '../wavetable-shared/handoff.js';
 import { framesToUhm } from '../spline-studio/uhm-bridge.js';
 
@@ -554,4 +555,20 @@ test('Phase Dispersion, Vowel Formant, Comb Phaser, and Spectral Hybrid Morph A-
     }
   }
   assert.ok(maxErr < 1e-6, `applyModifiersFast must match .uhm AST output, maxErr=${maxErr}`);
+});
+
+test('buildVariationPackZip bundles 6 variations into Tonverk .wav, Bitwig .wt, Hive 2 .uhm, and README.txt', async () => {
+  const p = { ...DEFAULTS, mode: 'harmonic-morph', frames: 16 };
+  const baseFrames = renderFrames(p);
+  const baseScript = generateScript(p);
+  const pack = await buildVariationPackZip({ baseFrames, baseScript, name: 'Warm Saw' });
+  assert.equal(pack.variationCount, VARIATION_PRESETS.length);
+  assert.equal(pack.fileCount, VARIATION_PRESETS.length * 3 + 1);
+  assert.match(pack.filename, /^warm-saw-variation-pack\.zip$/);
+  const entries = listZip(pack.zip).map((e) => e.name);
+  assert.equal(entries.length, VARIATION_PRESETS.length * 3 + 1);
+  assert.equal(entries.filter((n) => n.includes('/Tonverk/') && n.endsWith('-64f.wav')).length, 6);
+  assert.equal(entries.filter((n) => n.includes('/Bitwig/') && n.endsWith('.wt')).length, 6);
+  assert.equal(entries.filter((n) => n.includes('/Hive2/') && n.endsWith('.uhm')).length, 6);
+  assert.ok(entries.some((n) => n.endsWith('/README.txt')));
 });

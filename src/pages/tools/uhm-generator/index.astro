@@ -17,6 +17,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
   <div id="uhm-app" class="uhm-panel" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="uhm-head">
       <span class="uhm-head-title">Wavetable generator</span>
+      <span class="uhm-member-pill" data-member-pill hidden>Member</span>
       <button type="button" class="uhm-head-link" data-send-bridge>Open in Wavetable Bridge →</button>
       <span class="uhm-status" data-status role="status" aria-live="polite"></span>
     </div>
@@ -69,7 +70,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           <h2 id="uhm-ai-h" class="uhm-h">Describe a wavetable</h2>
           <span class="uhm-ai-tag">Multi-technique .uhm</span>
         </div>
-        <p class="uhm-note uhm-ai-lede">Try a multi-technique example below, or describe your own sound. <a href="/members/">Members</a> unlock custom AI multi-technique generation and unlimited exports.</p>
+        <p class="uhm-note uhm-ai-lede">Try a multi-technique example below, or describe your own sound. <a href="/members/?return=%2Ftools%2Fuhm-generator%2F">Members</a> unlock custom AI multi-technique generation and unlimited exports.</p>
         <div class="uhm-ai-row">
           <label class="visually-hidden" for="uhm-ai-prompt">Describe the wavetable you want</label>
           <textarea id="uhm-ai-prompt" data-ai-prompt rows="2" placeholder="Describe a wavetable, e.g. glassy FM bell melting into a warm vocal formant pad..."></textarea>
@@ -87,7 +88,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           <h2 class="uhm-h">Generate source &rarr; resynthesize wavetable</h2>
           <span class="asrc-badge">Lyria 4 + local audio</span>
         </div>
-        <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz texture with Google Lyria 4 (<a href="/members/">members</a>) and scrub slices into morphing Hive 2 .uhm scripts and 48 kHz Tonverk WAVs.</p>
+        <p class="asrc-note">Drop any wav, mp3, or aiff for free (analyzed in this browser, never uploaded), or generate a 45s 48 kHz texture with Google Lyria 4 (<a href="/members/?return=%2Ftools%2Fuhm-generator%2F">members</a>) and scrub slices into morphing Hive 2 .uhm scripts, 48 kHz Tonverk WAVs, and native Bitwig .wt files.</p>
         <div class="asrc-inputs">
           <label class="visually-hidden" for="uhm-asrc-prompt">Describe a sound texture to generate with Lyria 4</label>
           <textarea id="uhm-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe an evolving sound source, e.g. sustained bowed cello harmonic slowly morphing into glass choir..."></textarea>
@@ -293,6 +294,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <button type="button" class="btn" data-copy>Copy .uhm</button>
         <button type="button" class="btn" data-download-wav title="Export clean 64-frame, 48 kHz mono 32-bit float WAV for Elektron Tonverk">Tonverk .wav (64f)</button>
         <button type="button" class="btn" data-download-wt title="Export native Bitwig Studio .wt binary wavetable (2048 samples/frame, float32)">Bitwig .wt</button>
+        <button type="button" class="btn" data-download-pack title="Download a 6-variation pack (.zip) containing Tonverk .wav, Bitwig .wt, and Hive 2 .uhm folders">Variation pack (.zip)</button>
         <button type="button" class="btn solid" data-download>Download .uhm</button>
         <button type="button" class="btn" data-send-bridge>Open in Wavetable Bridge →</button>
       </div>

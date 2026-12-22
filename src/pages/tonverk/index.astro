@@ -15,13 +15,25 @@ const demoReady = isPolarCheckoutUrl(data.demo.polarCheckoutUrl);
 const loadPolarEmbed = demoReady || polarReady.length > 0;
 ---
 <Base title="Tonverk" path="/tonverk/" description="Multisample instruments and wavetables for the Elektron Tonverk, by Kyle Beck.">
+  <p class="eyebrow">Elektron Tonverk</p>
   <h1>Tonverk</h1>
   <p class="lede">Instruments and wavetables for the Elektron Tonverk. The instruments are free, or pay what you want.</p>
 
-  <section class="block" aria-labelledby="h-chordspeak">
-    <h2 id="h-chordspeak">{data.demo.title}</h2>
-    <p class="pitch">{data.demo.pitch}</p>
-    <p class="note"><a href={data.demo.packUrl}>What's inside the pack</a></p>
+  <section class="tv-feature" aria-labelledby="h-chordspeak">
+    <div class="tv-feature-card">
+      <div class="tv-meta">
+        <span class="tv-platform">Wavetable pack</span>
+        <span class="tv-pill solid">$12</span>
+        <span class="tv-pill">64 wavetables</span>
+        <span class="tv-pill">Serum · Vital · Bitwig</span>
+      </div>
+      <h2 id="h-chordspeak">{data.demo.title}</h2>
+      <p class="pitch">{data.demo.pitch}</p>
+      <div class="tv-feature-actions">
+        <a class="buy" href={data.demo.packUrl}>Preview &amp; buy ($12)</a>
+        <a class="sec-link" href={data.demo.packUrl}>What's inside the pack</a>
+      </div>
+    </div>
     {demoReady && (
       <div class="sampler demo-slot">
         <div>
@@ -38,17 +50,25 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
     <p class="note">{data.pricingNote}</p>
     {groups.map((g) => (
       <div class="inst-group">
-        <div class="sechead"><h3>{g.name}</h3></div>
-        <ul class="list inst-list">
+        <div class="sechead">
+          <h3>{g.name}</h3>
+          <span class="inst-count">{g.items.length} {g.items.length === 1 ? 'instrument' : 'instruments'}</span>
+        </div>
+        <ul class="inst-grid">
           {g.items.map((i) => {
             const polar = isPolarCheckoutUrl(i.polarCheckoutUrl);
             return (
-              <li>
+              <li class="inst-card">
+                <div class="tv-meta">
+                  <span class="tv-platform">{g.name}</span>
+                  <span class="tv-pill solid">Free</span>
+                  <span class="tv-pill">Pay what you want</span>
+                </div>
                 <h3 id={instrumentAnchorId(i.name)}>{i.name}</h3>
                 <p>{i.description}</p>
                 {polar && (
-                  <div class="buyrow inst-buy">
-                    <a class="buy" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
+                  <div class="inst-foot">
+                    <a class="buy inst-btn" href={i.polarCheckoutUrl} data-polar-checkout data-polar-checkout-theme="light">Get on Polar</a>
                   </div>
                 )}
               </li>
@@ -63,9 +83,113 @@ const loadPolarEmbed = demoReady || polarReady.length > 0;
 </Base>
 
 <style>
+  .tv-feature { margin-top: 2rem; }
+  .tv-feature-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1.5rem 1.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .tv-feature-card h2 {
+    font-size: 1.65rem;
+    margin: 0.1rem 0 0;
+  }
+  .tv-feature-card .pitch {
+    margin: 0;
+    color: var(--muted);
+    max-width: 44rem;
+  }
+  .tv-feature-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin-top: 0.6rem;
+  }
+  .tv-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .tv-platform {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 0.1rem;
+  }
+  .tv-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .tv-pill.solid {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
   .demo-slot { margin-top: 1.25rem; }
-  .inst-group { margin-top: 2rem; }
-  .inst-group .sechead { margin-bottom: .25rem; }
-  .inst-list h3 { font-size: 1.15rem; margin: 0; }
-  .inst-buy { margin: .7rem 0 0; margin-bottom: 0; }
+  .inst-group { margin-top: 2.25rem; }
+  .inst-group .sechead { margin-bottom: 1rem; }
+  .inst-count {
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .inst-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inst-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1.2rem 1.25rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .inst-card h3 {
+    font-size: 1.18rem;
+    margin: 0.1rem 0 0;
+    scroll-margin-top: 2rem;
+  }
+  .inst-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.94rem;
+    line-height: 1.5;
+  }
+  .inst-foot {
+    margin-top: auto;
+    padding-top: 0.75rem;
+    display: flex;
+  }
+  .inst-btn {
+    padding: 0.55rem 1.15rem;
+    font-size: 0.95rem;
+  }
+  @media (max-width: 720px) {
+    .inst-grid {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>

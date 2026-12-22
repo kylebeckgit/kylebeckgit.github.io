@@ -7,7 +7,7 @@ import { aboutInNav } from '../lib/copy.js';
 const font = import.meta.env.PUBLIC_FONT || 'specsheet';
 const { labsInNav = true, title, description = 'Kyle Beck: musician and sound designer. Zebra 3 themes, Tonverk sample packs and browser-based sound design tools.', path = '/', robots, ogImage: ogImageProp, ogImageAlt, ogType = 'website', jsonLd } = Astro.props;
 const full = title ? `${title} | Kyle Beck` : 'Kyle Beck, Musician & Sound Designer';
-const nav = [['/tools/','Tools'],['/packs/','Packs'],['/library/','Library'],...(labsInNav ? [['/labs/','Labs']] : []),...(aboutInNav(copy) ? [['/about/','About']] : []),['/contact/','Contact']];
+const nav = [['/tools/','Tools'],['/packs/','Packs'],['/library/','Library'],...(labsInNav ? [['/labs/','Labs']] : []),['/members/','Members'],...(aboutInNav(copy) ? [['/about/','About']] : []),['/contact/','Contact']];
 const canonical = new URL(path, 'https://kyle-beck.com').href;
 const ogByPath = {
   '/packs/': '/assets/images/og/packs.png',
@@ -15,7 +15,12 @@ const ogByPath = {
   '/tools/': '/assets/images/og/tools.png',
   '/tools/modal-resonator-suite/': '/assets/images/og/modal-resonator-suite.png',
   '/tools/uhm-generator/': '/assets/images/og/uhm-generator.png',
+  '/tools/zebra-spline-studio/': '/assets/images/og/zebra-spline-studio.png',
+  '/tools/wavetable-bridge/': '/assets/images/og/wavetable-bridge.png',
   '/library/': '/assets/images/og/library.png',
+  '/library/tonverk-presets/': '/assets/images/og/tonverk-presets.png',
+  '/labs/': '/assets/images/og/labs.png',
+  '/members/': '/assets/images/og/members.png',
   '/contact/': '/assets/images/og/contact.png',
   '/tonverk/': '/assets/images/og/tonverk.png',
 };

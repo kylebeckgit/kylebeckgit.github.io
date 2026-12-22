@@ -183,7 +183,8 @@ export function mountAudioSourcePanel(root, options = {}) {
       return;
     }
     const link = document.createElement('a');
-    link.href = '/members/';
+    const back = typeof location !== 'undefined' ? `${location.pathname}${location.search || ''}` : '';
+    link.href = /^\/(?!\/)/.test(back) ? `/members/?return=${encodeURIComponent(back)}` : '/members/';
     link.textContent = 'Members page';
     statusEl.replaceChildren(document.createTextNode(`${text} `), link);
   }

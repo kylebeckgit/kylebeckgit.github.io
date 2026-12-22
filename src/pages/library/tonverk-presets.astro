@@ -4,10 +4,146 @@ import data from '../../data/tonverk_presets.json';
 const clean = (n) => n.replace(/^Tonverk Multisample Instrument:\s*/,'');
 ---
 <Base title="Tonverk Presets" path="/library/tonverk-presets/" description="Multisample instruments for the Elektron Tonverk: bass, keys, mallets and percussion.">
-  <p class="eyebrow"><a href="/library/">Library</a></p><h1>Tonverk presets</h1>
+  <p class="eyebrow"><a href="/library/">Library</a></p>
+  <h1>Tonverk presets</h1>
   <p class="lede">Multisample instruments for the Elektron Tonverk. Polar checkout for the nine public instruments is on the <a href="/tonverk/">Tonverk page</a>.</p>
   {data.map((cat) => cat.subcategories.map((s) => (
-    <section aria-label={s.name}><div class="sechead"><h2>{s.name}</h2></div>
-      <ul class="list">{s.items.map((i) => <li>{i.url ? <a href={i.url}><h3>{clean(i.name)}</h3></a> : <h3>{clean(i.name)}</h3>}{i.description && <p>{i.description}</p>}</li>)}</ul>
+    <section aria-label={s.name} class="tp-group">
+      <div class="sechead">
+        <h2>{s.name}</h2>
+        <span class="tp-count">{s.items.length} {s.items.length === 1 ? 'instrument' : 'instruments'}</span>
+      </div>
+      <ul class="tp-grid">{s.items.map((i) => (
+        <li class="tp-card">
+          <div class="tp-meta">
+            <span class="tp-cat">{s.name}</span>
+            {i.url ? <span class="tp-pill solid">Free</span> : <span class="tp-pill">Archive</span>}
+          </div>
+          {i.url ? <a href={i.url}><h3>{clean(i.name)}</h3></a> : <h3>{clean(i.name)}</h3>}
+          {i.description && <p>{i.description}</p>}
+          {i.url && (
+            <div class="tp-foot">
+              <a class="tp-cta" href={i.url}>Get free <span class="tp-arrow" aria-hidden="true">→</span></a>
+            </div>
+          )}
+        </li>
+      ))}</ul>
     </section>)))}
 </Base>
+
+<style>
+  .tp-group { margin-top: 2.5rem; }
+  .tp-group .sechead { margin-bottom: 1rem; }
+  .tp-count {
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .tp-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tp-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1.2rem 1.25rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    transition: border-color 0.14s ease;
+  }
+  .tp-card:hover {
+    border-color: var(--fg);
+  }
+  .tp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .tp-cat {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 0.1rem;
+  }
+  .tp-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .tp-pill.solid {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .tp-card > a {
+    text-decoration: none;
+    align-self: flex-start;
+  }
+  .tp-card > a:hover h3 {
+    text-decoration: underline;
+  }
+  .tp-card h3 {
+    font-size: 1.18rem;
+    margin: 0.1rem 0 0;
+  }
+  .tp-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.94rem;
+    line-height: 1.5;
+  }
+  .tp-foot {
+    margin-top: auto;
+    padding-top: 0.75rem;
+    display: flex;
+  }
+  .tp-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0.55rem 1.05rem;
+    border-radius: 3px;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 0.94rem;
+    transition: background-color 0.14s ease;
+  }
+  .tp-cta:hover {
+    background: var(--accent-hover);
+    text-decoration: none;
+  }
+  .tp-arrow {
+    display: inline-block;
+    transition: transform 0.14s ease;
+  }
+  .tp-cta:hover .tp-arrow {
+    transform: translateX(3px);
+  }
+  @media (max-width: 720px) {
+    .tp-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
