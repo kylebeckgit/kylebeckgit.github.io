@@ -82,32 +82,35 @@
   display: flex; flex-wrap: wrap; align-items: end; gap: .55rem .8rem;
 }
 #uhm-app .uhm-mods {
-  margin-top: .95rem; padding-top: .8rem;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 25%, var(--card));
 }
+#uhm-app .uhm-mods-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem;
+  margin-bottom: .7rem;
+}
+#uhm-app .uhm-mods-head .uhm-h { margin: 0; }
 #uhm-app .uhm-mod-route {
-  display: grid; grid-template-columns: 1fr 1fr; gap: .45rem;
-  margin-bottom: .65rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem;
+  margin-left: auto;
 }
 #uhm-app .uhm-mod-route-field {
-  display: flex; flex-direction: column; gap: .2rem;
-  font-size: .78rem; color: var(--muted); min-width: 0;
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-size: .82rem; color: var(--muted); min-width: 0;
 }
 #uhm-app .uhm-mod-route-field select {
-  max-width: none; width: 100%; font-size: .8rem; padding: 0 .35rem;
+  max-width: 12.5rem; font-size: .82rem; padding: 0 .4rem;
 }
 #uhm-app .uhm-mods .uhm-knobs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem 1.1rem;
 }
-#uhm-app .uhm-mods-head {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: .55rem;
+@media (min-width: 680px) {
+  #uhm-app .uhm-mods .uhm-knobs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-#uhm-app .uhm-mod-body {
-  display: flex; flex-direction: column; gap: .3rem;
-  margin-top: .65rem; font-size: .86rem;
+@media (min-width: 980px) {
+  #uhm-app .uhm-mods .uhm-knobs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-#uhm-app .uhm-mod-body select { max-width: none; width: 100%; }
 #uhm-app .uhm-wav-group {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem;
 }
@@ -210,13 +213,12 @@
   border: 1px solid var(--line); background: var(--card); color: var(--fg);
 }
 
-#uhm-app .uhm-body { display: grid; gap: 0; }
+#uhm-app .uhm-body { display: grid; gap: 0; border-bottom: 1px solid var(--line); }
 @media (min-width: 900px) { #uhm-app .uhm-body { grid-template-columns: 19rem minmax(0, 1fr); } }
-#uhm-app .uhm-controls, #uhm-app .uhm-views, #uhm-app .uhm-play, #uhm-app .uhm-script { padding: .8rem .9rem 1rem; margin: 0; }
+#uhm-app .uhm-controls, #uhm-app .uhm-views, #uhm-app .uhm-mods, #uhm-app .uhm-play, #uhm-app .uhm-script { padding: .8rem .9rem 1rem; margin: 0; }
 #uhm-app .uhm-controls { border-bottom: 1px solid var(--line); }
 #uhm-app .uhm-controls.dimmed { opacity: .62; }
 @media (min-width: 900px) { #uhm-app .uhm-controls { border-bottom: 0; border-right: 1px solid var(--line); } }
-#uhm-app .uhm-views { border-bottom: 1px solid var(--line); }
 #uhm-app .uhm-play { border-bottom: 1px solid var(--line); }
 
 #uhm-app .uhm-h { font-size: 1rem; font-weight: 650; margin: 0 0 .6rem; }

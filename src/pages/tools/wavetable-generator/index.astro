@@ -261,49 +261,6 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           ))}
         </div>
         <p class="uhm-note" data-mode-note></p>
-
-        <div class="uhm-mods">
-          <div class="uhm-mods-head">
-            <h3 class="uhm-h" style="margin:0;font-size:.92rem">Modifier rack</h3>
-            <button type="button" class="btn uhm-chip" data-mod-reset>Reset FX</button>
-          </div>
-          <div class="uhm-mod-route">
-            <label class="uhm-mod-route-field" for="uhm-mod-curve">
-              <span>Morph curve</span>
-              <select id="uhm-mod-curve" class="uhm-select" data-mod-curve aria-label="Modifier morph curve across table">
-                {MODIFIER_CURVES.map((c) => (
-                  <option value={c.id} selected={c.id === MODIFIER_DEFAULTS.curve}>{c.name}</option>
-                ))}
-              </select>
-            </label>
-            <label class="uhm-mod-route-field" for="uhm-mod-order">
-              <span>FX order</span>
-              <select id="uhm-mod-order" class="uhm-select" data-mod-order aria-label="Modifier processing order">
-                {MODIFIER_ORDERS.map((o) => (
-                  <option value={o.id} selected={o.id === MODIFIER_DEFAULTS.order}>{o.name}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div class="uhm-knobs">
-            {MODIFIER_CONTROLS.map((c) => (
-              <label class="uhm-knob" for={`uhm-mod-${c.id}`}>
-                <span class="uhm-knob-name">{c.name}</span>
-                <output data-mod-out={c.id}>{MODIFIER_DEFAULTS[c.id].toFixed(2)}</output>
-                <input id={`uhm-mod-${c.id}`} data-mod={c.id} type="range" min={c.min} max={c.max} step={c.step} value={MODIFIER_DEFAULTS[c.id]} />
-              </label>
-            ))}
-          </div>
-          <label class="uhm-mod-body" for="uhm-mod-body">
-            <span class="uhm-knob-name">Physical body imprint</span>
-            <select id="uhm-mod-body" class="uhm-select" data-mod-body aria-label="Physical modal body resonance imprint">
-              {BODY_IMPRINTS.map((b) => (
-                <option value={b.id} selected={b.id === 'none'}>{b.name}</option>
-              ))}
-            </select>
-          </label>
-          <p class="uhm-note" style="margin-top:.55rem"><strong>Wave FX:</strong> Pulse bend (PWM skew), Hard sync, Phase warp, Wavefold. <strong>Spectral &amp; filter:</strong> Vowel / Comb, Harmonic thin, Harmonic shift (sub/metallic), Resonant sweep (HP/LP), Phase disperse.</p>
-        </div>
       </section>
 
       <section class="uhm-views" aria-labelledby="uhm-views-h">
@@ -333,6 +290,49 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         </div>
       </section>
     </div>
+
+    <section class="uhm-mods" aria-labelledby="uhm-mods-h">
+      <div class="uhm-mods-head">
+        <h2 id="uhm-mods-h" class="uhm-h">Modifier rack</h2>
+        <div class="uhm-mod-route">
+          <label class="uhm-mod-route-field" for="uhm-mod-curve">
+            <span>Morph curve</span>
+            <select id="uhm-mod-curve" class="uhm-select" data-mod-curve aria-label="Modifier morph curve across table">
+              {MODIFIER_CURVES.map((c) => (
+                <option value={c.id} selected={c.id === MODIFIER_DEFAULTS.curve}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+          <label class="uhm-mod-route-field" for="uhm-mod-order">
+            <span>FX order</span>
+            <select id="uhm-mod-order" class="uhm-select" data-mod-order aria-label="Modifier processing order">
+              {MODIFIER_ORDERS.map((o) => (
+                <option value={o.id} selected={o.id === MODIFIER_DEFAULTS.order}>{o.name}</option>
+              ))}
+            </select>
+          </label>
+          <label class="uhm-mod-route-field" for="uhm-mod-body">
+            <span>Body imprint</span>
+            <select id="uhm-mod-body" class="uhm-select" data-mod-body aria-label="Physical modal body resonance imprint">
+              {BODY_IMPRINTS.map((b) => (
+                <option value={b.id} selected={b.id === 'none'}>{b.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <button type="button" class="btn uhm-chip" data-mod-reset>Reset FX</button>
+      </div>
+      <div class="uhm-knobs">
+        {MODIFIER_CONTROLS.map((c) => (
+          <label class="uhm-knob" for={`uhm-mod-${c.id}`}>
+            <span class="uhm-knob-name">{c.name}</span>
+            <output data-mod-out={c.id}>{MODIFIER_DEFAULTS[c.id].toFixed(2)}</output>
+            <input id={`uhm-mod-${c.id}`} data-mod={c.id} type="range" min={c.min} max={c.max} step={c.step} value={MODIFIER_DEFAULTS[c.id]} />
+          </label>
+        ))}
+      </div>
+      <p class="uhm-note"><strong>Wave FX:</strong> Pulse bend (PWM skew), Hard sync, Phase warp, Wavefold. <strong>Spectral &amp; filter:</strong> Vowel / Comb, Harmonic thin, Harmonic shift (sub/metallic), Resonant sweep (HP/LP), Phase disperse.</p>
+    </section>
 
     <section class="uhm-play" aria-labelledby="uhm-play-h">
       <div class="uhm-play-head">

@@ -35,9 +35,9 @@ astro/handoff.D9RBbQeO.js
 astro/index.1Sp3d3x2.css
 astro/index.B9xU84Gk.css
 astro/index.BvOcVjvx.css
-astro/index.Bz575x0Z.css
 astro/index.CBQ-PLZK.css
 astro/index.DH_AdlWf.css
+astro/index.DdYffJ-k.css
 astro/index.W04prcOE.css
 astro/index.astro_astro_type_script_index_0_lang.BLIQFFp8.js
 astro/index.astro_astro_type_script_index_0_lang.BZBz4Kjg.js
@@ -110,6 +110,10 @@ packs/chordspeak-tonverk/cover-720.webp
 packs/chordspeak-tonverk/cover.webp
 packs/chordspeak-tonverk/index.html
 packs/index.html
+packs/tau-ceti-tonverk/cover-1056.webp
+packs/tau-ceti-tonverk/cover-224.webp
+packs/tau-ceti-tonverk/cover-480.webp
+packs/tau-ceti-tonverk/cover.webp
 packs/zebra3-themes-vol1/cover-square-1056.webp
 packs/zebra3-themes-vol1/cover-square-176.webp
 packs/zebra3-themes-vol1/cover-square-224.webp
