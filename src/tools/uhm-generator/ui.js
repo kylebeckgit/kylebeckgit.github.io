@@ -17,8 +17,9 @@ import { extractWavetableFromAudio } from '../audio-source/resynth.js';
 import { encodeWavetableWav } from './dsp.js';
 import {
   MODIFIER_CONTROLS, MODIFIER_DEFAULTS, PAINTER_HARMONICS,
-  appendModifiersToScript, buildHybridMorphScript, buildPaintedScript,
-  harmonicMacro, hasActiveModifiers, normalizeModifiers,
+  appendModifiersToScript, applyModifiersFast, buildHybridMorphScript,
+  buildPaintedScript, harmonicMacro, hasActiveModifiers, normalizeModifiers,
+  renderPaintedFramesFast,
 } from './sculpt.js';
 import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
@@ -57,6 +58,8 @@ export function mount(root) {
   let params = initialParams;
   let mods = normalizeModifiers(MODIFIER_DEFAULTS);
   let custom = null; // null in built-in mode, or { title, summary, prompt, techniques, script }
+  let baseFrames = [];
+  let baseScript = '';
   let frames = [];
   let position = 0; // 0..1 morph position
   let octave = 0;
@@ -143,20 +146,20 @@ export function mount(root) {
     for (const input of root.querySelectorAll('[data-mod]')) {
     input.addEventListener('input', () => {
       mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
-      scheduleUpdate();
+      scheduleModUpdate();
     });
     input.addEventListener('change', () => {
       mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
-      renderActive({ record: true });
+      applyModsOnly({ record: true });
     });
   }
   $('[data-mod-body]')?.addEventListener('change', (e) => {
     mods = normalizeModifiers({ ...mods, body: e.target.value || 'none' });
-    renderActive({ record: true });
+    applyModsOnly({ record: true });
   });
   $('[data-mod-reset]')?.addEventListener('click', () => {
     mods = normalizeModifiers(MODIFIER_DEFAULTS);
-    renderActive({ record: true });
+    applyModsOnly({ record: true });
     say('Modifiers reset');
   });
   for (const b of root.querySelectorAll('[data-mode]')) {
@@ -215,20 +218,20 @@ export function mount(root) {
   for (const input of root.querySelectorAll('[data-mod]')) {
     input.addEventListener('input', () => {
       mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
-      scheduleUpdate();
+      scheduleModUpdate();
     });
     input.addEventListener('change', () => {
       mods = normalizeModifiers({ ...mods, [input.dataset.mod]: Number(input.value) });
-      renderActive({ record: true });
+      applyModsOnly({ record: true });
     });
   }
   $('[data-mod-body]')?.addEventListener('change', (e) => {
     mods = normalizeModifiers({ ...mods, body: e.target.value || 'none' });
-    renderActive({ record: true });
+    applyModsOnly({ record: true });
   });
   $('[data-mod-reset]')?.addEventListener('click', () => {
     mods = normalizeModifiers(MODIFIER_DEFAULTS);
-    renderActive({ record: true });
+    applyModsOnly({ record: true });
     say('Modifiers reset');
   });
   for (const b of root.querySelectorAll('[data-mode]')) {
@@ -293,12 +296,15 @@ export function mount(root) {
   });
   function renderSnapshotFrames(snap) {
     if (!snap) return null;
-    const base = snap.kind === 'script' && snap.script
-      ? snap.script
-      : generateScript(normalizeParams(snap.params || DEFAULTS));
-    const effective = appendModifiersToScript(base, normalizeModifiers(snap.mods || MODIFIER_DEFAULTS));
-    const res = validateAndRender(effective);
-    return res.ok ? res.frames : null;
+    let raw = null;
+    if (snap.kind === 'script' && snap.script) {
+      const res = validateAndRender(snap.script);
+      if (!res.ok) return null;
+      raw = res.frames;
+    } else {
+      raw = renderFrames(normalizeParams(snap.params || DEFAULTS));
+    }
+    return applyModifiersFast(raw, normalizeModifiers(snap.mods || MODIFIER_DEFAULTS));
   }
   $('[data-ab-morph]')?.addEventListener('click', () => {
     const cur = snapshot();
@@ -421,15 +427,16 @@ export function mount(root) {
   }
 
   function loadCustomScript({ title, summary, prompt, techniques, script }, { record = true } = {}) {
-    const effective = appendModifiersToScript(script, mods);
-    const checked = validateAndRender(effective);
+    const checked = validateAndRender(script);
     if (!checked.ok) {
       say(`Script error: ${checked.errors[0]}`);
       return false;
     }
     custom = { title, summary: summary || '', prompt: prompt || '', techniques: techniques || [], script };
-    frames = checked.frames;
-    currentScript = effective;
+    baseFrames = checked.frames;
+    baseScript = script;
+    frames = applyModifiersFast(baseFrames, mods);
+    currentScript = appendModifiersToScript(baseScript, mods);
     syncAfterRender();
     if (record) history.commit(snapshot());
     else history.settle(snapshot());
@@ -613,15 +620,25 @@ export function mount(root) {
       phaseSpread: paintSpread,
       title: 'Painted Harmonic Morph',
     });
-    if (loadCustomScript({
+    custom = {
       title: 'Painted Harmonic Morph',
       summary: `32-partial Start → End additive morph (${targetFrames} frames)`,
       prompt: '',
       techniques: ['Harmonic painter', 'Additive morph'],
       script,
-    }, { record })) {
-      if (record) say('Applied painted harmonic morph');
+    };
+    baseFrames = renderPaintedFramesFast(barsA, barsB, { numFrames: targetFrames, phaseSpread: paintSpread });
+    baseScript = script;
+    frames = applyModifiersFast(baseFrames, mods);
+    currentScript = appendModifiersToScript(baseScript, mods);
+    syncAfterRender();
+    if (record) {
+      history.commit(snapshot());
+      say('Applied painted harmonic morph');
+    } else {
+      history.settle(snapshot());
     }
+    syncHistoryUi();
   }
 
   let paintRaf = 0;
@@ -1383,18 +1400,39 @@ export function mount(root) {
     buildWaves();
   }
 
-  function renderActive({ record = false, settle = false } = {}) {
-    const baseScript = custom ? custom.script : generateScript(params);
-    const effective = appendModifiersToScript(baseScript, mods);
-    if (!custom && !hasActiveModifiers(mods)) {
-      frames = renderFrames(params);
-      currentScript = baseScript;
-    } else {
-      const checked = validateAndRender(effective);
-      if (!checked.ok) return false;
-      frames = checked.frames;
-      currentScript = effective;
+  let pendingModFrame = 0;
+  function scheduleModUpdate() {
+    if (pendingModFrame) return;
+    pendingModFrame = requestAnimationFrame(() => {
+      pendingModFrame = 0;
+      applyModsOnly({ record: false });
+    });
+  }
+
+  function applyModsOnly({ record = false, settle = false } = {}) {
+    if (!baseFrames.length) {
+      renderActive({ record, settle });
+      return;
     }
+    frames = applyModifiersFast(baseFrames, mods);
+    currentScript = appendModifiersToScript(baseScript, mods);
+    if (record) history.commit(snapshot());
+    else if (settle) history.settle(snapshot());
+    syncAfterRender();
+  }
+
+  function renderActive({ record = false, settle = false } = {}) {
+    if (custom) {
+      const checked = validateAndRender(custom.script);
+      if (!checked.ok) return false;
+      baseFrames = checked.frames;
+      baseScript = custom.script;
+    } else {
+      baseFrames = renderFrames(params);
+      baseScript = generateScript(params);
+    }
+    frames = applyModifiersFast(baseFrames, mods);
+    currentScript = appendModifiersToScript(baseScript, mods);
     if (record) history.commit(snapshot());
     else if (settle) history.settle(snapshot());
     syncAfterRender();

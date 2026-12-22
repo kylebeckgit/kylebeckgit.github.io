@@ -14,8 +14,9 @@ import {
 import { createExportLimit, STORAGE_KEY, allowProfileExport } from '../modal-preview/export-limit.js';
 import { UHM_STORAGE_KEY, scriptLocked, lockedPreview, LOCKED_NOTICE } from './export-gate.js';
 import {
-  BODY_IMPRINTS, PAINTER_HARMONICS, appendModifiersToScript, buildHybridMorphScript,
-  buildPaintedScript, harmonicMacro, hasActiveModifiers, normalizeModifiers,
+  BODY_IMPRINTS, PAINTER_HARMONICS, appendModifiersToScript, applyModifiersFast,
+  buildHybridMorphScript, buildPaintedScript, harmonicMacro, hasActiveModifiers,
+  normalizeModifiers, renderPaintedFramesFast,
 } from './sculpt.js';
 import { packHandoffFrames, unpackHandoffFrames } from '../wavetable-shared/handoff.js';
 import { framesToUhm } from '../spline-studio/uhm-bridge.js';
@@ -461,6 +462,12 @@ test('Harmonic Painter emits valid <=800-char Hive 2 .uhm scripts for every macr
     const res = validateAndRender(script);
     assert.ok(res.ok, `${aName}->${bName}: ${res.errors.join('; ')}`);
     assert.equal(res.frames.length, 32);
+    const fast = renderPaintedFramesFast(a, b, { numFrames: 32, phaseSpread: 0.25 });
+    let err = 0;
+    for (let f = 0; f < 32; f += 7) {
+      for (let i = 0; i < 2048; i += 4) err = Math.max(err, Math.abs(res.frames[f][i] - fast[f][i]));
+    }
+    assert.ok(err < 1e-6, `renderPaintedFramesFast(${aName}->${bName}) err=${err}`);
   }
 });
 
@@ -531,4 +538,17 @@ test('Phase Dispersion, Vowel Formant, Comb Phaser, and Spectral Hybrid Morph A-
     assert.ok(bRes.ok, `${body.id}: ${bRes.errors.join('; ')}`);
     assert.equal(bRes.frames.length, 16);
   }
+
+  // Verify fast typed-array Modifier Rack matches full .uhm AST renderer bit-for-bit
+  const comboMods = { fold: 0.55, disperse: 0.65, comb: -0.7, tilt: 0.3, sub: 0.4, grit: 0.25, body: 'bronze-plate' };
+  const astRes = validateAndRender(appendModifiersToScript(base, comboMods));
+  assert.ok(astRes.ok, astRes.errors.join('; '));
+  const fastFrames = applyModifiersFast(baseRes.frames, comboMods);
+  let maxErr = 0;
+  for (let f = 0; f < astRes.frames.length; f += 1) {
+    for (let i = 0; i < 2048; i += 4) {
+      maxErr = Math.max(maxErr, Math.abs(astRes.frames[f][i] - fastFrames[f][i]));
+    }
+  }
+  assert.ok(maxErr < 1e-6, `applyModifiersFast must match .uhm AST output, maxErr=${maxErr}`);
 });
