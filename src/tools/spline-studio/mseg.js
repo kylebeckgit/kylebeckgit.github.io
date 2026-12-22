@@ -541,8 +541,8 @@ export function serializeMultiUheBezier(morphSet) {
   return blocks.join('\n') + '\n';
 }
 
-/** Package an entire edited Morph Set into a downloadable .zip (SVG + native Bezier + README). */
-export async function buildMorphSetZip(morphSet, baseName = 'zebra3-morph-set') {
+/** Package an entire edited Morph Set into a downloadable .zip (SVG + native Bezier + Bitwig .bwcurve + README). */
+export async function buildMorphSetZip(morphSet, baseName = 'zebra3-morph-set', { bitwigCategory = 'Envelope' } = {}) {
   if (!morphSet?.length) throw new Error('No morph set slots to export.');
   const enc = new TextEncoder();
   const safeBase = String(baseName || 'zebra3-morph-set')
@@ -580,7 +580,7 @@ export async function buildMorphSetZip(morphSet, baseName = 'zebra3-morph-set') 
     const bwcurve = encodeBitwigBwcurve(slot.segments, {
       beats,
       name: `${safeBase} Slot ${idx + 1} (${slot.label || lbl})`,
-      category: 'Envelope',
+      category: bitwigCategory,
       tags: ['spline-studio', 'morph-set'],
     });
     files.push({ name: `${safeBase}/svg/slot-${num}-${lbl}.svg`, data: enc.encode(svg) });

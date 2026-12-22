@@ -11,11 +11,11 @@ export const tools = [
   {
     slug: 'zebra-spline-studio',
     href: '/tools/zebra-spline-studio/',
-    title: 'Zebra 3 Spline Studio',
+    title: 'Spline & Curve Studio',
     badge: 'Zebra 3 · Bitwig',
     kind: 'spline',
     publicHome: true,
-    description: 'Trace audio loops into Zebra 3 MSEGs and Bitwig .bwcurve files — or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot morph sets.',
+    description: 'Trace audio loops into Zebra 3 MSEGs and Bitwig .bwcurve files — or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot curve sets.',
   },
   {
     slug: 'wavetable-bridge',

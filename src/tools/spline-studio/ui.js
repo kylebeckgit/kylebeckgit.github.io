@@ -141,7 +141,17 @@ export function mountSplineStudio(app) {
   const undoBtn = q('[data-mseg-undo]');
   const redoBtn = q('[data-mseg-redo]');
   const snapEl = q('[data-mseg-snap]');
+  const bwCatEl = q('[data-bw-category]');
   const stepBarsEl = q('[data-step-bars]');
+
+  function resolveBitwigCategory() {
+    const val = bwCatEl?.value || 'auto';
+    if (val !== 'auto') return val;
+    if (msegState.mode === 'steps' || msegState.mode === 'euclidean' || msegState.mode === 'polyrhythm') {
+      return 'Sequence';
+    }
+    return 'Envelope';
+  }
 
   function snapshotState() {
     return {
@@ -843,11 +853,13 @@ export function mountSplineStudio(app) {
   morphZipBtn?.addEventListener('click', async () => {
     if (!msegState.morphSet?.length) return;
     try {
-      const base = slug(`zebra3-morph-${msegState.mode}-${msegState.morphSet.length}slots`, 'zebra3-morph-set');
-      const { zip, filename, fileCount } = await buildMorphSetZip(msegState.morphSet, base);
+      const base = slug(`spline-set-${msegState.mode}-${msegState.morphSet.length}slots`, 'spline-morph-set');
+      const { zip, filename, fileCount } = await buildMorphSetZip(msegState.morphSet, base, {
+        bitwigCategory: resolveBitwigCategory(),
+      });
       downloadBlob(filename, new Blob([zip], { type: 'application/zip' }));
       if (msegStatus) {
-        msegStatus.textContent = `Downloaded ${filename} (${msegState.morphSet.length} edited slots, ${fileCount} files: SVG + native Bezier + README).`;
+        msegStatus.textContent = `Downloaded ${filename} (${msegState.morphSet.length} edited slots, ${fileCount} files: Zebra 3 SVG/Bezier + Bitwig .bwcurve + README).`;
       }
     } catch (err) {
       if (msegStatus) msegStatus.textContent = err?.message || 'Could not build morph set .zip.';
@@ -1254,15 +1266,16 @@ export function mountSplineStudio(app) {
     if (!msegState.result?.segments?.length) return;
     const beats = msegState.result.beats || msegState.beats || 4;
     const name = msegState.result.summary || 'Spline Studio Curve';
+    const category = resolveBitwigCategory();
     const bytes = encodeBitwigBwcurve(msegState.result.segments, {
       beats,
       name,
-      category: msegState.mode === 'steps' ? 'Sequence' : 'Envelope',
+      category,
       tags: ['spline-studio', msegState.mode],
     });
     const filename = `${slug(name, 'bitwig-curve')}.bwcurve`;
     downloadBlob(filename, new Blob([bytes], { type: 'application/octet-stream' }));
-    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} — drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
+    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} (${category}) — drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
   });
 
 

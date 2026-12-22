@@ -6,13 +6,13 @@ import '../../../tools/audio-source/source.css';
 import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-studio/mseg.js';
 ---
 <Base
-  title="Zebra 3 & Bitwig Spline Studio (Audio-to-MSEG & Curve Generator)"
+  title="Spline & Curve Studio (Zebra 3 MSEG & Bitwig .bwcurve)"
   path="/tools/zebra-spline-studio/"
-  description="Trace audio loops into Zebra 3 MSEG splines and Bitwig .bwcurve files, or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot morph sets."
+  description="Trace audio loops into Zebra 3 MSEG splines and Bitwig .bwcurve files, or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot curve sets."
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
-  <h1>Zebra 3 Spline Studio</h1>
-  <p class="lede">Trace drum loops, mic recordings, or AI grooves into Zebra 3 MSEGs &amp; Bitwig <code>.bwcurve</code> files — or sculpt physics, Euclidean, polyrhythm, step sequencer, and multi-slot morph sets you can’t quickly draw by hand.</p>
+  <h1>Spline &amp; Curve Studio</h1>
+  <p class="lede">Trace drum loops, mic recordings, or AI grooves into Zebra 3 MSEGs &amp; Bitwig <code>.bwcurve</code> files — or sculpt physics, Euclidean, polyrhythm, step sequencer, and multi-slot curve sets you can’t quickly draw by hand.</p>
 
   <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="sp-head">
@@ -141,6 +141,16 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
             <div class="sp-row">
               <button type="button" class="sp-btn solid" data-mseg-copy>Copy SVG for Zebra 3</button>
               <button type="button" class="sp-btn" data-mseg-bwcurve>Download Bitwig .bwcurve</button>
+              <label class="sp-check">
+                <span>Bitwig type</span>
+                <select data-bw-category aria-label="Bitwig .bwcurve browser category">
+                  <option value="auto" selected>Auto</option>
+                  <option value="Envelope">Envelope</option>
+                  <option value="Periodic">Periodic</option>
+                  <option value="Sequence">Sequence</option>
+                  <option value="Lookup">Lookup</option>
+                </select>
+              </label>
               <button type="button" class="sp-btn" data-mseg-download>Download .svg</button>
               <button type="button" class="sp-btn" data-mseg-random>Randomize</button>
               <span class="sp-badge" data-mseg-summary></span>
@@ -266,8 +276,8 @@ import { MSEG_DEFAULTS, MSEG_MODES, MSEG_STARTERS } from '../../../tools/spline-
         <section class="sp-morph-panel" aria-labelledby="sp-morph-h">
           <div class="sp-morph-head">
             <div>
-              <h2 id="sp-morph-h" class="sp-morph-title">Zebra 3 Morph Set (multi-slot)</h2>
-              <p class="sp-note" style="margin:0">Generate 3–7 evolving curves to paste into Zebra 3’s MSEG timeline slots, then sweep Zebra’s Morph knob.</p>
+              <h2 id="sp-morph-h" class="sp-morph-title">Morph &amp; Variation Set (multi-slot)</h2>
+              <p class="sp-note" style="margin:0">Generate 3–7 evolving curves for Zebra 3’s MSEG morph timeline or as a Bitwig <code>.bwcurve</code> variation pack.</p>
             </div>
             <div class="sp-row">
               <label class="sp-check">
