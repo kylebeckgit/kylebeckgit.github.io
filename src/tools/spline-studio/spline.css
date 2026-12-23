@@ -129,6 +129,12 @@
   color: var(--bg);
 }
 
+.sp-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+
 .sp-btn:disabled {
   opacity: .42;
   cursor: default;

@@ -117,22 +117,23 @@
 
 #uhm-app .uhm-bar,
 #uhm-app .uhm-util {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .3rem;
   padding: .45rem .9rem; border-bottom: 1px solid var(--line);
 }
+#uhm-app .uhm-bar button.btn { padding: 0 .55rem; font-size: .84rem; }
 #uhm-app .uhm-util { background: color-mix(in srgb, var(--bg) 55%, var(--card)); gap: .5rem; }
 #uhm-app .uhm-util-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
-#uhm-app .uhm-modes { display: flex; flex-wrap: wrap; gap: .35rem; }
+#uhm-app .uhm-modes { display: flex; flex-wrap: wrap; gap: .3rem; }
 #uhm-app .uhm-spacer { flex: 1 1 auto; }
 #uhm-app .uhm-seed {
-  display: inline-flex; align-items: center; gap: .35rem;
-  color: var(--muted); font-size: .86rem; padding: 0 .2rem;
+  display: inline-flex; align-items: center; gap: .3rem;
+  color: var(--muted); font-size: .84rem; padding: 0 .15rem;
 }
 #uhm-app .uhm-seed input {
-  box-sizing: border-box; width: 6.2rem; min-height: var(--ctl-h);
-  padding: 0 .45rem; border: 1px solid var(--ctl-line); border-radius: 3px;
+  box-sizing: border-box; width: 5.2rem; min-height: var(--ctl-h);
+  padding: 0 .4rem; border: 1px solid var(--ctl-line); border-radius: 3px;
   background: var(--bg); color: var(--fg);
-  font-family: var(--body); font-size: .86rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  font-family: var(--body); font-size: .84rem; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 #uhm-app .uhm-select {
   box-sizing: border-box; min-height: var(--ctl-h); max-width: 13rem;
@@ -151,12 +152,14 @@
 #uhm-app button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 #uhm-app button.btn:active:not(:disabled) { transform: translateY(1px); }
 #uhm-app button.btn[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 650; }
+#uhm-app button.btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 #uhm-app button.btn.solid { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 #uhm-app button.btn.solid:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
 #uhm-app :is(button, input, textarea, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* AI multi-technique composer + Audio -> Wavetable tabs */
 #uhm-app .uhm-ai {
+  margin: 0;
   padding: .8rem .9rem .9rem;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg) 35%, var(--card));

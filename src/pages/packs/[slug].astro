@@ -74,7 +74,13 @@ const isSingleTonverkPack = p.slug === 'chordspeak-tonverk' || p.slug === 'tau-c
   </section>
 
   <section class="block"><h2>More from Kyle</h2>
-    {others.length ? <ul class="packlist">{others.map((o) => <li><a href={`/packs/${o.slug}/`}>{o.title}</a></li>)}</ul>
+    {others.length ? <ul class="packlist">{others.map((o) => (
+      <li>
+        <a href={`/packs/${o.slug}/`} class="pl-cover"><Cover p={o} size="sm" /></a>
+        <div><a class="pl-title" href={`/packs/${o.slug}/`}>{o.title}</a><p>{o.subtitle}</p></div>
+        <span class="pl-price">{o.price}</span>
+      </li>
+    ))}</ul>
       : <p>More packs are on the way. Meanwhile, the <a href="/#h-free">free Tonverk instruments</a> are on the home page.</p>}
   </section>
 
