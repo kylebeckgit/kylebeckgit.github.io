@@ -6,16 +6,18 @@ import {
   buildMultisampleZip,
   buildSampleChainWav,
   buildSfzText,
+  buildStereoWavBytes,
   detectTransientSlices,
   extractMultisampleZones,
   hzToMidi,
   midiToNoteName,
+  processImpulseResponse,
 } from './forge.js';
 import { FLOW_SOURCE_POOL, synthesizePoolSource } from '../audio-source/pool.js';
 import { listZip } from '../zebra-theme/zip.js';
 
-test('Flow Source Pool synthesizes all 6 curated 48 kHz textures cleanly', () => {
-  assert.equal(FLOW_SOURCE_POOL.length, 6);
+test('Flow Source Pool synthesizes all 7 curated 48 kHz textures cleanly', () => {
+  assert.equal(FLOW_SOURCE_POOL.length, 7);
   for (const item of FLOW_SOURCE_POOL) {
     const out = synthesizePoolSource(item.id);
     assert.equal(out.sampleRate, 48000, item.id);
@@ -90,4 +92,32 @@ test('extractMultisampleZones detects all 6 notes and packages authentic Tonverk
   const slices = detectTransientSlices(kit.samples, kit.sampleRate, { maxSlices: 8 });
   const hitsZip = await buildIndividualHitsZip('Ceramic Kit', slices);
   assert.equal(listZip(hitsZip.zipBytes).length, 8);
+});
+
+test('processImpulseResponse + buildStereoWavBytes produces 48 kHz decorrelated stereo IR WAV', () => {
+  const irSource = synthesizePoolSource('cathedral-ice-ir');
+  const ir = processImpulseResponse(irSource.samples, irSource.sampleRate, {
+    maxDurationSec: 3.0,
+    fadeOutMs: 120,
+    stereoWidth: 0.7,
+    normalize: true,
+    targetSampleRate: 48000,
+  });
+  assert.equal(ir.sampleRate, 48000);
+  assert.ok(ir.durationSec > 2.5 && ir.durationSec <= 3.01);
+  assert.equal(ir.left.length, ir.right.length);
+  // Stereo decorrelation means L and R should differ
+  let diffSum = 0;
+  for (let i = 0; i < Math.min(2000, ir.left.length); i += 1) diffSum += Math.abs(ir.left[i] - ir.right[i]);
+  assert.ok(diffSum > 1.0, 'expected decorrelated stereo IR channels');
+
+  const wav32 = buildStereoWavBytes(ir.left, ir.right, 48000, { bitDepth: 32 });
+  const view = new DataView(wav32.buffer);
+  assert.equal(String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3)), 'RIFF');
+  assert.equal(view.getUint16(20, true), 3, 'IEEE float');
+  assert.equal(view.getUint16(22, true), 2, 'stereo');
+  assert.equal(view.getUint32(24, true), 48000, '48 kHz');
+
+  const wav16 = buildStereoWavBytes(ir.left, ir.right, 48000, { bitDepth: 16 });
+  assert.equal(new DataView(wav16.buffer).getUint16(20, true), 1, 'PCM 16-bit');
 });

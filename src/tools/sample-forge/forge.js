@@ -617,3 +617,157 @@ export async function buildIndividualHitsZip(kitName, slices, { sampleRate = 480
   const zipBytes = await zipFiles(files);
   return { zipBytes, filename: `${folder}-hits.zip`, folder, fileCount: files.length };
 }
+
+/**
+ * Trim, normalize, apply smooth tail fade, and generate decorrelated stereo
+ * channels for a 48 kHz convolution Impulse Response (.wav) ready for Bitwig
+ * Convolution, Ableton Hybrid Reverb, or hardware IR loaders.
+ */
+export function processImpulseResponse(samples, sampleRate, {
+  maxDurationSec = 4.0,
+  fadeOutMs = 180,
+  preDelayMs = 0,
+  stereoWidth = 0.65,
+  normalize = true,
+  targetSampleRate = 48000,
+} = {}) {
+  if (!samples?.length || !(sampleRate > 0)) {
+    throw new Error('Audio buffer is empty.');
+  }
+  const resampled = resampleMono(samples, sampleRate, targetSampleRate);
+  let peak = 0;
+  for (let i = 0; i < resampled.length; i += 1) {
+    const a = Math.abs(resampled[i]);
+    if (a > peak) peak = a;
+  }
+  if (!(peak > 1e-5)) throw new Error('Audio clip is silent.');
+
+  // Trim dead silence before the leading transient (-42 dB relative to peak)
+  const onsetThresh = peak * 0.008;
+  let startIdx = 0;
+  for (let i = 0; i < resampled.length; i += 1) {
+    if (Math.abs(resampled[i]) >= onsetThresh) {
+      startIdx = Math.max(0, i - Math.floor(targetSampleRate * 0.002));
+      break;
+    }
+  }
+
+  const maxLen = Math.max(Math.floor(targetSampleRate * 0.25), Math.floor(Math.min(12, Math.max(0.25, maxDurationSec)) * targetSampleRate));
+  const coreLen = Math.min(maxLen, resampled.length - startIdx);
+  const preDelaySamples = Math.max(0, Math.min(Math.floor(targetSampleRate * 0.25), Math.round((preDelayMs / 1000) * targetSampleRate)));
+  const totalLen = preDelaySamples + coreLen;
+
+  const mono = new Float32Array(totalLen);
+  for (let i = 0; i < coreLen; i += 1) {
+    mono[preDelaySamples + i] = resampled[startIdx + i];
+  }
+
+  // Smooth cosine fade-out on the tail so convolution never clicks
+  const fadeSamples = Math.min(coreLen, Math.max(16, Math.round((fadeOutMs / 1000) * targetSampleRate)));
+  const fadeStart = totalLen - fadeSamples;
+  for (let i = 0; i < fadeSamples; i += 1) {
+    const t = i / Math.max(1, fadeSamples - 1);
+    mono[fadeStart + i] *= 0.5 * (1 + Math.cos(Math.PI * t));
+  }
+
+  // Subtle stereo width via short Haas offset + first-order allpass decorrelation on R
+  const width = Math.max(0, Math.min(1, Number(stereoWidth) || 0));
+  const left = new Float32Array(totalLen);
+  const right = new Float32Array(totalLen);
+  left.set(mono);
+
+  if (width <= 0.001) {
+    right.set(mono);
+  } else {
+    const haasDelay = Math.max(1, Math.round(targetSampleRate * 0.00055 * width));
+    const apDelay = Math.max(3, Math.round(targetSampleRate * 0.0037));
+    const apBuf = new Float32Array(apDelay);
+    let apIdx = 0;
+    const g = 0.52 * width;
+    for (let i = 0; i < totalLen; i += 1) {
+      const delayed = i >= haasDelay ? mono[i - haasDelay] : 0;
+      const bufOut = apBuf[apIdx];
+      const apOut = -g * delayed + bufOut;
+      apBuf[apIdx] = delayed + g * apOut;
+      apIdx = (apIdx + 1) % apDelay;
+      right[i] = mono[i] * (1 - width * 0.65) + apOut * (width * 0.65);
+    }
+  }
+
+  if (normalize) {
+    let stereoPeak = 0;
+    for (let i = 0; i < totalLen; i += 1) {
+      const a = Math.max(Math.abs(left[i]), Math.abs(right[i]));
+      if (a > stereoPeak) stereoPeak = a;
+    }
+    if (stereoPeak > 1e-6) {
+      const scale = 0.89 / stereoPeak;
+      for (let i = 0; i < totalLen; i += 1) {
+        left[i] *= scale;
+        right[i] *= scale;
+      }
+    }
+  }
+
+  return {
+    left,
+    right,
+    sampleRate: targetSampleRate,
+    durationSec: totalLen / targetSampleRate,
+    length: totalLen,
+  };
+}
+
+export function buildStereoWavBytes(left, right, sampleRate = 48000, { bitDepth = 16 } = {}) {
+  const n = Math.min(left?.length || 0, right?.length || 0);
+  if (!n) throw new Error('Stereo IR buffer is empty.');
+  const isFloat = bitDepth === 32;
+  const bytesPerSample = isFloat ? 4 : 2;
+  const channels = 2;
+  const blockAlign = channels * bytesPerSample;
+  const dataBytes = n * blockAlign;
+  const headerBytes = isFloat ? 58 : 44;
+  const buf = new ArrayBuffer(headerBytes + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i += 1) view.setUint8(off + i, s.charCodeAt(i)); };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, headerBytes - 8 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, isFloat ? 18 : 16, true);
+  view.setUint16(20, isFloat ? 3 : 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, isFloat ? 32 : 16, true);
+  let offset = 36;
+  if (isFloat) {
+    view.setUint16(36, 0, true);
+    writeStr(38, 'fact');
+    view.setUint32(42, 4, true);
+    view.setUint32(46, n, true);
+    offset = 50;
+  }
+  writeStr(offset, 'data');
+  view.setUint32(offset + 4, dataBytes, true);
+  let pos = offset + 8;
+
+  if (isFloat) {
+    for (let i = 0; i < n; i += 1) {
+      view.setFloat32(pos, Math.max(-1, Math.min(1, left[i])), true);
+      view.setFloat32(pos + 4, Math.max(-1, Math.min(1, right[i])), true);
+      pos += 8;
+    }
+  } else {
+    for (let i = 0; i < n; i += 1) {
+      const l = Math.max(-1, Math.min(1, left[i]));
+      const r = Math.max(-1, Math.min(1, right[i]));
+      view.setInt16(pos, l < 0 ? Math.round(l * 0x8000) : Math.round(l * 0x7fff), true);
+      view.setInt16(pos + 2, r < 0 ? Math.round(r * 0x8000) : Math.round(r * 0x7fff), true);
+      pos += 4;
+    }
+  }
+  return new Uint8Array(buf);
+}

@@ -26,9 +26,11 @@ import { DEFAULT_LLM_MODEL, generateUhmWithLlm } from './llm.js';
 import {
   DEFAULT_LYRIA_MODEL,
   MAX_REFERENCE_AUDIO_B64,
+  MAX_REFERENCE_IMAGE_B64,
   isValidInteractionId,
   normalizeAudioMime,
   normalizeBpm,
+  normalizeImageMime,
   normalizeStem,
   normalizeTarget,
   pollLyriaInteraction,
@@ -158,7 +160,7 @@ export async function handle(request, deps = {}) {
         ready: Boolean(env.LYRIA_API_KEY || env.LLM_API_KEY),
         model: env.LYRIA_MODEL || DEFAULT_LYRIA_MODEL,
         limits: { memberPerDay: lyriaLimits.memberLimit, ipPerDay: lyriaLimits.ipLimit },
-        capabilities: ['multi_turn', 'audio_reference', 'stem_isolation', 'groove', 'formant', 'chain', 'multisample', 'companion'],
+        capabilities: ['multi_turn', 'audio_reference', 'image_reference', 'stem_isolation', 'groove', 'formant', 'chain', 'multisample', 'companion', 'ir'],
       },
       membersUrl: MEMBERS_URL,
     }, 200, origin);
@@ -262,8 +264,10 @@ export async function handle(request, deps = {}) {
     const bpm = normalizeBpm(body?.bpm);
     const referenceAudioBase64 = String(body?.referenceAudioBase64 || '').replace(/\s+/g, '');
     const referenceMimeType = body?.referenceMimeType || 'audio/wav';
-    if (prompt.length < 3 && !stem) {
-      return json({ error: 'prompt', detail: 'Describe the sound source you want in a few words.' }, 400, origin);
+    const referenceImageBase64 = String(body?.referenceImageBase64 || '').replace(/\s+/g, '');
+    const referenceImageMimeType = body?.referenceImageMimeType || 'image/jpeg';
+    if (prompt.length < 3 && !stem && !referenceImageBase64) {
+      return json({ error: 'prompt', detail: 'Describe the sound source you want in a few words, or attach an image.' }, 400, origin);
     }
     const target = normalizeTarget(body?.target);
     const previousInteractionId = String(body?.previousInteractionId || '').trim();
@@ -276,6 +280,14 @@ export async function handle(request, deps = {}) {
       }
       if (!normalizeAudioMime(referenceMimeType)) {
         return json({ error: 'bad_reference_mime', detail: 'Unsupported reference audio format. Use WAV or MP3.' }, 400, origin);
+      }
+    }
+    if (referenceImageBase64) {
+      if (referenceImageBase64.length > MAX_REFERENCE_IMAGE_B64) {
+        return json({ error: 'image_too_large', detail: 'Reference image is too large. Keep images under 1.5 MB.' }, 413, origin);
+      }
+      if (!normalizeImageMime(referenceImageMimeType)) {
+        return json({ error: 'bad_image_mime', detail: 'Unsupported reference image format. Use JPEG, PNG, or WebP.' }, 400, origin);
       }
     }
 
@@ -338,6 +350,8 @@ export async function handle(request, deps = {}) {
       previousInteractionId,
       referenceAudioBase64,
       referenceMimeType,
+      referenceImageBase64,
+      referenceImageMimeType,
       stem,
       bpm,
     }, env, fetchImpl);

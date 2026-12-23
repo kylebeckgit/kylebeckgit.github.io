@@ -372,7 +372,38 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
   assert.ok(cfgBody.lyria.capabilities.includes('multisample'));
   assert.ok(cfgBody.lyria.capabilities.includes('companion'));
 
-  // 6) Multisample & Companion targets shape prompts appropriately
+  // 6) Multisample, Companion & IR targets shape prompts appropriately
   assert.match(buildSourcePrompt('prepared piano', 'multisample'), /multisample recording session/i);
   assert.match(buildSourcePrompt('brushed drums', 'companion', { hasReference: true, bpm: 112 }), /companion layer.*112 BPM/i);
+  assert.match(buildSourcePrompt('ice cathedral', 'ir'), /impulse response.*reverb tail/i);
+
+  // 7) Image-to-Sound multimodal reference + IR capability
+  assert.ok(cfgBody.lyria.capabilities.includes('image_reference'));
+  assert.ok(cfgBody.lyria.capabilities.includes('ir'));
+  const imgB64 = Buffer.from('fakejpegbytes').toString('base64');
+  const imgRes = await handle(lyriaPost({
+    prompt: '',
+    target: 'ir',
+    referenceImageBase64: imgB64,
+    referenceImageMimeType: 'image/jpg',
+    memberToken: tok,
+  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(imgRes.status, 202);
+  const imgCall = seen[seen.length - 1];
+  assert.ok(Array.isArray(imgCall.input));
+  assert.equal(imgCall.input[0].type, 'image');
+  assert.equal(imgCall.input[0].mime_type, 'image/jpeg');
+  assert.equal(imgCall.input[0].data, imgB64);
+  assert.equal(imgCall.input[1].type, 'text');
+  assert.match(imgCall.input[1].text, /architectural space|attached image/i);
+
+  // 8) Reject unsupported image MIME type
+  const badImgMime = await handle(lyriaPost({
+    prompt: 'cathedral',
+    referenceImageBase64: imgB64,
+    referenceImageMimeType: 'image/gif',
+    memberToken: tok,
+  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  assert.equal(badImgMime.status, 400);
+  assert.equal((await badImgMime.json()).error, 'bad_image_mime');
 });

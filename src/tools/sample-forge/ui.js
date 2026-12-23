@@ -9,9 +9,11 @@ import {
   buildIndividualHitsZip,
   buildMultisampleZip,
   buildSampleChainWav,
+  buildStereoWavBytes,
   detectTransientSlices,
   extractMultisampleZones,
   midiToNoteName,
+  processImpulseResponse,
   slugifyName,
 } from './forge.js';
 
@@ -46,12 +48,13 @@ export function mountSampleForge(app) {
   }
 
   const state = {
-    mode: 'chain', // 'chain' | 'multisample'
+    mode: 'chain', // 'chain' | 'multisample' | 'ir'
     sourceSamples: null,
     sourceRate: 48000,
     sourceTitle: 'Sample Forge',
     slices: [],
     zones: [],
+    irData: null,
     auditionTimer: 0,
     activeVoices: new Map(),
   };
@@ -59,6 +62,7 @@ export function mountSampleForge(app) {
   const modeBtns = $$('[data-forge-mode]');
   const chainPane = $('[data-forge-pane="chain"]');
   const multiPane = $('[data-forge-pane="multisample"]');
+  const irPane = $('[data-forge-pane="ir"]');
 
   // Chain controls
   const kitNameEl = $('[data-fg-kit-name]');
@@ -86,6 +90,21 @@ export function mountSampleForge(app) {
   const multiMetaEl = $('[data-fg-multi-meta]');
   const multiStatusEl = $('[data-fg-multi-status]');
   const dlMultiBtn = $('[data-fg-dl-multi]');
+
+  // IR controls
+  const irNameEl = $('[data-fg-ir-name]');
+  const irDecayEl = $('[data-fg-ir-decay]');
+  const irDecayOut = $('[data-fg-ir-decay-out]');
+  const irFadeEl = $('[data-fg-ir-fade]');
+  const irFadeOut = $('[data-fg-ir-fade-out]');
+  const irWidthEl = $('[data-fg-ir-width]');
+  const irWidthOut = $('[data-fg-ir-width-out]');
+  const irBitsEl = $('[data-fg-ir-bits]');
+  const irMetaEl = $('[data-fg-ir-meta]');
+  const irStatusEl = $('[data-fg-ir-status]');
+  const irTestSnareBtn = $('[data-fg-ir-test-snare]');
+  const irTestPluckBtn = $('[data-fg-ir-test-pluck]');
+  const dlIrBtn = $('[data-fg-dl-ir]');
 
   function stopAudition() {
     clearTimeout(state.auditionTimer);
@@ -347,17 +366,92 @@ export function mountSampleForge(app) {
     keysWrap.replaceChildren(frag);
   }
 
+  function recomputeIr() {
+    if (!state.sourceSamples) {
+      state.irData = null;
+      if (irTestSnareBtn) irTestSnareBtn.disabled = true;
+      if (irTestPluckBtn) irTestPluckBtn.disabled = true;
+      if (dlIrBtn) dlIrBtn.disabled = true;
+      return;
+    }
+    try {
+      state.irData = processImpulseResponse(state.sourceSamples, state.sourceRate, {
+        maxDurationSec: Number(irDecayEl?.value || 4.0),
+        fadeOutMs: Number(irFadeEl?.value || 180),
+        stereoWidth: Number(irWidthEl?.value || 65) / 100,
+        normalize: true,
+        targetSampleRate: 48000,
+      });
+      if (irMetaEl) {
+        irMetaEl.textContent = `Ready: ${state.irData.durationSec.toFixed(2)}s stereo IR @ 48 kHz (${Math.round(Number(irWidthEl?.value || 65))}% stereo width). Test with a dry snare or pluck below.`;
+      }
+      if (irTestSnareBtn) irTestSnareBtn.disabled = false;
+      if (irTestPluckBtn) irTestPluckBtn.disabled = false;
+      if (dlIrBtn) dlIrBtn.disabled = false;
+    } catch (err) {
+      state.irData = null;
+      if (irMetaEl) irMetaEl.textContent = err?.message || 'Could not process impulse response.';
+      if (irTestSnareBtn) irTestSnareBtn.disabled = true;
+      if (irTestPluckBtn) irTestPluckBtn.disabled = true;
+      if (dlIrBtn) dlIrBtn.disabled = true;
+    }
+  }
+
+  function auditionIrConvolve(kind = 'snare') {
+    if (!state.irData) return;
+    const ctx = ensureAudio();
+    const irBuf = ctx.createBuffer(2, state.irData.length, state.irData.sampleRate);
+    irBuf.getChannelData(0).set(state.irData.left);
+    irBuf.getChannelData(1).set(state.irData.right);
+
+    const conv = ctx.createConvolver();
+    conv.buffer = irBuf;
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = 0.72;
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = 0.35;
+    conv.connect(wetGain).connect(ctx.destination);
+    dryGain.connect(ctx.destination);
+
+    // Synthesize a clean dry test transient (snare hit or plucked string)
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * (kind === 'snare' ? 0.14 : 0.32));
+    const dryBuf = ctx.createBuffer(1, len, sr);
+    const d = dryBuf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      const t = i / sr;
+      if (kind === 'snare') {
+        const body = Math.sin(2 * Math.PI * 195 * t) * Math.exp(-t * 36);
+        const snap = (Math.random() * 2 - 1) * Math.exp(-t * 24);
+        d[i] = (body * 0.55 + snap * 0.65) * 0.85;
+      } else {
+        const f0 = 329.63; // E4
+        const v = (Math.sin(2 * Math.PI * f0 * t)
+          + 0.48 * Math.sin(2 * Math.PI * f0 * 2 * t)
+          + 0.22 * Math.sin(2 * Math.PI * f0 * 3 * t)) * Math.exp(-t * 11);
+        d[i] = v * 0.55;
+      }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = dryBuf;
+    src.connect(conv);
+    src.connect(dryGain);
+    src.start();
+  }
+
   function setMode(nextMode) {
-    state.mode = nextMode === 'multisample' ? 'multisample' : 'chain';
+    state.mode = nextMode === 'multisample' ? 'multisample' : nextMode === 'ir' ? 'ir' : 'chain';
     for (const b of modeBtns) {
       const on = b.dataset.forgeMode === state.mode;
       b.setAttribute('aria-pressed', String(on));
     }
     if (chainPane) chainPane.hidden = state.mode !== 'chain';
     if (multiPane) multiPane.hidden = state.mode !== 'multisample';
+    if (irPane) irPane.hidden = state.mode !== 'ir';
     if (state.sourceSamples) {
       if (state.mode === 'chain') recomputeChain();
-      else recomputeMultisample();
+      else if (state.mode === 'multisample') recomputeMultisample();
+      else recomputeIr();
     }
   }
 
@@ -389,6 +483,7 @@ export function mountSampleForge(app) {
       { label: 'Found-object Foley kit', prompt: 'Close-mic studio Foley percussion one-shots: glass taps, spring twangs, paper tears, and metal scrapes with silence between hits' },
       { label: 'Prepared piano multisample', prompt: 'Solo prepared piano playing 8 slow sustained single notes stepping from low C2 up to C4, clean dry studio decay with silence between each note, no chords' },
       { label: 'Bowed glass harp notes', prompt: 'Solo glass harmonica and bowed crystal playing 8 spaced single sustained notes from low to high registers with silent gaps between notes' },
+      { label: 'Ice cathedral reverb (IR)', prompt: 'Single crisp dry impulse clap decaying into a cavernous crystalline ice cathedral hall with shimmering high harmonics' },
     ],
     refineChips: [
       { label: 'Isolate percussion', stem: 'drums and percussion' },
@@ -402,8 +497,10 @@ export function mountSampleForge(app) {
       state.sourceTitle = slice.title || 'Sample Forge';
       if (kitNameEl && !kitNameEl.dataset.dirty) kitNameEl.value = state.sourceTitle;
       if (instNameEl && !instNameEl.dataset.dirty) instNameEl.value = state.sourceTitle;
+      if (irNameEl && !irNameEl.dataset.dirty) irNameEl.value = state.sourceTitle;
       if (state.mode === 'chain') recomputeChain();
-      else recomputeMultisample();
+      else if (state.mode === 'multisample') recomputeMultisample();
+      else recomputeIr();
     },
   });
 
@@ -487,6 +584,38 @@ export function mountSampleForge(app) {
       }
     } catch (err) {
       if (multiStatusEl) multiStatusEl.textContent = err?.message || 'Could not export multisample zip.';
+    }
+  });
+
+  // IR control bindings
+  irNameEl?.addEventListener('input', () => { irNameEl.dataset.dirty = '1'; });
+  irDecayEl?.addEventListener('input', () => {
+    if (irDecayOut) irDecayOut.textContent = `${Number(irDecayEl.value).toFixed(1)} s`;
+    recomputeIr();
+  });
+  irFadeEl?.addEventListener('input', () => {
+    if (irFadeOut) irFadeOut.textContent = `${irFadeEl.value} ms`;
+    recomputeIr();
+  });
+  irWidthEl?.addEventListener('input', () => {
+    if (irWidthOut) irWidthOut.textContent = `${irWidthEl.value}%`;
+    recomputeIr();
+  });
+  irTestSnareBtn?.addEventListener('click', () => auditionIrConvolve('snare'));
+  irTestPluckBtn?.addEventListener('click', () => auditionIrConvolve('pluck'));
+  dlIrBtn?.addEventListener('click', () => {
+    if (!state.irData) return;
+    try {
+      const bitDepth = Number(irBitsEl?.value || 32);
+      const bytes = buildStereoWavBytes(state.irData.left, state.irData.right, state.irData.sampleRate, { bitDepth });
+      const base = slugifyName(irNameEl?.value || state.sourceTitle, 'space-ir');
+      const filename = `${base}-ir-48k-${bitDepth === 32 ? '32f' : '16b'}-stereo.wav`;
+      downloadBlob(filename, bytes, 'audio/wav');
+      if (irStatusEl) {
+        irStatusEl.textContent = `Exported ${filename} (${state.irData.durationSec.toFixed(2)}s stereo @ 48 kHz). Drop directly into Bitwig Convolution or Ableton Hybrid Reverb.`;
+      }
+    } catch (err) {
+      if (irStatusEl) irStatusEl.textContent = err?.message || 'Could not export IR WAV.';
     }
   });
 

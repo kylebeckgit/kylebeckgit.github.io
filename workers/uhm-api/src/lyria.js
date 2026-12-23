@@ -9,7 +9,7 @@
 
 export const DEFAULT_LYRIA_MODEL = 'lyria-4';
 export const DEFAULT_GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-export const VALID_TARGETS = new Set(['wavetable', 'modal', 'groove', 'formant', 'chain', 'multisample', 'companion']);
+export const VALID_TARGETS = new Set(['wavetable', 'modal', 'groove', 'formant', 'chain', 'multisample', 'companion', 'ir']);
 export const ALLOWED_AUDIO_MIMES = new Set([
   'audio/wav',
   'audio/x-wav',
@@ -23,7 +23,14 @@ export const ALLOWED_AUDIO_MIMES = new Set([
   'audio/aac',
   'audio/webm',
 ]);
+export const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
 export const MAX_REFERENCE_AUDIO_B64 = 8_000_000; // ~6 MB binary audio (comfortably under Gemini 20 MB inline limit)
+export const MAX_REFERENCE_IMAGE_B64 = 2_000_000; // ~1.5 MB inline image
 
 const INTERACTION_ID_RE = /^[A-Za-z0-9._-]{4,160}$/;
 const STEM_RE = /^[a-zA-Z0-9 /+_-]{2,40}$/;
@@ -44,6 +51,12 @@ export function normalizeAudioMime(mime) {
   return ALLOWED_AUDIO_MIMES.has(m) ? m : '';
 }
 
+export function normalizeImageMime(mime) {
+  const m = String(mime || '').trim().toLowerCase().split(';')[0].trim();
+  if (m === 'image/jpg') return 'image/jpeg';
+  return ALLOWED_IMAGE_MIMES.has(m) ? m : '';
+}
+
 export function normalizeStem(stem) {
   const s = String(stem || '').trim().replace(/\s+/g, ' ');
   return STEM_RE.test(s) ? s : '';
@@ -57,6 +70,7 @@ export function normalizeBpm(bpm) {
 export function buildSourcePrompt(prompt, target = 'wavetable', {
   isEdit = false,
   hasReference = false,
+  hasImage = false,
   stem = '',
   bpm = null,
 } = {}) {
@@ -80,7 +94,17 @@ export function buildSourcePrompt(prompt, target = 'wavetable', {
 
   const refLead = hasReference
     ? 'Use the attached instrumental audio as a harmonic, rhythmic, and timbral reference, reimagining it into a'
-    : 'Solo';
+    : hasImage
+      ? 'Translate the mood, material textures, colors, and atmosphere of the attached image into a solo'
+      : 'Solo';
+
+  if (resolvedTarget === 'ir') {
+    return [
+      `${hasImage ? 'Translate the architectural space, materials, and atmosphere of the attached image into a' : hasReference ? `${refLead}` : 'Clean acoustic'} stereo impulse response and resonant reverb tail capture: ${clean || 'lush resonant chamber'}.`,
+      'Begin with a single crisp transient impulse click or sharp dry clap followed immediately by a pure, unobstructed decaying reverb tail and resonant space decay.',
+      'No melody, no rhythm loop, no drums, no vocals, no chord progression — only the acoustic space response decaying cleanly to silence.',
+    ].join(' ');
+  }
 
   if (resolvedTarget === 'groove') {
     const tempoHint = cleanBpm ? ` Steady ${cleanBpm} BPM.` : '';
@@ -212,6 +236,8 @@ export async function startLyriaGeneration({
   previousInteractionId = '',
   referenceAudioBase64 = '',
   referenceMimeType = 'audio/wav',
+  referenceImageBase64 = '',
+  referenceImageMimeType = 'image/jpeg',
   stem = '',
   bpm = null,
 }, env = {}, fetchImpl = fetch) {
@@ -239,21 +265,38 @@ export async function startLyriaGeneration({
     }
   }
 
+  const cleanImgB64 = String(referenceImageBase64 || '').replace(/\s+/g, '');
+  const hasImage = cleanImgB64.length > 0;
+  let imgMime = '';
+  if (hasImage) {
+    if (cleanImgB64.length > MAX_REFERENCE_IMAGE_B64) {
+      return { ok: false, statusCode: 413, error: 'image_too_large', detail: 'Reference image is too large. Keep images under 1.5 MB.' };
+    }
+    if (!/^[A-Za-z0-9+/=]+$/.test(cleanImgB64)) {
+      return { ok: false, statusCode: 400, error: 'bad_image', detail: 'Invalid reference image encoding.' };
+    }
+    imgMime = normalizeImageMime(referenceImageMimeType);
+    if (!imgMime) {
+      return { ok: false, statusCode: 400, error: 'bad_image_mime', detail: 'Unsupported reference image format. Use JPEG, PNG, or WebP.' };
+    }
+  }
+
   const promptText = buildSourcePrompt(prompt, target, {
     isEdit,
     hasReference,
+    hasImage,
     stem,
     bpm,
   });
 
+  const parts = [];
+  if (hasReference) parts.push({ type: 'audio', data: cleanRefB64, mime_type: refMime });
+  if (hasImage) parts.push({ type: 'image', data: cleanImgB64, mime_type: imgMime });
+  if (parts.length) parts.push({ type: 'text', text: promptText });
+
   const body = {
     model,
-    input: hasReference
-      ? [
-        { type: 'audio', data: cleanRefB64, mime_type: refMime },
-        { type: 'text', text: promptText },
-      ]
-      : promptText,
+    input: parts.length ? parts : promptText,
     background: true,
     store: true,
   };

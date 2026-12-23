@@ -29,7 +29,13 @@ const isSingleTonverkPack = p.slug === 'chordspeak-tonverk' || p.slug === 'tau-c
 <Base title={p.title} path={`/packs/${p.slug}/`} description={`${p.title}: ${p.subtitle} by Kyle Beck.`}>
   <p class="crumb"><a href="/packs/">Packs</a></p>
   <section class="hero" id="hero">
-    <Cover p={p} />
+    {p.heroVideo ? (
+      <div class="cover">
+        <video src={p.heroVideo} poster={p.cover} autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit"></video>
+      </div>
+    ) : (
+      <Cover p={p} />
+    )}
     <div class="hero-body">
       <h1>{p.title}</h1>
       <p class="pitch">{p.pitch}</p>

@@ -19,6 +19,7 @@ import '../../../tools/sample-forge/forge.css';
       <div class="fg-mode-tabs" role="group" aria-label="Forge mode">
         <button type="button" class="btn" data-forge-mode="chain" aria-pressed="true">Sample chain (16 / 32 / 64 hits)</button>
         <button type="button" class="btn" data-forge-mode="multisample" aria-pressed="false">Tonverk multisample (.elmulti)</button>
+        <button type="button" class="btn" data-forge-mode="ir" aria-pressed="false">Impulse Response (IR)</button>
       </div>
     </div>
 
@@ -131,6 +132,39 @@ import '../../../tools/sample-forge/forge.css';
         <summary>Inspect generated Elektron Tonverk .elmulti TOML</summary>
         <textarea class="fg-toml" data-fg-toml readonly spellcheck="false" aria-label="Generated Tonverk .elmulti TOML"></textarea>
       </details>
+    </section>
+
+    <section class="fg-section" data-forge-pane="ir" hidden>
+      <div class="fg-controls">
+        <label class="fg-field">IR space name
+          <input type="text" data-fg-ir-name value="Ice Cathedral IR" maxlength="48">
+        </label>
+        <label class="fg-field">Max decay <output data-fg-ir-decay-out>4.0 s</output>
+          <input type="range" data-fg-ir-decay min="0.5" max="8.0" step="0.25" value="4.0">
+        </label>
+        <label class="fg-field">Tail fade-out <output data-fg-ir-fade-out>180 ms</output>
+          <input type="range" data-fg-ir-fade min="20" max="600" step="20" value="180">
+        </label>
+        <label class="fg-field">Stereo width <output data-fg-ir-width-out>65%</output>
+          <input type="range" data-fg-ir-width min="0" max="100" step="5" value="65">
+        </label>
+        <label class="fg-field">WAV format
+          <select data-fg-ir-bits>
+            <option value="16">48 kHz 16-bit stereo</option>
+            <option value="32" selected>48 kHz 32-bit float stereo</option>
+          </select>
+        </label>
+      </div>
+
+      <p class="fg-note" data-fg-ir-meta>Load the "Ice cathedral reverb (IR)" starter pool texture, drop a resonant recording, or generate an AI acoustic space above.</p>
+
+      <div class="fg-actions">
+        <button type="button" class="btn" data-fg-ir-test-snare disabled>Convolve test: Snare</button>
+        <button type="button" class="btn" data-fg-ir-test-pluck disabled>Convolve test: Pluck</button>
+        <button type="button" class="btn solid" data-fg-dl-ir disabled>Download 48 kHz Stereo IR (.wav)</button>
+      </div>
+      <p class="fg-status" data-fg-ir-status role="status" aria-live="polite"></p>
+      <p class="fg-note">Trims leading silence, smooths tail fade-out, and decorrelates stereo width for Bitwig Convolution, Ableton Hybrid Reverb, Zebra, and hardware IR loaders.</p>
     </section>
   </div>
 </Base>

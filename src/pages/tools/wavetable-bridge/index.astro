@@ -1,5 +1,7 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import membership from '../../../data/membership.json';
+import '../../../tools/audio-source/source.css';
 import '../../../tools/spline-studio/spline.css';
 import { UHE_MORPH_TYPES } from '../../../tools/spline-studio/svg.js';
 import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-bridge.js';
@@ -13,7 +15,7 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
   <h1>Wavetable Bridge</h1>
   <p class="lede">Drop any wavetable from Zebra 3, Tonverk, Bitwig, or Hive 2 — preview and scrub live, clean up phase or loop points, and export the exact native spec each synth expects.</p>
 
-  <div id="spline-app">
+  <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="sp-head">
       <div class="sp-head-meta">
         <span class="sp-head-title">Tonverk · Bitwig · Hive 2 · Zebra 3</span>
@@ -47,6 +49,53 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
         </div>
         <p class="sp-note">Auto-detects Zebra 3 101-frame <code>.wav</code> exports, Tonverk <code>.wav</code>, Bitwig <code>.wt</code>, Hive 2 <code>.uhm</code>, or pasted Zebra 3 curves. Drop <strong>multiple files at once</strong> to batch-convert into a Tonverk + Bitwig + Hive 2 <code>.zip</code>.</p>
       </div>
+
+      <!-- Optional AI Audio & Reimagine Drawer -->
+      <details class="sp-details" data-wt-ai-drawer>
+        <summary>Reimagine wavetable with AI audio, mic, or starter pool</summary>
+        <section class="asrc-panel" data-wt-audio-source aria-labelledby="wt-asrc-h" style="margin-top:.75rem">
+          <div class="asrc-head">
+            <h2 id="wt-asrc-h">AI Audio &rarr; 64-frame wavetable</h2>
+            <span class="asrc-badge">AI audio + free pool + mic + image</span>
+          </div>
+          <p class="asrc-note">Click <strong>Capture current wavetable</strong> to render a sweep of the loaded table and reimagine it with Lyria 4 (<a href="/members/?return=%2Ftools%2Fwavetable-bridge%2F">members</a>), or load free starter pool / mic audio to resynthesize directly into Bridge.</p>
+          <div class="asrc-inputs">
+            <label class="visually-hidden" for="wt-asrc-prompt">Describe a wavetable texture to generate with AI</label>
+            <textarea id="wt-asrc-prompt" class="asrc-prompt" data-asrc-prompt rows="2" placeholder="Describe an evolving tonal texture or vocal chord morph, e.g. warm analog brass chord morphing into breathy choir formants..."></textarea>
+            <div class="asrc-actions-col">
+              <div class="asrc-actions">
+                <button type="button" class="btn solid" data-asrc-generate>Generate audio</button>
+                <button type="button" class="btn" data-asrc-cancel hidden>Cancel</button>
+              </div>
+              <label class="asrc-file-btn">Drop or choose audio (free)<input type="file" data-asrc-file accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,audio/*" hidden></label>
+            </div>
+          </div>
+          <div class="asrc-chips" data-asrc-chips role="group" aria-label="AI wavetable starter prompts"></div>
+          <div class="asrc-refine-row" data-asrc-refine-row hidden>
+            <label class="visually-hidden" for="wt-asrc-refine">Refine the current AI audio source</label>
+            <input id="wt-asrc-refine" class="asrc-refine-input" data-asrc-refine-input type="text" placeholder="Refine this source, e.g. brighter glass overtones, slower formant sweep...">
+            <button type="button" class="btn" data-asrc-refine-btn>Refine source</button>
+          </div>
+          <div class="asrc-scrubber" data-asrc-scrubber hidden>
+            <div class="asrc-scrubber-top">
+              <span class="asrc-source-meta" data-asrc-meta></span>
+              <span class="asrc-slice-readout" data-asrc-readout></span>
+            </div>
+            <div class="asrc-wave-wrap">
+              <canvas class="asrc-wave" data-asrc-wave width="760" height="84" role="img" aria-label="Waveform scrubber for wavetable resynthesis"></canvas>
+            </div>
+            <div class="asrc-scrubber-bar">
+              <button type="button" class="btn" data-asrc-play aria-pressed="false">Play slice</button>
+              <button type="button" class="btn" data-asrc-prev>Prev slice</button>
+              <button type="button" class="btn" data-asrc-next>Next slice</button>
+              <label class="asrc-auto-label"><input type="checkbox" data-asrc-auto checked> Auto-resynthesize on scrub</label>
+              <span class="asrc-spacer"></span>
+              <button type="button" class="btn solid" data-asrc-resynth>Resynthesize to Bridge</button>
+            </div>
+          </div>
+          <p class="asrc-status" data-asrc-status role="status" aria-live="polite"></p>
+        </section>
+      </details>
 
       <!-- Batch Queue Bar (shown automatically when 2+ files are dropped/loaded) -->
       <div class="sp-batch-bar" data-wt-batch-bar hidden>

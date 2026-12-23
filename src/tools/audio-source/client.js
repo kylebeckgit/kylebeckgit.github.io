@@ -56,6 +56,8 @@ export async function generateLyriaSource({
   previousInteractionId = '',
   referenceAudioBase64 = '',
   referenceMimeType = '',
+  referenceImageBase64 = '',
+  referenceImageMimeType = '',
   stem = '',
   bpm = null,
   onProgress,
@@ -81,9 +83,13 @@ export async function generateLyriaSource({
     ? `Isolating ${stem} stem`
     : referenceAudioBase64
       ? 'Reimagining reference audio'
-      : target === 'groove'
-        ? 'Rendering 48 kHz AI groove'
-        : 'Rendering 48 kHz AI audio';
+      : referenceImageBase64
+        ? 'Translating image into 48 kHz AI audio'
+        : target === 'ir'
+          ? 'Rendering 48 kHz AI impulse response'
+          : target === 'groove'
+            ? 'Rendering 48 kHz AI groove'
+            : 'Rendering 48 kHz AI audio';
   onProgress?.(`${progressVerb}...`);
 
   let startRes;
@@ -98,6 +104,8 @@ export async function generateLyriaSource({
         previousInteractionId: previousInteractionId || undefined,
         referenceAudioBase64: referenceAudioBase64 || undefined,
         referenceMimeType: referenceAudioBase64 ? (referenceMimeType || 'audio/wav') : undefined,
+        referenceImageBase64: referenceImageBase64 || undefined,
+        referenceImageMimeType: referenceImageBase64 ? (referenceImageMimeType || 'image/jpeg') : undefined,
         stem: stem || undefined,
         bpm: bpm || undefined,
         memberToken: memberToken || undefined,

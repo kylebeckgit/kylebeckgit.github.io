@@ -17,7 +17,12 @@ import {
 } from './resynth.js';
 import { generateLyriaSource } from './client.js';
 import { getPoolItemsForTarget, loadPoolSource } from './pool.js';
-import { SOURCE_TRAY_TOOLS, loadSourceTray, saveSourceTray } from './tray.js';
+import {
+  SOURCE_TRAY_TOOLS,
+  consumeThemeImageHandoff,
+  loadSourceTray,
+  saveSourceTray,
+} from './tray.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -84,6 +89,11 @@ export function mountAudioSourcePanel(root, options = {}) {
     playOffsetSec: 0,
     playEndSec: 0,
     playRaf: 0,
+    refImageBase64: '',
+    refImageMimeType: '',
+    refImageTitle: '',
+    micRecording: false,
+    micStopFn: null,
   };
 
   // ---------- Dynamically attach Unified Source Tray, Quick Refine Chips, Reimagine Bar, & Capture Synth ----------
@@ -147,6 +157,212 @@ export function mountAudioSourcePanel(root, options = {}) {
     captureSynthBtn.dataset.asrcCaptureSynth = '';
     captureSynthBtn.textContent = captureSynthLabel || 'Capture synth as reference';
     actionsCol.appendChild(captureSynthBtn);
+  }
+
+  // Mic / Hum-to-Synth recorder button (records 5-10s clean mono PCM directly in browser)
+  let micBtn = $('[data-asrc-mic]');
+  if (!micBtn && actionsCol) {
+    micBtn = document.createElement('button');
+    micBtn.type = 'button';
+    micBtn.className = 'btn asrc-mic-btn';
+    micBtn.dataset.asrcMic = '';
+    micBtn.textContent = 'Record mic';
+    micBtn.title = 'Record up to 10s of humming, beatboxing, or desk percussion to resynthesize or reimagine with AI';
+    actionsCol.appendChild(micBtn);
+  }
+
+  // Image-to-Sound picker + preview chip (multimodal Lyria 4)
+  let imgInput = $('[data-asrc-img-input]');
+  let imgPreviewBar = $('[data-asrc-img-preview]');
+  if (!imgInput && actionsCol && apiBase) {
+    const imgLabel = document.createElement('label');
+    imgLabel.className = 'btn asrc-file-btn asrc-img-btn';
+    imgLabel.title = 'Attach a photo, artwork, or theme swatch to inspire the AI sound';
+    imgLabel.textContent = 'Image prompt';
+    imgInput = document.createElement('input');
+    imgInput.type = 'file';
+    imgInput.accept = 'image/jpeg,image/png,image/webp';
+    imgInput.hidden = true;
+    imgInput.dataset.asrcImgInput = '';
+    imgLabel.appendChild(imgInput);
+    actionsCol.appendChild(imgLabel);
+
+    imgPreviewBar = document.createElement('div');
+    imgPreviewBar.className = 'asrc-img-preview';
+    imgPreviewBar.dataset.asrcImgPreview = '';
+    imgPreviewBar.hidden = true;
+    const inputsEl = $('.asrc-inputs');
+    if (inputsEl) inputsEl.insertAdjacentElement('afterend', imgPreviewBar);
+  }
+
+  function renderImagePreview() {
+    if (!imgPreviewBar) return;
+    if (!state.refImageBase64) {
+      imgPreviewBar.hidden = true;
+      imgPreviewBar.replaceChildren();
+      return;
+    }
+    const thumb = document.createElement('img');
+    thumb.className = 'asrc-img-thumb';
+    thumb.alt = state.refImageTitle || 'Reference image';
+    thumb.src = `data:${state.refImageMimeType || 'image/jpeg'};base64,${state.refImageBase64}`;
+    const label = document.createElement('span');
+    label.className = 'asrc-tray-text';
+    label.textContent = `Image attached: ${state.refImageTitle || 'Reference photo'} — click Generate AI audio to translate it into sound.`;
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'asrc-chip';
+    clearBtn.textContent = 'Remove image';
+    clearBtn.addEventListener('click', () => {
+      state.refImageBase64 = '';
+      state.refImageMimeType = '';
+      state.refImageTitle = '';
+      if (imgInput) imgInput.value = '';
+      renderImagePreview();
+    });
+    imgPreviewBar.replaceChildren(thumb, label, clearBtn);
+    imgPreviewBar.hidden = false;
+  }
+
+  function attachReferenceImage({ base64, mimeType = 'image/jpeg', title = 'Reference image', prompt = '' }) {
+    state.refImageBase64 = String(base64 || '').trim();
+    state.refImageMimeType = String(mimeType || 'image/jpeg').trim();
+    state.refImageTitle = String(title || 'Reference image').trim().slice(0, 60);
+    if (prompt && promptEl && !promptEl.value.trim()) promptEl.value = prompt;
+    renderImagePreview();
+  }
+
+  imgInput?.addEventListener('change', async () => {
+    const file = imgInput.files?.[0];
+    if (!file) return;
+    try {
+      setStatus(`Preparing image "${file.name}"...`);
+      const bitmap = await new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not decode image.')); };
+        img.src = url;
+      });
+      const maxDim = 768;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.naturalWidth || 1, bitmap.naturalHeight || 1));
+      const w = Math.max(32, Math.round((bitmap.naturalWidth || 256) * scale));
+      const h = Math.max(32, Math.round((bitmap.naturalHeight || 256) * scale));
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      off.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+      const dataUrl = off.toDataURL('image/jpeg', 0.84);
+      const b64 = dataUrl.split(',')[1] || '';
+      attachReferenceImage({ base64: b64, mimeType: 'image/jpeg', title: file.name.replace(/\.[^.]+$/, '') });
+      setStatus(`Attached "${file.name}". Add an optional prompt or click Generate AI audio to hear it.`);
+    } catch (err) {
+      setStatus(err?.message || 'Could not load image.');
+    }
+  });
+
+  // Mic recording handler (10s max, mono Web Audio capture)
+  micBtn?.addEventListener('click', async () => {
+    if (state.busy) return;
+    if (state.micRecording && typeof state.micStopFn === 'function') {
+      state.micStopFn();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus('Microphone recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = ensureAudioCtx();
+      const source = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const chunks = [];
+      let totalSamples = 0;
+      const maxSamples = Math.round(ctx.sampleRate * 10);
+      const startedAt = Date.now();
+      let timerId = 0;
+
+      const finish = () => {
+        if (!state.micRecording) return;
+        state.micRecording = false;
+        state.micStopFn = null;
+        clearInterval(timerId);
+        try { proc.disconnect(); source.disconnect(); } catch { /* ignore */ }
+        for (const t of stream.getTracks()) t.stop();
+        if (micBtn) {
+          micBtn.textContent = 'Record mic';
+          micBtn.classList.remove('is-recording');
+        }
+        if (!totalSamples) {
+          setStatus('No microphone audio captured.');
+          return;
+        }
+        const merged = new Float32Array(totalSamples);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        const dur = (merged.length / ctx.sampleRate).toFixed(1);
+        setStatus(`Captured ${dur}s mic take. Scrub/resynthesize locally, or click "Reimagine slice with AI" to transform it.`);
+        loadDecodedAudio({
+          samples: merged,
+          sampleRate: ctx.sampleRate,
+          title: 'Mic capture',
+          sourceKind: 'file',
+          interactionId: '',
+        });
+      };
+
+      proc.onaudioprocess = (ev) => {
+        if (!state.micRecording) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const take = Math.min(input.length, maxSamples - totalSamples);
+        if (take > 0) {
+          chunks.push(new Float32Array(input.subarray(0, take)));
+          totalSamples += take;
+        }
+        if (totalSamples >= maxSamples) finish();
+      };
+
+      source.connect(proc);
+      proc.connect(ctx.destination);
+      state.micRecording = true;
+      state.micStopFn = finish;
+      if (micBtn) {
+        micBtn.textContent = 'Stop mic (0.0s)';
+        micBtn.classList.add('is-recording');
+      }
+      setStatus('Recording microphone (up to 10s)... hum, beatbox, or tap a rhythm, then click Stop mic.');
+      timerId = setInterval(() => {
+        const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+        if (micBtn && state.micRecording) micBtn.textContent = `Stop mic (${sec}s)`;
+      }, 150);
+    } catch (err) {
+      setStatus(err?.name === 'NotAllowedError'
+        ? 'Microphone access was denied. Allow mic permission to record.'
+        : (err?.message || 'Could not access microphone.'));
+    }
+  });
+
+  // One-click "Split into Kit (3 stems)" multi-stem pipeline for Lyria generations
+  let splitKitBtn = $('[data-asrc-split-kit]');
+  let kitLinksBar = $('[data-asrc-kit-links]');
+  if (!splitKitBtn && refineRow && apiBase) {
+    splitKitBtn = document.createElement('button');
+    splitKitBtn.type = 'button';
+    splitKitBtn.className = 'btn asrc-kit-btn';
+    splitKitBtn.dataset.asrcSplitKit = '';
+    splitKitBtn.textContent = 'Split into 3-stem kit';
+    splitKitBtn.title = 'Isolate drums, bass, and percussion stems from this AI track and route each to Sample Forge, Wavetable Generator, and Spline Studio';
+    refineRow.appendChild(splitKitBtn);
+
+    kitLinksBar = document.createElement('div');
+    kitLinksBar.className = 'asrc-kit-links';
+    kitLinksBar.dataset.asrcKitLinks = '';
+    kitLinksBar.hidden = true;
+    refineRow.appendChild(kitLinksBar);
   }
 
   let refineChipsWrap = $('[data-asrc-refine-chips]');
@@ -654,6 +870,8 @@ export function mountAudioSourcePanel(root, options = {}) {
     if (refineBtn) refineBtn.disabled = busy;
     if (reimagineBtn) reimagineBtn.disabled = busy;
     if (captureSynthBtn) captureSynthBtn.disabled = busy;
+    if (micBtn) micBtn.disabled = busy;
+    if (splitKitBtn) splitKitBtn.disabled = busy;
     if (cancelBtn) cancelBtn.hidden = !busy;
   }
 
@@ -694,8 +912,9 @@ export function mountAudioSourcePanel(root, options = {}) {
   } = {}) {
     if (state.busy) return;
     const clean = String(promptText || '').trim();
-    if (clean.length < 3 && !stem) {
-      setStatus('Describe the sound texture you want first, or drop a local audio file.');
+    const useImage = !previousInteractionId && !referenceAudioBase64 && !stem && Boolean(state.refImageBase64);
+    if (clean.length < 3 && !stem && !useImage) {
+      setStatus('Describe the sound texture you want first, attach an image, or drop a local audio file.');
       (previousInteractionId ? refineInput : referenceAudioBase64 ? reimagineInput : promptEl)?.focus();
       return;
     }
@@ -717,6 +936,8 @@ export function mountAudioSourcePanel(root, options = {}) {
         previousInteractionId,
         referenceAudioBase64,
         referenceMimeType,
+        referenceImageBase64: useImage ? state.refImageBase64 : '',
+        referenceImageMimeType: useImage ? state.refImageMimeType : '',
         stem,
         bpm,
         signal: state.abortCtrl.signal,
@@ -817,11 +1038,84 @@ export function mountAudioSourcePanel(root, options = {}) {
     }
   });
 
+  // Multi-stem "Split into 3-stem kit" handler
+  splitKitBtn?.addEventListener('click', async () => {
+    if (!state.interactionId || state.busy || !apiBase) return;
+    const stems = [
+      { key: 'drums', stem: 'drums', slot: 'stem:drums', label: 'Drums → Sample Forge', href: '/tools/sample-forge/?source=tray&slot=stem:drums' },
+      { key: 'bass', stem: 'bass and synth', slot: 'stem:bass', label: 'Bass/Synth → Wavetable', href: '/tools/wavetable-generator/?source=tray&slot=stem:bass' },
+      { key: 'percussion', stem: 'percussion', slot: 'stem:percussion', label: 'Percussion → Spline MSEG', href: '/tools/zebra-spline-studio/?source=tray&slot=stem:percussion' },
+    ];
+    state.abortCtrl = new AbortController();
+    setBusy(true);
+    const savedLinks = [];
+    try {
+      const ctx = ensureAudioCtx();
+      for (let i = 0; i < stems.length; i += 1) {
+        const s = stems[i];
+        setStatus(`Splitting kit (${i + 1}/${stems.length}): isolating ${s.stem} stem...`);
+        const res = await generateLyriaSource({
+          apiBase,
+          membersApi,
+          prompt: '',
+          target: 'chain',
+          previousInteractionId: state.interactionId,
+          stem: s.stem,
+          signal: state.abortCtrl.signal,
+          onProgress: (msg) => setStatus(`Kit ${i + 1}/${stems.length} · ${msg}`),
+        });
+        if (!res.ok) {
+          setStatus(res.detail || `Stopped at ${s.key} stem.`);
+          break;
+        }
+        const audioBuf = await ctx.decodeAudioData(base64ToArrayBuffer(res.audioBase64).slice(0));
+        const mono = mixAudioBufferToMono(audioBuf);
+        await saveSourceTray({
+          samples: mono.samples,
+          sampleRate: mono.sampleRate,
+          title: `${state.title} (${s.key})`,
+          sourceKind: 'lyria',
+          interactionId: res.interactionId || state.interactionId,
+          prompt: s.stem,
+          originTool: toolId,
+          slot: s.slot,
+        });
+        savedLinks.push(s);
+      }
+      if (savedLinks.length && kitLinksBar) {
+        const lbl = document.createElement('span');
+        lbl.className = 'asrc-send-label';
+        lbl.textContent = 'Kit stems ready:';
+        const links = savedLinks.map((s) => {
+          const a = document.createElement('a');
+          a.className = 'asrc-chip asrc-send-btn';
+          a.href = s.href;
+          a.textContent = s.label;
+          return a;
+        });
+        kitLinksBar.replaceChildren(lbl, ...links);
+        kitLinksBar.hidden = false;
+        setStatus(`Split into ${savedLinks.length} kit stems and saved to Source Tray. Open any stem below!`);
+      }
+    } catch (err) {
+      setStatus(err?.message || 'Could not split stems.');
+    } finally {
+      state.abortCtrl = null;
+      setBusy(false);
+    }
+  });
+
   // ---------- Unified Source Tray hydration & ?source=tray auto-load ----------
   async function checkSourceTray() {
-    const tray = await loadSourceTray();
-    if (!tray) return;
     const urlParams = new URLSearchParams(window.location.search);
+    const pendingThemeImg = consumeThemeImageHandoff();
+    if (pendingThemeImg?.base64) {
+      attachReferenceImage(pendingThemeImg);
+      setStatus(`Loaded "${pendingThemeImg.title}" palette image from Zebra Theme Designer. Click Generate AI audio to hear it!`);
+    }
+    const slotParam = urlParams.get('slot') || 'active';
+    const tray = await loadSourceTray({ slot: slotParam });
+    if (!tray) return;
     const wantsAuto = urlParams.get('source') === 'tray';
     if (wantsAuto) {
       onTrayAutoLoad?.(tray);

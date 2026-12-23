@@ -12,6 +12,8 @@ import {
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, UHM_LIMIT_TEXT } from '../uhm-generator/export-gate.js';
+import { mountAudioSourcePanel } from '../audio-source/panel.js';
+import { extractWavetableFromAudio, renderWavetableReferenceClip } from '../audio-source/resynth.js';
 
 function downloadText(filename, content, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -982,6 +984,71 @@ export function mountWavetableBridge(app) {
 
   recomputeWavetable();
   window.addEventListener('resize', drawBridgeCanvas);
+
+  // Mount shared AI Audio / Reimagine panel inside Wavetable Bridge
+  const wtAudioEl = q('[data-wt-audio-source]');
+  const wtAiDrawer = q('[data-wt-ai-drawer]');
+  if (wtAudioEl) {
+    const host = window.location.hostname;
+    const local = host === 'localhost' || host === '127.0.0.1';
+    const apiBase = (app.dataset.api || (local ? 'http://127.0.0.1:8788' : '')).replace(/\/$/, '');
+    const membersApi = (app.dataset.members || 'https://members.kyle-beck.com').replace(/\/$/, '');
+    mountAudioSourcePanel(wtAudioEl, {
+      target: 'wavetable',
+      toolId: 'bridge',
+      apiBase,
+      membersApi,
+      defaultSliceSec: 3.5,
+      minSliceSec: 0.4,
+      maxSliceSec: 12,
+      resynthLabel: 'Resynthesize to Bridge',
+      captureSynthLabel: 'Capture current wavetable',
+      reimaginePlaceholder: 'Reimagine this wavetable as bowed glass, choir formants, or brass...',
+      chips: [
+        { label: 'Chordspeak vowel morph', prompt: 'Sustained warm vocal chord drone gliding smoothly through speech vowels oo, oh, ah, eh, ee with steady pitch' },
+        { label: 'Bowed bronze glass', prompt: 'Solo bowed glass harmonica and bronze singing bowl overtone drone slowly morphing in timbre' },
+        { label: 'Analog tape brass', prompt: 'Sustained vintage analog brass synth drone with slow filter harmonic sweep and subtle tape warmth' },
+      ],
+      refineChips: [
+        { label: 'Brighter harmonics', prompt: 'Add richer upper metallic and glass harmonics while keeping pitch steady' },
+        { label: 'More vocal', prompt: 'Shift the timbre toward an expressive human choir vowel formant glide' },
+      ],
+      onCaptureSynth() {
+        if (!wtState.frames.length) return null;
+        const res = renderWavetableReferenceClip(wtState.frames, {
+          sampleRate: 24000,
+          durationSec: 4.5,
+          freqHz: 110,
+        });
+        return {
+          samples: res.samples,
+          sampleRate: res.sampleRate,
+          title: `${wtState.sourceName || 'Wavetable'} sweep`,
+        };
+      },
+      onTrayAutoLoad() {
+        if (wtAiDrawer) wtAiDrawer.open = true;
+      },
+      onResynthesize(slice) {
+        try {
+          const out = extractWavetableFromAudio(slice.samples, slice.sampleRate, {
+            frames: 64,
+            frameSize: FRAME_SIZE,
+          });
+          if (!out?.frames?.length) return;
+          wtState.rawFrames = out.frames;
+          wtState.sourceName = slice.title || 'AI Wavetable';
+          wtState.sourceKind = 'Audio resynthesis';
+          recomputeWavetable();
+          if (wtStatus) {
+            wtStatus.textContent = `Resynthesized "${wtState.sourceName}" into 64 frames — scrub the waterfall or export for Tonverk, Bitwig, Hive 2, and Zebra 3.`;
+          }
+        } catch (err) {
+          if (wtStatus) wtStatus.textContent = err?.message || 'Could not resynthesize wavetable from audio.';
+        }
+      },
+    });
+  }
 
   // Receive 1-click handoff from Wavetable Generator (/tools/wavetable-bridge/?handoff=1)
   if (new URLSearchParams(window.location.search).get('handoff') === '1') {

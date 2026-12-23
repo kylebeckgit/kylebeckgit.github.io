@@ -5,6 +5,7 @@ import { buildPalette, LIGHT_THEME_MESSAGE, MEMBER_UNKNOWN_MESSAGE, UNKNOWN_MESS
 import { dominantColors, loadCapture } from './preview.js';
 import { openSlotPack, paintSlotImageData } from './slot-preview.js';
 import { contrastChecks, cvdPairs } from './contrast.js';
+import { saveThemeImageHandoff } from '../audio-source/tray.js';
 
 const GRANT_KEY = 'zebra-theme-grant';
 const DRAFT_KEY = 'zebra-theme-draft';
@@ -730,6 +731,95 @@ export function boot(doc = document) {
 
   root.querySelectorAll('[data-download]').forEach((button) => {
     button.addEventListener('click', () => download('custom'));
+  });
+
+  function collectThemeSwatches(pal) {
+    if (!pal || typeof pal !== 'object') return ['#1c1b18', '#2a2620', '#c86d3b', '#e6c589', '#efe6d6'];
+    const hexes = [];
+    for (const val of Object.values(pal)) {
+      if (typeof val === 'string' && /^#[0-9a-f]{6}$/i.test(val.trim())) {
+        if (!hexes.includes(val.trim().toLowerCase())) hexes.push(val.trim().toLowerCase());
+      }
+      if (hexes.length >= 6) break;
+    }
+    return hexes.length >= 3 ? hexes : ['#1c1b18', '#2a2620', '#c86d3b', '#e6c589', '#efe6d6'];
+  }
+
+  function renderThemeSwatchCard(pal) {
+    const swatches = collectThemeSwatches(pal);
+    const canvas = doc.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 240;
+    const g = canvas.getContext('2d');
+    const colW = canvas.width / swatches.length;
+    swatches.forEach((hex, idx) => {
+      g.fillStyle = hex;
+      g.fillRect(Math.floor(idx * colW), 0, Math.ceil(colW) + 1, canvas.height);
+    });
+    g.fillStyle = 'rgba(0,0,0,0.42)';
+    g.fillRect(0, canvas.height - 44, canvas.width, 44);
+    g.fillStyle = '#f6f2ea';
+    g.font = '600 18px system-ui, sans-serif';
+    g.fillText(`${pal?.theme_name || customName || 'Zebra 3 Theme'} · ${swatches.slice(0, 4).join(' ')}`, 16, canvas.height - 16);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    return {
+      base64: dataUrl.split(',')[1] || '',
+      mimeType: 'image/jpeg',
+      title: pal?.theme_name || customName || 'Zebra 3 Theme',
+      prompt: `Evolving synthesizer soundscape inspired by the "${pal?.theme_name || customName || 'custom'}" Zebra 3 color palette (${swatches.slice(0, 4).join(', ')})`,
+    };
+  }
+
+  function playThemeChord(pal) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const swatches = collectThemeSwatches(pal);
+    const accent = swatches[2] || swatches[0];
+    const r = parseInt(accent.slice(1, 3), 16) / 255;
+    const g = parseInt(accent.slice(3, 5), 16) / 255;
+    const b = parseInt(accent.slice(5, 7), 16) / 255;
+    const rootMidi = 48 + Math.round((r * 7 + g * 5 + b * 3) % 12);
+    const intervals = r > b ? [0, 7, 11, 14] : [0, 3, 7, 10];
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.18, now + 0.14);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(420 + (r + g + b) * 700, now);
+    filt.frequency.exponentialRampToValueAtTime(280, now + 2.3);
+    filt.connect(master).connect(ctx.destination);
+    intervals.forEach((semi, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sawtooth';
+      osc.frequency.value = 440 * Math.pow(2, (rootMidi + semi - 69) / 12);
+      osc.detune.value = (idx - 1.5) * 4;
+      osc.connect(filt);
+      osc.start(now + idx * 0.04);
+      osc.stop(now + 2.5);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 2700);
+  }
+
+  root.querySelector('[data-hear-theme]')?.addEventListener('click', () => {
+    playThemeChord(current);
+    say(`Playing harmonic preview for ${current?.theme_name || customName || 'your theme'}.`);
+  });
+
+  function sendThemeToAudioTool(destUrl) {
+    const card = renderThemeSwatchCard(current);
+    saveThemeImageHandoff(card);
+    saveDraft();
+    window.location.href = destUrl;
+  }
+
+  root.querySelector('[data-theme-to-wavetable]')?.addEventListener('click', () => {
+    sendThemeToAudioTool('/tools/wavetable-generator/');
+  });
+  root.querySelector('[data-theme-to-modal]')?.addEventListener('click', () => {
+    sendThemeToAudioTool('/tools/modal-resonator-suite/');
   });
   root.querySelector('[data-monthly]')?.addEventListener('click', () => download('monthly'));
   root.querySelector('[data-try]')?.addEventListener('click', () => {

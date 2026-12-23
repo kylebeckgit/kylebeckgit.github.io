@@ -250,6 +250,41 @@
   accent-color: var(--accent);
 }
 
+.asrc-mic-btn.is-recording {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.asrc-img-preview,
+.asrc-kit-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .45rem .6rem;
+  border: 1px solid var(--asrc-line);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.asrc-img-preview[hidden],
+.asrc-kit-links[hidden] {
+  display: none;
+}
+
+.asrc-img-thumb {
+  width: 44px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--asrc-line);
+}
+
+.asrc-kit-links a.asrc-send-btn {
+  text-decoration: none;
+}
+
 .asrc-spacer {
   flex: 1 1 auto;
 }

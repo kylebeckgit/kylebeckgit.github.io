@@ -12,10 +12,12 @@
 const DB_NAME = 'kb-audio-source-tray';
 const STORE_NAME = 'slot';
 const KEY_NAME = 'active';
+const THEME_IMAGE_KEY = 'kb-theme-image-handoff';
 const DEFAULT_MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export const SOURCE_TRAY_TOOLS = [
   { id: 'uhm', label: 'Wavetable', href: '/tools/wavetable-generator/?source=tray' },
+  { id: 'bridge', label: 'WT Bridge', href: '/tools/wavetable-bridge/?source=tray' },
   { id: 'modal', label: 'Modal', href: '/tools/modal-resonator-suite/?source=tray' },
   { id: 'spline', label: 'Spline MSEG', href: '/tools/zebra-spline-studio/?source=tray' },
   { id: 'forge', label: 'Sample Forge', href: '/tools/sample-forge/?source=tray' },
@@ -72,8 +74,10 @@ export async function saveSourceTray({
   interactionId = '',
   prompt = '',
   originTool = '',
+  slot = KEY_NAME,
 } = {}) {
   const packed = packTrayAudio(samples, sampleRate);
+  const key = String(slot || KEY_NAME).trim() || KEY_NAME;
   const record = {
     title: String(title || 'Audio source').trim().slice(0, 80) || 'Audio source',
     sourceKind: sourceKind === 'lyria' ? 'lyria' : 'file',
@@ -88,7 +92,7 @@ export async function saveSourceTray({
     try {
       await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(record, KEY_NAME);
+        tx.objectStore(STORE_NAME).put(record, key);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('Failed to write Source Tray'));
       });
@@ -101,14 +105,15 @@ export async function saveSourceTray({
   }
 }
 
-export async function loadSourceTray({ maxAgeMs = DEFAULT_MAX_AGE_MS } = {}) {
+export async function loadSourceTray({ maxAgeMs = DEFAULT_MAX_AGE_MS, slot = KEY_NAME } = {}) {
+  const key = String(slot || KEY_NAME).trim() || KEY_NAME;
   try {
     const db = await openDb();
     let record = null;
     try {
       record = await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get(KEY_NAME);
+        const req = tx.objectStore(STORE_NAME).get(key);
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       });
@@ -148,5 +153,35 @@ export async function clearSourceTray() {
     return true;
   } catch {
     return false;
+  }
+}
+
+export function saveThemeImageHandoff({ base64 = '', mimeType = 'image/jpeg', title = '', prompt = '' } = {}) {
+  if (!base64 || typeof sessionStorage === 'undefined') return false;
+  try {
+    sessionStorage.setItem(THEME_IMAGE_KEY, JSON.stringify({
+      base64: String(base64).trim(),
+      mimeType: String(mimeType || 'image/jpeg').trim(),
+      title: String(title || 'Theme palette').trim().slice(0, 80),
+      prompt: String(prompt || '').trim().slice(0, 300),
+      timestamp: Date.now(),
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function consumeThemeImageHandoff({ maxAgeMs = 15 * 60 * 1000 } = {}) {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(THEME_IMAGE_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(THEME_IMAGE_KEY);
+    const parsed = JSON.parse(raw);
+    if (!parsed?.base64 || (Date.now() - (parsed.timestamp || 0) > maxAgeMs)) return null;
+    return parsed;
+  } catch {
+    return null;
   }
 }

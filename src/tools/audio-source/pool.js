@@ -54,6 +54,13 @@ export const FLOW_SOURCE_POOL = [
     durationSec: 12.6,
     blurb: '6 clean sustained notes (C2–C4) with metallic overtones spaced for Tonverk .elmulti mapping.',
   },
+  {
+    id: 'cathedral-ice-ir',
+    label: 'Ice cathedral reverb (IR)',
+    kind: 'ir',
+    durationSec: 4.5,
+    blurb: 'Crisp impulse transient blooming into a 4.5s shimmering crystalline hall decay for convolution reverb.',
+  },
 ];
 
 function mulberry32(seed) {
@@ -304,6 +311,36 @@ function synthPreparedPianoHarp(sr, durSec) {
   return normalizePeak(out, 0.88);
 }
 
+function synthCathedralIceIr(sr, durSec) {
+  const n = Math.floor(sr * durSec);
+  const out = new Float32Array(n);
+  const rng = mulberry32(8821);
+  // Crisp initial impulse + early reflections + shimmering resonant ice hall tail
+  const erTimes = [0.0, 0.011, 0.019, 0.031, 0.047, 0.068, 0.095];
+  const erGains = [1.0, 0.58, 0.44, 0.38, 0.31, 0.24, 0.19];
+  for (let k = 0; k < erTimes.length; k += 1) {
+    const idx = Math.floor(erTimes[k] * sr);
+    for (let j = 0; j < 24 && idx + j < n; j += 1) {
+      out[idx + j] += erGains[k] * Math.exp(-j * 0.22) * (j === 0 ? 1 : (rng() * 2 - 1) * 0.6);
+    }
+  }
+  const modes = [196, 293.66, 440, 659.25, 987.77, 1480, 2217.5];
+  let lp = 0;
+  for (let i = 0; i < n; i += 1) {
+    const t = i / sr;
+    const env = Math.exp(-t * 1.18) * (1 - Math.exp(-t * 120));
+    const white = rng() * 2 - 1;
+    const damp = 0.08 + 0.34 * Math.exp(-t * 0.85);
+    lp += damp * (white - lp);
+    let modal = 0;
+    for (let m = 0; m < modes.length; m += 1) {
+      modal += (0.045 / (m + 1)) * Math.sin(2 * Math.PI * modes[m] * t + m * 0.9) * Math.exp(-t * (0.65 + m * 0.22));
+    }
+    out[i] += (lp * 0.52 + modal) * env;
+  }
+  return normalizePeak(out, 0.92);
+}
+
 export function getPoolItemsForTarget(target = 'wavetable') {
   const t = String(target || 'wavetable').toLowerCase();
   const preferred = FLOW_SOURCE_POOL.filter((item) => item.kind === t);
@@ -321,6 +358,7 @@ export function synthesizePoolSource(id) {
   else if (id === 'temple-bronze-bell') samples = synthTempleBronzeBell(sr, item.durationSec);
   else if (id === 'swung-woodblock-groove') samples = synthSwungWoodblockGroove(sr, item.durationSec);
   else if (id === 'ceramic-metal-kit') samples = synthCeramicMetalKit(sr, item.durationSec);
+  else if (id === 'cathedral-ice-ir') samples = synthCathedralIceIr(sr, item.durationSec);
   else samples = synthPreparedPianoHarp(sr, item.durationSec);
   return {
     id: item.id,
