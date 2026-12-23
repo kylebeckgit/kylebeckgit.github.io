@@ -22,7 +22,8 @@ const root = path.resolve(process.argv[2] || 'dist');
 
 // Extra source files (data, shared components) whose edits update a route's lastmod.
 const ROUTE_EXTRA_SOURCES = {
-  '/': ['src/data/tools.js', 'src/data/packs.json', 'src/data/tonverk_presets.json', 'src/data/zebra3-themes-vol1.js', 'src/data/copy.json'],
+  '/': ['src/data/tools.js', 'src/data/moments.js', 'src/data/packs.json', 'src/data/tonverk_presets.json', 'src/data/zebra3-themes-vol1.js', 'src/data/copy.json'],
+  '/moments/': ['src/data/moments.js', 'src/components/MomentsPreview.astro'],
   '/tools/': ['src/data/tools.js'],
   '/packs/': ['src/data/packs.json'],
   '/packs/zebra3-themes-vol1/': ['src/data/zebra3-themes-vol1.js', 'src/data/packs.json'],

@@ -1,0 +1,195 @@
+---
+import Base from '../../layouts/Base.astro';
+import MomentsPreview from '../../components/MomentsPreview.astro';
+import {
+  momentsMeta,
+  workflowSteps,
+  highlights,
+  specs,
+  faqs,
+  momentsJsonLd,
+} from '../../data/moments.js';
+---
+<Base
+  title="Moments — Retrospective Pocket Sampler for iPhone, iPad & Apple Watch"
+  path="/moments/"
+  description="Moments is an iPhone, iPad, and Apple Watch retrospective audio sampler with auto-slicing, a 2D Sound Map, and a 16-step pocket groove sequencer."
+  jsonLd={momentsJsonLd}
+>
+  <section class="m-hero" aria-labelledby="h-moments">
+    <div class="m-hero-copy">
+      <p class="m-eyebrow">
+        <span class="m-pill solid">Coming soon</span>
+        <span>{momentsMeta.platforms}</span>
+      </p>
+      <h1 id="h-moments">Moments</h1>
+      <p class="lede">{momentsMeta.shortPitch}</p>
+      <div class="m-actions">
+        <a class="buy" href={momentsMeta.waitlistHref}>{momentsMeta.waitlistLabel}</a>
+        <a class="sec-link" href="#how-it-works">How it works</a>
+        <a class="sec-link" href="#specs">Specs</a>
+      </div>
+      <p class="fine">TestFlight beta is opening soon. Email <a href={`mailto:${momentsMeta.contactEmail}`}>{momentsMeta.contactEmail}</a> to be first in line.</p>
+    </div>
+  </section>
+
+  <section class="m-preview-block" aria-label="Interactive Moments preview">
+    <MomentsPreview />
+  </section>
+
+  <section class="block" id="how-it-works" aria-labelledby="h-workflow">
+    <h2 id="h-workflow">From a passing sound to a playable groove</h2>
+    <p class="note">Built for the sounds you only notice half a second after they happen — a door thump, keys on a table, rain on glass, or a quick studio riff.</p>
+    <ol class="m-steps">
+      {workflowSteps.map((step) => (
+        <li class="m-step-card">
+          <span class="m-step-num">{step.number}</span>
+          <h3>{step.title}</h3>
+          <p>{step.summary}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="block" aria-labelledby="h-highlights">
+    <h2 id="h-highlights">Designed for real-world sampling</h2>
+    <div class="m-highlights">
+      {highlights.map((item) => (
+        <article class="card">
+          <h3>{item.title}</h3>
+          <p>{item.body}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="block" id="specs" aria-labelledby="h-specs">
+    <h2 id="h-specs">Technical details</h2>
+    <table class="spec">
+      <tbody>
+        {specs.map(([label, value]) => (
+          <tr>
+            <th>{label}</th>
+            <td>{value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="block" aria-labelledby="h-faq">
+    <h2 id="h-faq">Questions</h2>
+    <dl class="faq">
+      {faqs.map((item) => (
+        <>
+          <dt>{item.q}</dt>
+          <dd>{item.a}</dd>
+        </>
+      ))}
+    </dl>
+  </section>
+
+  <section class="block" aria-labelledby="h-waitlist">
+    <div class="sampler">
+      <div>
+        <h2 id="h-waitlist">Want early access on TestFlight?</h2>
+        <p>Drop me a quick note with which devices you use (iPhone, iPad, or Apple Watch) and I will send an invite as soon as the beta opens.</p>
+      </div>
+      <div class="m-cta-col">
+        <a class="buy" href={momentsMeta.waitlistHref}>{momentsMeta.waitlistLabel}</a>
+        <a class="sec-link" href="/contact/">Contact page</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .m-hero {
+    margin-top: 0;
+  }
+  .m-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    margin: 0 0 0.75rem;
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 0.95rem;
+  }
+  .m-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .m-pill.solid {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .m-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem 1.25rem;
+    flex-wrap: wrap;
+    margin: 1.5rem 0 0.85rem;
+  }
+  .m-preview-block {
+    margin-top: 2.25rem;
+  }
+  .m-steps {
+    list-style: none;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .m-step-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.25rem 1.35rem;
+  }
+  .m-step-num {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--accent-ink);
+    margin-bottom: 0.35rem;
+  }
+  .m-step-card h3 {
+    margin-bottom: 0.35rem;
+  }
+  .m-step-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .m-highlights {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .m-cta-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+  @media (max-width: 780px) {
+    .m-steps,
+    .m-highlights {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
