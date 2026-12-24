@@ -1,195 +1,118 @@
 ---
 import Base from '../../layouts/Base.astro';
-import MomentsPreview from '../../components/MomentsPreview.astro';
-import {
-  momentsMeta,
-  workflowSteps,
-  highlights,
-  specs,
-  faqs,
-  momentsJsonLd,
-} from '../../data/moments.js';
+
+const contactEmail = 'kyle@kyle-beck.com';
+const waitlistHref =
+  'mailto:kyle@kyle-beck.com?subject=Moments%20TestFlight%20waitlist&body=Hi%20Kyle%2C%0A%0AI%27d%20love%20to%20join%20the%20TestFlight%20beta%20for%20Moments%20when%20spots%20open%20up.';
 ---
 <Base
-  title="Moments — Retrospective Pocket Sampler for iPhone, iPad & Apple Watch"
+  title="Moments — Private TestFlight Beta"
   path="/moments/"
-  description="Moments is an iPhone, iPad, and Apple Watch retrospective audio sampler with auto-slicing, a 2D Sound Map, and a 16-step pocket groove sequencer."
-  jsonLd={momentsJsonLd}
+  description="Moments is currently in private TestFlight testing. Email Kyle Beck to request early access."
+  robots="noindex, nofollow"
 >
-  <section class="m-hero" aria-labelledby="h-moments">
-    <div class="m-hero-copy">
-      <p class="m-eyebrow">
-        <span class="m-pill solid">Coming soon</span>
-        <span>{momentsMeta.platforms}</span>
-      </p>
-      <h1 id="h-moments">Moments</h1>
-      <p class="lede">{momentsMeta.shortPitch}</p>
-      <div class="m-actions">
-        <a class="buy" href={momentsMeta.waitlistHref}>{momentsMeta.waitlistLabel}</a>
-        <a class="sec-link" href="#how-it-works">How it works</a>
-        <a class="sec-link" href="#specs">Specs</a>
+  <section class="m-stealth" aria-labelledby="h-moments">
+    <p class="eyebrow">Private TestFlight</p>
+    <h1 id="h-moments">Moments</h1>
+    <p class="lede">
+      An upcoming app currently in quiet development and private testing. If you'd like to try it early on TestFlight, send a quick note and I'll follow up when spots open up.
+    </p>
+
+    <div class="email-box">
+      <span class="email-text" id="waitlist-email">{contactEmail}</span>
+      <div class="email-actions">
+        <a class="btn solid" href={waitlistHref}>Request TestFlight invite</a>
+        <button type="button" class="btn" id="copy-email-btn" data-copy-email={contactEmail}>Copy email</button>
       </div>
-      <p class="fine">TestFlight beta is opening soon. Email <a href={`mailto:${momentsMeta.contactEmail}`}>{momentsMeta.contactEmail}</a> to be first in line.</p>
+      <span class="copy-status" id="copy-email-status" role="status" aria-live="polite"></span>
     </div>
-  </section>
 
-  <section class="m-preview-block" aria-label="Interactive Moments preview">
-    <MomentsPreview />
-  </section>
-
-  <section class="block" id="how-it-works" aria-labelledby="h-workflow">
-    <h2 id="h-workflow">From a passing sound to a playable groove</h2>
-    <p class="note">Built for the sounds you only notice half a second after they happen — a door thump, keys on a table, rain on glass, or a quick studio riff.</p>
-    <ol class="m-steps">
-      {workflowSteps.map((step) => (
-        <li class="m-step-card">
-          <span class="m-step-num">{step.number}</span>
-          <h3>{step.title}</h3>
-          <p>{step.summary}</p>
-        </li>
-      ))}
-    </ol>
-  </section>
-
-  <section class="block" aria-labelledby="h-highlights">
-    <h2 id="h-highlights">Designed for real-world sampling</h2>
-    <div class="m-highlights">
-      {highlights.map((item) => (
-        <article class="card">
-          <h3>{item.title}</h3>
-          <p>{item.body}</p>
-        </article>
-      ))}
-    </div>
-  </section>
-
-  <section class="block" id="specs" aria-labelledby="h-specs">
-    <h2 id="h-specs">Technical details</h2>
-    <table class="spec">
-      <tbody>
-        {specs.map(([label, value]) => (
-          <tr>
-            <th>{label}</th>
-            <td>{value}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </section>
-
-  <section class="block" aria-labelledby="h-faq">
-    <h2 id="h-faq">Questions</h2>
-    <dl class="faq">
-      {faqs.map((item) => (
-        <>
-          <dt>{item.q}</dt>
-          <dd>{item.a}</dd>
-        </>
-      ))}
-    </dl>
-  </section>
-
-  <section class="block" aria-labelledby="h-waitlist">
-    <div class="sampler">
-      <div>
-        <h2 id="h-waitlist">Want early access on TestFlight?</h2>
-        <p>Drop me a quick note with which devices you use (iPhone, iPad, or Apple Watch) and I will send an invite as soon as the beta opens.</p>
-      </div>
-      <div class="m-cta-col">
-        <a class="buy" href={momentsMeta.waitlistHref}>{momentsMeta.waitlistLabel}</a>
-        <a class="sec-link" href="/contact/">Contact page</a>
-      </div>
-    </div>
+    <p class="fine">More details will be shared closer to launch.</p>
   </section>
 </Base>
 
 <style>
-  .m-hero {
-    margin-top: 0;
+  .m-stealth {
+    max-width: 42rem;
   }
-  .m-eyebrow {
+  .email-box {
     display: flex;
-    align-items: center;
-    gap: 0.65rem;
     flex-wrap: wrap;
-    margin: 0 0 0.75rem;
-    color: var(--muted);
-    font-weight: 500;
-    font-size: 0.95rem;
-  }
-  .m-pill {
-    display: inline-flex;
     align-items: center;
-    padding: 0.14rem 0.6rem;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--muted);
-    font-size: 0.76rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-  }
-  .m-pill.solid {
-    border-color: var(--fg);
-    background: var(--fg);
-    color: var(--bg);
-  }
-  .m-actions {
-    display: flex;
-    align-items: center;
-    gap: 1rem 1.25rem;
-    flex-wrap: wrap;
-    margin: 1.5rem 0 0.85rem;
-  }
-  .m-preview-block {
-    margin-top: 2.25rem;
-  }
-  .m-steps {
-    list-style: none;
-    margin: 1.5rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .m-step-card {
+    gap: .75rem 1rem;
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 1.25rem 1.35rem;
+    border-radius: 4px;
+    max-width: 38rem;
   }
-  .m-step-num {
-    display: inline-block;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.8rem;
-    font-weight: 700;
+  .email-text {
+    font-family: var(--head);
+    font-stretch: var(--head-stretch);
+    font-weight: 600;
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+    user-select: all;
+    margin-right: auto;
+  }
+  .email-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+  }
+  .email-actions button.btn {
+    background: transparent;
+    color: var(--fg);
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .email-actions button.btn:hover {
+    border-color: var(--accent-ink);
     color: var(--accent-ink);
-    margin-bottom: 0.35rem;
   }
-  .m-step-card h3 {
-    margin-bottom: 0.35rem;
-  }
-  .m-step-card p {
-    margin: 0;
+  .copy-status {
+    flex-basis: 100%;
+    font-size: .9rem;
     color: var(--muted);
-    font-size: 0.95rem;
   }
-  .m-highlights {
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .copy-status:empty {
+    display: none;
   }
-  .m-cta-col {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.35rem;
-    flex-shrink: 0;
-  }
-  @media (max-width: 780px) {
-    .m-steps,
-    .m-highlights {
-      grid-template-columns: 1fr;
-    }
+  .fine {
+    margin-top: 1.25rem;
+    color: var(--muted);
+    font-size: .92rem;
   }
 </style>
+
+<script>
+  const btn = document.getElementById('copy-email-btn');
+  const status = document.getElementById('copy-email-status');
+  if (btn && status) {
+    let timer = null;
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.copyEmail || 'kyle@kyle-beck.com';
+      try {
+        await navigator.clipboard.writeText(email);
+        btn.textContent = 'Copied';
+        status.textContent = `Copied ${email} to clipboard.`;
+      } catch {
+        const range = document.createRange();
+        const el = document.getElementById('waitlist-email');
+        if (el) {
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        }
+        status.textContent = 'Select and copy the email address above.';
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        btn.textContent = 'Copy email';
+        status.textContent = '';
+      }, 2500);
+    });
+  }
+</script>

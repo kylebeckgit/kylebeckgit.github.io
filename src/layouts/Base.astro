@@ -7,7 +7,7 @@ import { aboutInNav } from '../lib/copy.js';
 const font = import.meta.env.PUBLIC_FONT || 'specsheet';
 const { labsInNav = true, title, description = 'Kyle Beck: musician and sound designer. Zebra 3 themes, Tonverk sample packs and browser-based sound design tools.', path = '/', robots, ogImage: ogImageProp, ogImageAlt, ogType = 'website', jsonLd } = Astro.props;
 const full = title ? `${title} | Kyle Beck` : 'Kyle Beck, Musician & Sound Designer';
-const nav = [['/tools/','Tools'],['/moments/','Apps'],['/packs/','Packs'],['/library/','Library'],...(labsInNav ? [['/labs/','Labs']] : []),['/members/','Members'],...(aboutInNav(copy) ? [['/about/','About']] : []),['/contact/','Contact']];
+const nav = [['/tools/','Tools'],['/packs/','Packs'],['/library/','Library'],...(labsInNav ? [['/labs/','Labs']] : []),['/members/','Members'],...(aboutInNav(copy) ? [['/about/','About']] : []),['/contact/','Contact']];
 const canonical = new URL(path, 'https://kyle-beck.com').href;
 const ogByPath = {
   '/packs/': '/assets/images/og/packs.png',
