@@ -1,0 +1,20 @@
+---
+const dest = '/packs/chordspeak-tonverk/';
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Chordspeak for Tonverk</title>
+  <meta http-equiv="refresh" content={`0;url=${dest}`}>
+  <link rel="canonical" href={`https://kyle-beck.com${dest}`}>
+  <meta name="robots" content="noindex, follow">
+  <script is:inline define:vars={{ dest }}>
+    location.replace(dest + location.search + location.hash);
+  </script>
+</head>
+<body>
+  <p>This page has moved to <a href={dest}>Chordspeak for Tonverk</a>.</p>
+</body>
+</html>

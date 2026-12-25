@@ -114,6 +114,7 @@ packs/chordspeak-tonverk/cover-480.webp
 packs/chordspeak-tonverk/cover-720.webp
 packs/chordspeak-tonverk/cover.webp
 packs/chordspeak-tonverk/index.html
+packs/chordspeak/index.html
 packs/index.html
 packs/tau-ceti-tonverk/cover-1056.webp
 packs/tau-ceti-tonverk/cover-224.webp
