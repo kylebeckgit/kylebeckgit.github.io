@@ -29,6 +29,7 @@ const ROUTE_EXTRA_SOURCES = {
   '/packs/chordspeak-tonverk/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
   '/packs/tau-ceti-tonverk/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
   '/packs/tonverk-wavetable-bundle/': ['src/pages/packs/[slug].astro', 'src/data/packs.json'],
+  '/labs/style-room/': ['public/labs/style-room/index.html'],
   '/tonverk/': ['src/data/tonverk_instruments.json'],
   '/library/tonverk-presets/': ['src/data/tonverk_presets.json'],
   '/about/': ['src/data/copy.json'],

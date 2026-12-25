@@ -17,14 +17,7 @@ const skipDirs = new Set([
   '_site',
 ]);
 
-// Historical Lemon Squeezy migration draft. It is not part of the built site
-// and _config.yml already excludes it from GitHub Pages.
-const allowed = new Map([
-  [
-    'docs-lemonsqueezy-migration.md',
-    'Historical unpublished migration draft, already excluded in _config.yml',
-  ],
-]);
+const allowed = new Map([]);
 
 const textExt = new Set([
   '.astro',
