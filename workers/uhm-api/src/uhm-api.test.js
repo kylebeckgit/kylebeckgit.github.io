@@ -316,7 +316,7 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
     target: 'groove',
     bpm: 124,
     memberToken: tok,
-  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger, fetchImpl });
   assert.equal(grooveRes.status, 202);
   assert.equal(typeof seen[0].input, 'string');
   assert.match(seen[0].input, /MSEG modulation envelope/i);
@@ -330,7 +330,7 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
     referenceAudioBase64: refB64,
     referenceMimeType: 'audio/x-wav',
     memberToken: tok,
-  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger, fetchImpl });
   assert.equal(refRes.status, 202);
   assert.ok(Array.isArray(seen[1].input));
   assert.equal(seen[1].input[0].type, 'audio');
@@ -346,7 +346,7 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
     stem: 'drums and percussion',
     previousInteractionId: 'inter_1',
     memberToken: tok,
-  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger, fetchImpl });
   assert.equal(stemRes.status, 202);
   assert.equal(seen[2].previous_interaction_id, 'inter_1');
   assert.match(seen[2].input, /Isolate only the drums and percussion stem/i);
@@ -357,14 +357,14 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
     referenceAudioBase64: refB64,
     referenceMimeType: 'video/mp4',
     memberToken: tok,
-  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger, fetchImpl });
   assert.equal(badMime.status, 400);
   assert.equal((await badMime.json()).error, 'bad_reference_mime');
 
   // 5) /config exposes new Lyria capabilities
   const cfgRes = await handle(new Request('https://uhm-api.kyle-beck.com/config', {
     headers: { Origin: 'https://kyle-beck.com' },
-  }), { env: ENV, cfg: CFG, ledger });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger });
   const cfgBody = await cfgRes.json();
   assert.ok(cfgBody.lyria.capabilities.includes('audio_reference'));
   assert.ok(cfgBody.lyria.capabilities.includes('stem_isolation'));
@@ -387,7 +387,7 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
     referenceImageBase64: imgB64,
     referenceImageMimeType: 'image/jpg',
     memberToken: tok,
-  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger, fetchImpl });
   assert.equal(imgRes.status, 202);
   const imgCall = seen[seen.length - 1];
   assert.ok(Array.isArray(imgCall.input));
@@ -403,7 +403,7 @@ test('POST /lyria supports groove target with BPM, instrumental audio references
     referenceImageBase64: imgB64,
     referenceImageMimeType: 'image/gif',
     memberToken: tok,
-  }), { env: ENV, cfg: CFG, ledger, fetchImpl });
+  }), { env: { ...ENV, LYRIA_MEMBER_DAILY: '10' }, cfg: CFG, ledger, fetchImpl });
   assert.equal(badImgMime.status, 400);
   assert.equal((await badImgMime.json()).error, 'bad_image_mime');
 });

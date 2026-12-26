@@ -1,12 +1,13 @@
 /**
  * Daily rate limits in the UhmLedger Durable Object:
  * - Hive 2 .uhm LLM generator: 50/member, 60/IP per UTC day
- * - Lyria 4 source audio ($0.10/call): 10/member, 15/IP per UTC day
+ * - Lyria 4 source audio ($0.10/call): 3/member per UTC day, 30/member per UTC month, 15/IP per UTC day
  */
 
 export const UHM_MEMBER_DAILY = 50;
 export const UHM_IP_DAILY = 60;
-export const LYRIA_MEMBER_DAILY = 10;
+export const LYRIA_MEMBER_DAILY = 3;
+export const LYRIA_MEMBER_MONTHLY = 30;
 export const LYRIA_IP_DAILY = 15;
 
 export function memoryLedger(initial = new Map()) {
@@ -17,6 +18,12 @@ export function memoryLedger(initial = new Map()) {
     },
     async takeLyria(input) {
       return takeLyriaFrom(map, input);
+    },
+    async refundLyria(input) {
+      return refundLyriaFrom(map, input);
+    },
+    async peekLyria(input) {
+      return peekLyriaFrom(map, input);
     },
     async get(key) {
       return map.has(key) ? structuredClone(map.get(key)) : null;
@@ -42,7 +49,7 @@ function takeScopedFrom(map, prefix, defaultMemberLimit, defaultIpLimit, input) 
     const row = map.get(memberKey) || { used: 0 };
     if (row.used >= memberLimit) return { ok: false, used: row.used, limit: memberLimit, reason: 'member' };
     used = row.used + 1;
-    remaining = Math.max(0, memberLimit - used);
+    remaining = Math.max(0, Math.min(memberLimit - used, ipLimit - (ipRow.used + 1)));
     map.set(memberKey, { used });
   }
   map.set(ipKey, { used: ipRow.used + 1 });
@@ -53,8 +60,68 @@ export function takeUhmLlmFrom(map, input) {
   return takeScopedFrom(map, 'uhm', UHM_MEMBER_DAILY, UHM_IP_DAILY, input);
 }
 
+function lyriaIds(input) {
+  const ip = String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
+  const day = String(input.day || '').slice(0, 10);
+  const month = String(input.month || day.slice(0, 7)).slice(0, 7);
+  const customerId = String(input.customerId || '').replace(/[^\w-]/g, '').slice(0, 80);
+  const memberLimit = Number(input.limit) > 0 ? Number(input.limit) : LYRIA_MEMBER_DAILY;
+  const monthLimit = Number(input.monthLimit) > 0 ? Number(input.monthLimit) : LYRIA_MEMBER_MONTHLY;
+  const ipLimit = Number(input.ipLimit) > 0 ? Number(input.ipLimit) : LYRIA_IP_DAILY;
+  return {
+    ipKey: `lyria:ip:${ip}:${day}`,
+    memberKey: customerId ? `lyria:m:${customerId}:${day}` : '',
+    monthKey: customerId ? `lyria:mm:${customerId}:${month}` : '',
+    memberLimit, monthLimit, ipLimit,
+  };
+}
+
+function usedOf(map, key) {
+  return key ? (map.get(key) || { used: 0 }).used : 0;
+}
+
+// Quota view: remaining is the smallest of the daily member, monthly member and daily IP allowances,
+// so existing clients that read `remaining`/`limit` never see more than the member can still use.
+export function peekLyriaFrom(map, input) {
+  const k = lyriaIds(input);
+  const ipUsed = usedOf(map, k.ipKey);
+  const ipRemaining = Math.max(0, k.ipLimit - ipUsed);
+  if (!k.memberKey) return { used: ipUsed, limit: k.ipLimit, remaining: ipRemaining };
+  const dayUsed = usedOf(map, k.memberKey);
+  const monthUsed = usedOf(map, k.monthKey);
+  const daily = { used: dayUsed, limit: k.memberLimit, remaining: Math.max(0, k.memberLimit - dayUsed) };
+  const monthly = { used: monthUsed, limit: k.monthLimit, remaining: Math.max(0, k.monthLimit - monthUsed) };
+  const remaining = Math.max(0, Math.min(daily.remaining, monthly.remaining, ipRemaining));
+  return { used: dayUsed, limit: k.memberLimit, remaining, daily, monthly };
+}
+
+// Takes one Lyria slot: checks IP day, member day (3) and member month (30) before counting anything.
 export function takeLyriaFrom(map, input) {
-  return takeScopedFrom(map, 'lyria', LYRIA_MEMBER_DAILY, LYRIA_IP_DAILY, input);
+  const k = lyriaIds(input);
+  const ipUsed = usedOf(map, k.ipKey);
+  if (ipUsed >= k.ipLimit) return { ok: false, reason: 'ip', ...peekLyriaFrom(map, input), used: ipUsed, limit: k.ipLimit };
+  if (k.memberKey) {
+    const dayUsed = usedOf(map, k.memberKey);
+    const monthUsed = usedOf(map, k.monthKey);
+    if (dayUsed >= k.memberLimit) return { ok: false, reason: 'member', ...peekLyriaFrom(map, input) };
+    if (monthUsed >= k.monthLimit) return { ok: false, reason: 'member_month', ...peekLyriaFrom(map, input) };
+    map.set(k.memberKey, { used: dayUsed + 1 });
+    map.set(k.monthKey, { used: monthUsed + 1 });
+  }
+  map.set(k.ipKey, { used: ipUsed + 1 });
+  return { ok: true, ...peekLyriaFrom(map, input) };
+}
+
+// refundLyria gives back one slot that was taken before Google accepted the job
+// (network failure, upstream 4xx/5xx, or an immediate rejection), on the daily and monthly counters alike.
+export function refundLyriaFrom(map, input) {
+  const k = lyriaIds(input);
+  for (const key of [k.ipKey, k.memberKey, k.monthKey]) {
+    if (!key) continue;
+    const row = map.get(key);
+    if (row && row.used > 0) map.set(key, { used: row.used - 1 });
+  }
+  return { ok: true, ...peekLyriaFrom(map, input) };
 }
 
 export class UhmLedger {
@@ -68,7 +135,7 @@ export class UhmLedger {
       const value = await this.storage.get(input.key);
       return Response.json({ value: value ?? null });
     }
-    const isLyria = input.op === 'lyria';
+    const isLyria = input.op === 'lyria' || input.op === 'lyria-refund' || input.op === 'lyria-peek';
     const prefix = isLyria ? 'lyria' : 'uhm';
     const map = new Map();
     const ip = String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local';
@@ -76,9 +143,18 @@ export class UhmLedger {
     const customerId = String(input.customerId || '').replace(/[^\w-]/g, '').slice(0, 80);
     const keys = [`${prefix}:ip:${ip}:${day}`];
     if (customerId) keys.push(`${prefix}:m:${customerId}:${day}`);
+    if (isLyria && customerId) keys.push(`lyria:mm:${customerId}:${String(input.month || day.slice(0, 7)).slice(0, 7)}`);
     for (const key of keys) {
       const existing = await this.storage.get(key);
       if (existing) map.set(key, existing);
+    }
+    if (isLyria && (input.op === 'lyria-refund' || input.op === 'lyria-peek')) {
+      if (input.op === 'lyria-peek') return Response.json(peekLyriaFrom(map, input));
+      const refunded = refundLyriaFrom(map, input);
+      for (const key of keys) {
+        if (map.has(key)) await this.storage.put(key, map.get(key));
+      }
+      return Response.json(refunded);
     }
     const decision = isLyria ? takeLyriaFrom(map, input) : takeUhmLlmFrom(map, input);
     if (decision.ok) {
@@ -110,6 +186,20 @@ export function durableLedger(stub) {
       const response = await stub.fetch('https://uhm-ledger/lyria', {
         method: 'POST',
         body: JSON.stringify({ op: 'lyria', ...input }),
+      });
+      return response.json();
+    },
+    async refundLyria(input) {
+      const response = await stub.fetch('https://uhm-ledger/lyria-refund', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'lyria-refund', ...input }),
+      });
+      return response.json();
+    },
+    async peekLyria(input) {
+      const response = await stub.fetch('https://uhm-ledger/lyria-peek', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'lyria-peek', ...input }),
       });
       return response.json();
     },

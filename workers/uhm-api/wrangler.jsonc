@@ -15,7 +15,8 @@
     "LLM_API_URL": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     "LLM_MODEL": "gemini-3.1-flash-lite",
     "LYRIA_MODEL": "lyria-4",
-    "LYRIA_MEMBER_DAILY": "10",
+    "LYRIA_MEMBER_DAILY": "3",
+    "LYRIA_MEMBER_MONTHLY": "30",
     "LYRIA_IP_DAILY": "15"
   },
   "durable_objects": {

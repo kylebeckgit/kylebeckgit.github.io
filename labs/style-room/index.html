@@ -74,6 +74,7 @@ a:hover{color:var(--acc)}
 .comp-chips{display:flex;flex-wrap:wrap;gap:5px}
 .comp-chip{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--mut);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
 .comp-chip:hover,.comp-chip.on{color:var(--fg);border-color:var(--acc)}
+select.comp-key{flex:0 1 auto;min-width:140px;border-radius:999px}
 .comp-st{margin:0;font-size:12.5px;color:var(--mut);line-height:1.4}
 .comp-st a{color:#ff8a6b}
 @media (max-width:560px){.player{bottom:12px;padding:14px}.card{padding:22px 18px}.card h1{font-size:23px}.vol input{width:90px}}
@@ -100,11 +101,17 @@ a:hover{color:var(--acc)}
 <div class="chips" id="chips" role="group" aria-label="Style"></div>
 <div class="row2"><div class="row2-left"><button id="nextBtn" type="button">Next</button><button id="compToggle" type="button" aria-expanded="false" aria-controls="compPanel">Companion stem (AI)</button></div><label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label></div>
 <section class="comp hidden" id="compPanel" aria-label="AI Companion Stem Studio">
-  <div class="comp-head"><span class="comp-title">Add a companion stem</span><span class="comp-badge">AI audio · Members</span></div>
+  <div class="comp-head"><span class="comp-title">Add a companion stem</span><span class="comp-badge">AI-generated (Lyria 4) · Members</span></div>
   <div class="comp-row">
-    <button class="comp-btn" id="compCapBtn" type="button">Capture 10s live loop</button>
+    <button class="comp-btn" id="compCapBtn" type="button">Capture bars</button>
+    <button class="comp-btn" id="compLoopDlBtn" type="button" title="Members: saves 4 or 8 whole bars of the current loop as a stereo WAV, starting on the next bar.">Download current loop</button>
     <label class="comp-btn">Drop your loop<input type="file" id="compFile" accept=".wav,.mp3,.aiff,.ogg,.m4a,audio/*" hidden></label>
     <span class="comp-st" id="compRefMeta">No loop loaded yet</span>
+  </div>
+  <div class="comp-row" id="compKeyRow">
+    <label class="comp-st" for="compKeySel">Session key</label>
+    <select class="comp-in comp-key" id="compKeySel" aria-describedby="compKeyNow"></select>
+    <span class="comp-st" id="compKeyNow" aria-live="polite"></span>
   </div>
   <div class="comp-chips" id="compChips" role="group" aria-label="Companion instrument presets">
     <button class="comp-chip" type="button" data-cp="Add sparse brushed jazz drums locked tightly to this groove" data-cs="brushed jazz drums">Brushed drums</button>
@@ -121,8 +128,11 @@ a:hover{color:var(--acc)}
     <button class="comp-btn" id="compPlayBtn" type="button">Play stem</button>
     <button class="comp-btn" id="compIsoBtn" type="button">Isolate stem only</button>
     <button class="comp-btn" id="compDlBtn" type="button">Download WAV</button>
+    <button class="comp-btn" id="compAlignBtn" type="button" title="Saves an offline copy trimmed to whole bars at the Style room tempo. It does not sync live with the stream.">Download stem aligned</button>
     <button class="comp-btn" id="compTrayBtn" type="button">Send to Sample Forge →</button>
   </div>
+  <p class="comp-st" id="compQuota" aria-live="polite"></p>
+  <p class="comp-st" id="compNote">Each generation, including Isolate stem only, uses 1 AI generation. Download stem aligned saves an offline copy trimmed to whole bars at the current Style room tempo; it does not play in sync with the stream.</p>
   <p class="comp-st" id="compStatus" role="status" aria-live="polite"></p>
 </section>
 </main>
@@ -804,9 +814,10 @@ const MEMBERS_API='https://members.kyle-beck.com';
 const toggle=$('compToggle'),panel=$('compPanel'),capBtn=$('compCapBtn'),fileIn=$('compFile'),refMeta=$('compRefMeta');
 const promptIn=$('compPrompt'),genBtn=$('compGenBtn'),resRow=$('compResultRow'),playBtn=$('compPlayBtn');
 const isoBtn=$('compIsoBtn'),dlBtn=$('compDlBtn'),trayBtn=$('compTrayBtn'),statusEl=$('compStatus');
+const alignBtn=$('compAlignBtn'),quotaEl=$('compQuota');
 if(!toggle||!panel)return;
 
-const st={refSamples:null,refRate:24000,refTitle:'',outSamples:null,outRate:48000,outTitle:'',interactionId:'',stemHint:'companion instrument',busy:false,rec:null,playSrc:null,audioCtx:null};
+const st={refSamples:null,refRate:24000,refTitle:'',outSamples:null,outBuffer:null,outBytes:null,outMime:'',outRate:48000,outTitle:'',outBpm:null,interactionId:'',stemHint:'companion instrument',busy:false,rec:null,playSrc:null,audioCtx:null,remaining:null,limit:null};
 const say=(msg,link)=>{if(!link){statusEl.textContent=msg||'';return;}statusEl.innerHTML=esc(msg)+' <a href="/members/">Members page</a>';};
 function ctx(){if(SR.A&&SR.A.c)return SR.A.c;if(!st.audioCtx){const AC=window.AudioContext||window.webkitAudioContext;st.audioCtx=new AC();}if(st.audioCtx.state==='suspended')st.audioCtx.resume();return st.audioCtx;}
 
@@ -817,7 +828,22 @@ function encodeWav16(samples,sr,targetSr){
   const srcLen=Math.max(1,Math.round((samples.length*outSr)/sr));
   const mono=new Float32Array(outLen);let peak=0;
   for(let i=0;i<srcLen;i++){const p=i*ratio,i0=Math.floor(p),i1=Math.min(samples.length-1,i0+1),v=samples[i0]*(1-(p-i0))+samples[i1]*(p-i0);mono[i]=v;peak=Math.max(peak,Math.abs(v));}
-  for(let i=srcLen;i<outLen;i++)mono[i]=mono[i%srcLen];
+  // Repeat short clips up to Lyria's 3.2 s minimum. Each repeat is joined with a 40 ms equal-gain
+  // crossfade written over the tail of the previous copy: the tail fades out while the new copy's
+  // first 40 ms fade in, then the rest of the new copy follows. Both sides of every seam are continuous.
+  if(srcLen<outLen){
+    const fade=Math.min(Math.floor(outSr*0.04),Math.floor(srcLen/4));
+    let end=srcLen;
+    while(end<outLen&&srcLen-fade>0){
+      for(let k=0;k<fade;k++){
+        const w=(k+1)/(fade+1),idx=end-fade+k;
+        mono[idx]=mono[idx]*(1-w)+mono[k]*w;
+      }
+      const from=fade,count=Math.min(srcLen-fade,outLen-end);
+      for(let k=0;k<count;k++)mono[end+k]=mono[from+k];
+      end+=count;
+    }
+  }
   const g=peak>1e-5?Math.min(1,0.9/peak):1;
   const buf=new ArrayBuffer(44+outLen*2),v=new DataView(buf);
   const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
@@ -831,11 +857,117 @@ function toB64(bytes){let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=Strin
 function fromB64(b64){const bin=atob(String(b64||'').replace(/\s+/g,''));const out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out.buffer;}
 function mixMono(ab){const n=ab.length,ch=ab.numberOfChannels,m=new Float32Array(n);for(let c=0;c<ch;c++){const d=ab.getChannelData(c);for(let i=0;i<n;i++)m[i]+=d[i]/ch;}return {samples:m,sampleRate:ab.sampleRate};}
 
+function quotaExhausted(){
+  return (typeof st.remaining==='number'&&st.remaining<=0)||(typeof st.monthRemaining==='number'&&st.monthRemaining<=0);
+}
+function syncActionButtons(){
+  const out=quotaExhausted();
+  const reason=typeof st.monthRemaining==='number'&&st.monthRemaining<=0
+    ?'Monthly AI generation limit reached (resets on the 1st of the month at midnight UTC).'
+    :(typeof st.remaining==='number'&&st.remaining<=0
+      ?'Daily AI generation limit reached (resets at midnight UTC).'
+      :'');
+  if(genBtn){
+    genBtn.disabled=st.busy||!st.refSamples||out;
+    genBtn.setAttribute('aria-disabled',String(genBtn.disabled));
+    genBtn.title=out?reason:'';
+  }
+  if(isoBtn){
+    isoBtn.disabled=st.busy||!st.interactionId||out;
+    isoBtn.setAttribute('aria-disabled',String(isoBtn.disabled));
+    isoBtn.title=out?reason:'';
+  }
+}
+function showQuota(){
+  if(quotaEl){
+    if(st.remaining==null||st.limit==null){quotaEl.textContent='';}
+    else{
+      let text=st.remaining+' of '+st.limit+' AI generations left today (resets at midnight UTC).';
+      if(st.monthRemaining!=null&&st.monthLimit!=null)text+=' '+st.monthRemaining+' of '+st.monthLimit+' left this month.';
+      if(typeof st.monthRemaining==='number'&&st.monthRemaining<=0)text+=' Monthly limit reached; resets on the 1st of the month at midnight UTC.';
+      else if(typeof st.remaining==='number'&&st.remaining<=0)text+=' Daily limit reached; resets at midnight UTC.';
+      quotaEl.textContent=text;
+    }
+  }
+  syncActionButtons();
+}
+function noteQuota(body){
+  if(body&&(typeof body.remaining==='number'||(body.daily&&typeof body.daily.remaining==='number')||(body.monthly&&typeof body.monthly.remaining==='number'))){
+    if(typeof body.remaining==='number')st.remaining=body.remaining;
+    if(typeof body.limit==='number')st.limit=body.limit;
+    if(body.daily&&typeof body.daily.remaining==='number'){st.remaining=body.daily.remaining;if(typeof body.daily.limit==='number')st.limit=body.daily.limit;}
+    if(body.monthly&&typeof body.monthly.remaining==='number'){st.monthRemaining=body.monthly.remaining;if(typeof body.monthly.limit==='number')st.monthLimit=body.monthly.limit;}
+    showQuota();
+  }
+}
+async function refreshQuota(){
+  try{
+    const tok=await getMemberToken();if(!tok){st.remaining=null;st.monthRemaining=null;showQuota();return;}
+    const r=await fetch(API_BASE+'/lyria/quota',{headers:{authorization:'Bearer '+tok},cache:'no-store'});
+    if(!r.ok)return;
+    noteQuota(await r.json().catch(()=>null));
+  }catch{}
+}
+// Offline bar alignment: find the stem's own tempo near the Style room tempo, then trim to whole bars.
+function detectPeriod(buf,bpmGuess){
+  const sr=buf.sampleRate,n=buf.length,ch=buf.numberOfChannels;
+  const hop=Math.max(1,Math.round(sr*0.005)),frames=Math.floor(n/hop);
+  if(frames<200)return null;
+  const env=new Float32Array(frames);
+  for(let f=0;f<frames;f++){let s=0;for(let c=0;c<ch;c++){const d=buf.getChannelData(c);for(let i=f*hop;i<(f+1)*hop&&i<n;i++)s+=d[i]*d[i];}env[f]=Math.sqrt(s/(hop*ch));}
+  const on=new Float32Array(frames);let mean=0;
+  for(let f=1;f<frames;f++){on[f]=Math.max(0,env[f]-env[f-1]);mean+=on[f];}
+  mean/=frames;for(let f=0;f<frames;f++)on[f]-=mean;
+  const fps=sr/hop;
+  const ac=(lag)=>{let s=0;const L=Math.round(lag);if(L<1||L>=frames/2)return 0;for(let f=0;f+L<frames;f++)s+=on[f]*on[f+L];return s;};
+  const beatGuess=60/bpmGuess;
+  let best=null;
+  for(const mult of [4,2,1]){ // prefer a whole bar, then 2 beats, then 1 beat
+    const center=beatGuess*mult*fps;let bl=0,bv=-Infinity;
+    for(let lag=Math.floor(center*0.94);lag<=Math.ceil(center*1.06);lag++){const v=ac(lag);if(v>bv){bv=v;bl=lag;}}
+    if(bv>0&&(!best||bv>best.v*1.15))best={lag:bl,v:bv,mult};
+  }
+  if(!best)return null;
+  // parabolic interpolation for sub-frame precision
+  const y0=ac(best.lag-1),y1=ac(best.lag),y2=ac(best.lag+1),den=(y0-2*y1+y2);
+  const off=den?0.5*(y0-y2)/den:0;
+  const periodSec=(best.lag+Math.max(-1,Math.min(1,off)))/fps;
+  return {periodSec,unit:best.mult===4?'bar':best.mult===2?'2 beats':'beat',barSec:periodSec*(4/best.mult)};
+}
+function firstOnset(buf){
+  const sr=buf.sampleRate,n=buf.length,ch=buf.numberOfChannels;let peak=0;
+  const win=Math.max(1,Math.round(sr*0.002)),frames=Math.floor(n/win),e=new Float32Array(frames);
+  for(let f=0;f<frames;f++){let s=0;for(let c=0;c<ch;c++){const d=buf.getChannelData(c);for(let i=f*win;i<(f+1)*win;i++)s=Math.max(s,Math.abs(d[i]));}e[f]=s;if(s>peak)peak=s;}
+  for(let f=0;f<frames;f++)if(e[f]>peak*0.1)return Math.max(0,f*win-Math.round(sr*0.002));
+  return 0;
+}
+function encodeStereoWav16(buf,start,len){
+  const ch=Math.min(2,buf.numberOfChannels),sr=buf.sampleRate,frames=Math.max(1,Math.min(len,buf.length-start));
+  const out=new Uint8Array(44+frames*ch*2),v=new DataView(out.buffer);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');v.setUint32(4,36+frames*ch*2,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);
+  v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);
+  v.setUint16(32,ch*2,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,frames*ch*2,true);
+  const fadeIn=Math.min(Math.round(sr*0.003),frames),fadeOut=Math.min(Math.round(sr*0.01),frames);
+  let o=44;
+  for(let i=0;i<frames;i++){
+    let g=1;if(i<fadeIn)g=i/fadeIn;if(i>=frames-fadeOut)g=Math.min(g,(frames-1-i)/fadeOut);
+    for(let c=0;c<ch;c++){const s=Math.max(-1,Math.min(1,buf.getChannelData(c)[start+i]*g));v.setInt16(o,s<0?Math.round(s*0x8000):Math.round(s*0x7fff),true);o+=2;}
+  }
+  return out;
+}
+function saveBlob(blob,name){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1200);
+}
+function stemName(suffix){return (st.outTitle||'companion-stem').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')+suffix;}
+function alignedStemName(bars,bpm){const bpmTag=bpm&&isFinite(bpm)?'-'+Math.round(bpm)+'bpm':'';return stemName('-aligned'+bpmTag+'-'+bars+'bars.wav');}
+
 function setRef(samples,sr,title){
   const maxS=Math.min(samples.length,Math.floor(sr*16));
   st.refSamples=samples.subarray(0,maxS);st.refRate=sr;st.refTitle=title;
   refMeta.textContent=title+' ('+(st.refSamples.length/sr).toFixed(1)+'s ready)';
-  genBtn.disabled=false;
+  syncActionButtons();
 }
 
 toggle.addEventListener('click',()=>{
@@ -843,6 +975,7 @@ toggle.addEventListener('click',()=>{
   panel.classList.toggle('hidden',!open);
   toggle.classList.toggle('on',open);
   toggle.setAttribute('aria-expanded',String(open));
+  if(open)refreshQuota();
 });
 
 $('compChips').addEventListener('click',e=>{
@@ -851,31 +984,7 @@ $('compChips').addEventListener('click',e=>{
   document.querySelectorAll('.comp-chip').forEach(c=>c.classList.toggle('on',c===b));
 });
 
-capBtn.addEventListener('click',async()=>{
-  if(st.rec&&st.rec.state==='recording'){st.rec.stop();return;}
-  if(!SR.A||!SR.playing){say('Press Play in Style room first to capture a live loop.');return;}
-  if(typeof MediaRecorder==='undefined'){say('Live capture unavailable in this browser — drop a WAV or MP3 loop instead.');return;}
-  try{
-    const stream=SR.tap(),chunks=[];
-    const rec=new MediaRecorder(stream);st.rec=rec;
-    let left=10;capBtn.textContent='Recording '+left+'s... (click to stop)';
-    const iv=setInterval(()=>{left--;if(left>0)capBtn.textContent='Recording '+left+'s... (click to stop)';else clearInterval(iv);},1000);
-    const stopTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop();},10000);
-    rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data);};
-    rec.onstop=async()=>{
-      clearInterval(iv);clearTimeout(stopTimer);capBtn.textContent='Capture 10s live loop';st.rec=null;
-      try{
-        const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});
-        const dec=await ctx().decodeAudioData(await blob.arrayBuffer());
-        const m=mixMono(dec);
-        const tr=SR.state().track;
-        setRef(m.samples,m.sampleRate,(tr&&tr.style?LBL[tr.style]:'Style room')+' loop');
-        say('Captured live loop. Pick a companion preset and click Generate stem.');
-      }catch(err){say('Could not decode captured loop.');}
-    };
-    rec.start();say('Capturing live Style room audio...');
-  }catch(err){say('Could not tap live audio.');}
-});
+// Live capture is handled by the Priority 3 bar-aligned lossless capture below.
 
 fileIn.addEventListener('change',async()=>{
   const f=fileIn.files&&fileIn.files[0];fileIn.value='';if(!f)return;
@@ -896,22 +1005,24 @@ async function runCompanion({isolate=false}={}){
   const prompt=String(promptIn.value||'').trim();
   if(!isolate&&(!st.refSamples||prompt.length<3)){say('Capture or drop a loop and describe the companion stem first.');return;}
   if(isolate&&!st.interactionId){return;}
-  st.busy=true;genBtn.disabled=true;isoBtn.disabled=true;
+  st.busy=true;syncActionButtons();
+  stopStem();
   try{
     const tok=await getMemberToken();
     const tr=SR.state().track;
     const payload=isolate
-      ?{prompt:'',target:'companion',stem:st.stemHint,previousInteractionId:st.interactionId,memberToken:tok||undefined}
-      :{prompt,target:'companion',bpm:tr&&tr.bpm?Math.round(tr.bpm):undefined,referenceAudioBase64:toB64(encodeWav16(st.refSamples,st.refRate,24000)),referenceMimeType:'audio/wav',memberToken:tok||undefined};
+      ?{prompt:'',target:'companion',stem:st.stemHint,previousInteractionId:st.interactionId,format:'wav',memberToken:tok||undefined}
+      :{prompt:(()=>{const h=P3.keyHintSentence();return h&&!prompt.toLowerCase().includes(h.slice(12,-1).toLowerCase())?prompt+' '+h:prompt;})(),target:'companion',format:'wav',bpm:tr&&tr.bpm?Math.round(tr.bpm):undefined,key:P3.effectiveKey()||undefined,referenceAudioBase64:toB64(encodeWav16(st.refSamples,st.refRate,24000)),referenceMimeType:'audio/wav',memberToken:tok||undefined};
     say(isolate?'Isolating '+st.stemHint+' stem...':'Generating AI companion stem...');
     const startRes=await fetch(API_BASE+'/lyria',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
     const startBody=await startRes.json().catch(()=>null);
+    noteQuota(startBody);
     if(!startRes.ok){
       if(startRes.status===403||startBody&&startBody.error==='member_required')say('AI companion stems are for members. Sign in on the',true);
-      else say(startBody&&startBody.detail||'Could not start AI audio generation.');
+      else say((startBody&&startBody.detail||'Could not start AI audio generation.')+(startBody&&startBody.quotaRefunded?' This did not use a generation.':''));
       return;
     }
-    let audioB64=startBody.audioBase64,iid=startBody.interactionId;
+    let audioB64=startBody.audioBase64,iid=startBody.interactionId,mime=startBody.mimeType||'';
     const t0=Date.now();
     while(!audioB64&&iid&&Date.now()-t0<180000){
       const sec=Math.round((Date.now()-t0)/1000);
@@ -921,19 +1032,25 @@ async function runCompanion({isolate=false}={}){
       const pr=await fetch(API_BASE+'/lyria/'+encodeURIComponent(iid),{headers:hdrs});
       const pb=await pr.json().catch(()=>null);
       if(!pr.ok){say(pb&&pb.detail||'Polling failed.');return;}
-      if(pb&&pb.status==='completed'&&pb.audioBase64){audioB64=pb.audioBase64;iid=pb.interactionId||iid;break;}
+      if(pb&&pb.status==='completed'&&pb.audioBase64){audioB64=pb.audioBase64;mime=pb.mimeType||mime;iid=pb.interactionId||iid;break;}
       if(pb&&pb.status==='failed'){say(pb.detail||'AI audio failed for that prompt.');return;}
     }
     if(!audioB64){say('Timed out waiting for AI audio.');return;}
     say('Decoding 48 kHz companion stem...');
-    const dec=await ctx().decodeAudioData(fromB64(audioB64).slice(0));
-    const m=mixMono(dec);
-    st.outSamples=m.samples;st.outRate=m.sampleRate;st.interactionId=iid;
+    // Keep the original bytes exactly as returned so Download WAV preserves C2PA provenance.
+    const bytes=new Uint8Array(fromB64(audioB64));
+    const dec=await ctx().decodeAudioData(bytes.slice().buffer);
+    st.outBytes=bytes;st.outMime=String(mime||'').toLowerCase();
+    st.outBuffer=dec; // stereo as decoded; no mono mixdown
+    const m=mixMono(dec); // mono copy only for the Sample Forge tray, which stores one channel
+    st.outSamples=m.samples;st.outRate=dec.sampleRate;st.interactionId=iid;
+    st.outBpm=tr&&tr.bpm?Number(tr.bpm):null;
     st.outTitle=(isolate?st.stemHint+' (isolated)':(st.refTitle+' + '+st.stemHint)).slice(0,48);
     resRow.classList.remove('hidden');
-    say((isolate?'Isolated stem ready':'Companion stem ready')+' ('+(m.samples.length/m.sampleRate).toFixed(1)+'s @ 48 kHz). Play, isolate, download WAV, or send to Sample Forge.');
+    const chLabel=dec.numberOfChannels>1?'stereo':'mono';
+    say((isolate?'Isolated stem ready':'Companion stem ready')+' ('+(dec.duration).toFixed(1)+'s, '+chLabel+' @ '+Math.round(dec.sampleRate/100)/10+' kHz). AI-generated (Lyria 4). Play, isolate, download WAV, or send to Sample Forge.');
   }catch(err){say(err&&err.message||'Could not generate companion stem.');}
-  finally{st.busy=false;genBtn.disabled=!st.refSamples;isoBtn.disabled=!st.interactionId;}
+  finally{st.busy=false;syncActionButtons();}
 }
 
 genBtn.addEventListener('click',()=>runCompanion({isolate:false}));
@@ -942,20 +1059,36 @@ isoBtn.addEventListener('click',()=>runCompanion({isolate:true}));
 function stopStem(){if(st.playSrc){try{st.playSrc.stop();}catch{}st.playSrc=null;}playBtn.textContent='Play stem';}
 playBtn.addEventListener('click',()=>{
   if(st.playSrc){stopStem();return;}
-  if(!st.outSamples)return;
-  const c=ctx(),buf=c.createBuffer(1,st.outSamples.length,st.outRate);
-  buf.getChannelData(0).set(st.outSamples);
-  const src=c.createBufferSource();src.buffer=buf;src.connect(c.destination);
+  if(!st.outBuffer)return;
+  const c=ctx();
+  const src=c.createBufferSource();src.buffer=st.outBuffer;src.connect(c.destination);
   src.onended=()=>{if(st.playSrc===src)stopStem();};
   st.playSrc=src;src.start();playBtn.textContent='Stop stem';
 });
 
 dlBtn.addEventListener('click',()=>{
-  if(!st.outSamples)return;
-  const wav=encodeWav16(st.outSamples,st.outRate,48000);
-  const blob=new Blob([wav],{type:'audio/wav'}),u=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=u;a.download=(st.outTitle||'companion-stem').toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-48k.wav';
-  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1200);
+  if(!st.outBytes)return;
+  const isWav=st.outMime==='audio/wav'||(st.outBytes.length>12&&String.fromCharCode(st.outBytes[0],st.outBytes[1],st.outBytes[2],st.outBytes[3])==='RIFF');
+  if(isWav){saveBlob(new Blob([st.outBytes],{type:'audio/wav'}),stemName('-48k-stereo.wav'));say('Saved the original Lyria 4 WAV unchanged, with its provenance data.');}
+  else{saveBlob(new Blob([st.outBytes],{type:st.outMime||'audio/mpeg'}),stemName('-48k-stereo.mp3'));say('The AI service returned MP3, so the original MP3 was saved unchanged.');}
+});
+
+if(alignBtn)alignBtn.addEventListener('click',()=>{
+  if(!st.outBuffer)return;
+  const bpm=st.outBpm||(SR.state().track&&SR.state().track.bpm);
+  if(!bpm){say('No tempo is known for this Style room track, so the stem cannot be trimmed to bars. Use Download WAV instead.');return;}
+  const buf=st.outBuffer,sr=buf.sampleRate;
+  const det=detectPeriod(buf,bpm);
+  const barSec=det?det.barSec:240/bpm;
+  const start=firstOnset(buf);
+  const avail=(buf.length-start)/sr;
+  const bars=Math.floor(avail/barSec+0.02);
+  if(bars<1){say('The stem is shorter than one bar at '+Math.round(bpm)+' BPM, so it was not trimmed.');return;}
+  const len=Math.round(bars*barSec*sr);
+  const wav=encodeStereoWav16(buf,start,len);
+  saveBlob(new Blob([wav],{type:'audio/wav'}),alignedStemName(bars,bpm));
+  const detected=det?(60*4/det.barSec):bpm;
+  say('Saved an offline copy trimmed to '+bars+' bars ('+(len/sr).toFixed(2)+'s) at about '+detected.toFixed(1)+' BPM'+(det?' (detected from the stem)':' (Style room tempo)')+'. This copy is re-encoded, so it does not carry the original provenance data, and it does not sync live with the stream.');
 });
 
 trayBtn.addEventListener('click',async()=>{
@@ -974,6 +1107,252 @@ trayBtn.addEventListener('click',async()=>{
     window.location.href='/tools/sample-forge/?source=tray';
   }catch{say('Could not save to Source Tray.');}
 });
+
+// ---------- Priority 3: bar-aligned lossless capture, session key, Download current loop ----------
+const P3=(()=>{
+  const NOTE=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  const MODES=['major','minor','dorian','phrygian','lydian','mixolydian'];
+  const MAX_SEC=16, LEAD=0.15;
+  const loopDlBtn=$('compLoopDlBtn'), keySel=$('compKeySel'), keyNow=$('compKeyNow');
+
+  // Bar grid of the current track, in AudioContext time.
+  function grid(tr){
+    if(!tr||!tr.bars||!tr.bars.length||tr.t0==null)return null;
+    const end=tr.t0+tr.dur;
+    if(tr.loop&&tr.id==='piano'){
+      // Piano plays free time: align to the starts of its phrases instead of bars.
+      const t=tr.bars.map(b=>tr.t0+b.t);t.push(end);
+      return {kind:'phrase',times:t,end,bpm:null};
+    }
+    if(tr.loop){
+      if(!tr.bpm)return null;
+      const times=[];
+      tr.bars.forEach(b=>{const n=b.dur/(240/tr.bpm);const k=Math.abs(n-8)<0.01?8:Math.abs(n-4)<0.01?4:Math.max(1,Math.round(n));
+        for(let j=0;j<k;j++)times.push(tr.t0+b.t+j*b.dur/k);});
+      times.push(end);
+      return {kind:'bar',times,end,bpm:tr.bpm,barSec:240/tr.bpm};
+    }
+    const times=tr.bars.filter(b=>b.sec!=='end').map(b=>tr.t0+b.t);times.push(end);
+    return {kind:'bar',times,end,bpm:tr.bpm,barSec:tr.bpm?240/tr.bpm:null};
+  }
+  // Plan a capture: start on the next grid line, length 8 or 4 whole bars (<= 16 s), never past the track end.
+  // For free-time piano phrases that exceed 16 s, cleanly cap at start + 16 s so setRef never truncates mid-phrase.
+  function plan(tr,now){
+    const g=grid(tr);if(!g)return null;
+    let i=g.times.findIndex(t=>t>=now+LEAD);
+    if(i<0)return null;
+    const left=g.times.length-1-i;
+    if(left<1)return null;
+    let count,end,capped=false;
+    if(g.kind==='phrase'){
+      count=1;
+      if(left>=2&&g.times[i+2]-g.times[i]<=MAX_SEC+1e-6)count=2;
+      end=g.times[i+count];
+      if(end-g.times[i]>MAX_SEC+1e-6){end=g.times[i]+MAX_SEC;capped=true;}
+    }else{
+      const bar=g.times[i+1]-g.times[i];
+      count=8*bar<=MAX_SEC+1e-6?8:4;
+      if(left<count)count=left>=4?4:left;
+      end=g.times[i+count];
+      if(end-g.times[i]>MAX_SEC+1e-6){end=g.times[i]+MAX_SEC;capped=true;}
+    }
+    return {kind:g.kind,start:g.times[i],end,count,bpm:g.bpm,index:i,capped};
+  }
+
+  // Key of the current session.
+  function sessionKey(tr){
+    if(!tr)return '';
+    if(tr.loop)return tr.key?String(tr.key):'';
+    return typeof tr.key==='number'?NOTE[((tr.key%12)+12)%12]+' '+(tr.modeName||''):'';
+  }
+  let override=''; // '' = follow session, 'none' = no hint, otherwise a chosen key
+  let lastTrackN=null;
+  function syncKey(){
+    const tr=SR.cur;
+    const n=tr?tr.n:null;
+    if(n!==lastTrackN){lastTrackN=n;override='';if(keySel)keySel.value='';}
+    if(keyNow){const k=effectiveKey();keyNow.textContent=k?'Key hint: '+k+(override?' (chosen)':''):'Key hint: none (session key unknown)';}
+  }
+  function effectiveKey(){
+    if(override==='none')return '';
+    if(override)return override;
+    return sessionKey(SR.cur).trim();
+  }
+  function keyHintSentence(){const k=effectiveKey();return k?'The loop is in '+k+'.':'';}
+  function buildKeyOptions(){
+    if(!keySel)return;
+    const opts=[['', 'Follow session'],['none','No key hint']];
+    NOTE.forEach(n=>MODES.forEach(m=>opts.push([n+' '+m,n+' '+m])));
+    keySel.innerHTML=opts.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('');
+  }
+
+  // Lossless stereo capture from A.out: after the limiter and ceiling, before the Volume slider, and free of the
+  // non-member tag while a member listens (members never get the tag).
+  const WORKLET=[
+    'class KBBarCapture extends AudioWorkletProcessor{',
+    ' constructor(){super();this.armed=false;this.s=0;this.e=0;this.parts=[];this.pos=0;',
+    '  this.port.onmessage=(ev)=>{const d=ev.data;if(d&&d.cmd==="arm"){this.s=d.start;this.e=d.end;this.armed=true;this.parts=[];this.pos=currentFrame;}}; }',
+    ' process(inputs){const inp=inputs[0];const n=inp&&inp[0]?inp[0].length:128;const b0=currentFrame;',
+    '  if(this.armed&&inp&&inp.length){const a=Math.max(this.s,b0),b=Math.min(this.e,b0+n);',
+    '   if(b>a){const l=inp[0],r=inp.length>1?inp[1]:inp[0];this.parts.push([l.slice(a-b0,b-b0),r.slice(a-b0,b-b0)]);}',
+    '   if(b0+n>=this.e){this.armed=false;let len=0;this.parts.forEach(p=>len+=p[0].length);const L=new Float32Array(len),R=new Float32Array(len);let o=0;',
+    '    this.parts.forEach(p=>{L.set(p[0],o);R.set(p[1],o);o+=p[0].length;});this.parts=[];this.port.postMessage({done:true,L,R},[L.buffer,R.buffer]);}}',
+    '  return true;}',
+    '}',
+    'registerProcessor("kb-bar-capture",KBBarCapture);'].join('\n');
+
+  async function ensureWorklet(c){
+    if(!(c&&c.audioWorklet&&window.AudioWorkletNode))return false;
+    if(c.__kbBarWorklet)return true;
+    try{
+      const u=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+      await c.audioWorklet.addModule(u);
+      c.__kbBarWorklet=true;
+      setTimeout(()=>URL.revokeObjectURL(u),1000);
+      return true;
+    }catch(err){return false;}
+  }
+
+  async function captureRange(c,src,startTime,endTime){
+    const sr=c.sampleRate,s=Math.round(startTime*sr),maxFrames=Math.floor(MAX_SEC*sr);
+    const e=Math.min(Math.round(endTime*sr),s+maxFrames);
+    const sink=c.createGain();sink.gain.value=0;sink.connect(c.destination);
+    let node=null;
+    if(await ensureWorklet(c)){
+      try{
+        node=new AudioWorkletNode(c,'kb-bar-capture',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
+        const done=new Promise(res=>{node.port.onmessage=ev=>{if(ev.data&&ev.data.done)res([ev.data.L,ev.data.R]);};});
+        node.port.postMessage({cmd:'arm',start:s,end:e});
+        src.connect(node);node.connect(sink);
+        return {done,cleanup(){try{src.disconnect(node);}catch(x){}try{node.disconnect();}catch(x){}try{sink.disconnect();}catch(x){}},frames:e-s,sr,mode:'worklet'};
+      }catch(err){node=null;}
+    }
+    if(!c.createScriptProcessor)return null;
+    const sp=c.createScriptProcessor(1024,2,2);const parts=[];let finished=false;let resolve;
+    const done=new Promise(r=>{resolve=r;});
+    sp.onaudioprocess=ev=>{
+      if(finished)return;
+      const b0=Math.round(ev.playbackTime*sr)-0; // playbackTime is the context time of the first frame of this block
+      const ib=ev.inputBuffer,n=ib.length;
+      const a=Math.max(s,b0),b=Math.min(e,b0+n);
+      if(b>a){const l=ib.getChannelData(0),r=ib.numberOfChannels>1?ib.getChannelData(1):l;parts.push([l.slice(a-b0,b-b0),r.slice(a-b0,b-b0)]);}
+      if(b0+n>=e){finished=true;let len=0;parts.forEach(p=>len+=p[0].length);const L=new Float32Array(len),R=new Float32Array(len);let o=0;parts.forEach(p=>{L.set(p[0],o);R.set(p[1],o);o+=p[0].length;});resolve([L,R]);}
+    };
+    src.connect(sp);sp.connect(sink);
+    return {done,cleanup(){try{src.disconnect(sp);}catch(x){}try{sp.disconnect();}catch(x){}try{sink.disconnect();}catch(x){}sp.onaudioprocess=null;},frames:e-s,sr,mode:'script'};
+  }
+
+  function encodeStereo(L,R,sr){
+    const n=Math.min(L.length,R.length),out=new Uint8Array(44+n*4),v=new DataView(out.buffer);
+    const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+    ws(0,'RIFF');v.setUint32(4,36+n*4,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);
+    v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);
+    v.setUint16(32,4,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,n*4,true);
+    const q=x=>{if(!(x===x))return 0;x=Math.max(-1,Math.min(1,x));return x<0?Math.round(x*0x8000):Math.round(x*0x7fff);};
+    for(let i=0,o=44;i<n;i++,o+=4){v.setInt16(o,q(L[i]),true);v.setInt16(o+2,q(R[i]),true);}
+    return out;
+  }
+  function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());}
+  function slugPart(s){return String(s||'').toLowerCase().replace(/#/g,'-sharp').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
+  function loopName(tr,p){
+    const style=slugPart(tr&&tr.id||'style-room')||'style-room';
+    const bpmPart=p&&p.bpm&&isFinite(p.bpm)?'-'+Math.round(p.bpm)+'bpm':'';
+    const keyStr=effectiveKey();
+    const keyPart=keyStr?'-'+slugPart(keyStr):'';
+    const unit=p.kind==='phrase'?(p.count===1?'-phrase':'-phrases'):(p.count===1?'-bar':'-bars');
+    return 'style-room-'+style+bpmPart+keyPart+'-loop-'+p.count+unit+'-'+stamp()+'.wav';
+  }
+
+  let busy=false, last=null, cancelWait=null;
+  // Runs one bar-aligned capture. Returns {L,R,sr,plan,track} or null (message already shown).
+  async function captureAligned(label,activeBtn,idleLabel){
+    if(!SR.A||!SR.playing){say('Press Play in Style room first.');return null;}
+    const c=SR.A.c;if(c.state!=='running'){try{await c.resume();}catch(e){}}
+    // Warm and await the AudioWorklet before planning the next bar line so first-time addModule never misses p.start.
+    await ensureWorklet(c);
+    const tr=SR.cur,p=plan(tr,c.currentTime);
+    if(!p){say('No bar grid is available yet. Try again in a moment.');return null;}
+    const cap=await captureRange(c,SR.A.out,p.start,p.end);
+    if(!cap){say('Lossless capture is not supported in this browser.');return null;}
+    const unit=p.kind==='phrase'?(p.count===1?'phrase':'phrases'):(p.count===1?'bar':'bars');
+    const wait=Math.max(0,p.start-c.currentTime);
+    say(label+' starts on the next '+(p.kind==='phrase'?'phrase':'bar')+' (in '+wait.toFixed(1)+' s) and records '+p.count+' '+unit+(p.capped?' (capped at 16 s)':'')+'.');
+    let cancelled=false, resolveCancel;
+    const cancelPromise=new Promise(r=>{resolveCancel=r;});
+    cancelWait=()=>{cancelled=true;cancelWait=null;resolveCancel('cancelled');};
+    function updateBtn(){
+      if(!activeBtn)return;
+      if(c.currentTime<p.start){
+        activeBtn.disabled=false;
+        activeBtn.textContent='Cancel wait';
+      }else{
+        cancelWait=null;
+        activeBtn.disabled=true;
+        activeBtn.textContent='Recording '+p.count+' '+unit+'...';
+      }
+    }
+    updateBtn();
+    const tick=setInterval(updateBtn,150);
+    const timeout=new Promise(r=>setTimeout(()=>r(null),(p.end-c.currentTime+8)*1000));
+    const res=await Promise.race([cap.done,timeout,cancelPromise]);
+    clearInterval(tick);cancelWait=null;cap.cleanup();
+    if(activeBtn){activeBtn.textContent=idleLabel;activeBtn.disabled=false;}
+    if(cancelled||res==='cancelled'){say('Capture cancelled.');return null;}
+    if(!res){say('Capture did not finish. Keep Style room playing and try again.');return null;}
+    if(SR.cur!==tr){say('The track changed during capture, so the loop was discarded. Try again.');return null;}
+    // 2 ms edge fades for normal bar/phrase loops; 40 ms smooth fade-out when capped at 16 s. Length is unchanged.
+    const fadeIn=Math.min(Math.round(cap.sr*0.002),Math.floor(res[0].length/2));
+    const fadeOut=Math.min(Math.round(cap.sr*(p.capped?0.04:0.002)),Math.floor(res[0].length/2));
+    for(let i=0;i<fadeIn;i++){const g=i/fadeIn;res[0][i]*=g;res[1][i]*=g;}
+    for(let i=0;i<fadeOut;i++){const g=i/fadeOut,k=res[0].length-1-i;res[0][k]*=g;res[1][k]*=g;}
+    return {L:res[0],R:res[1],sr:cap.sr,plan:p,track:tr,mode:cap.mode,frames:cap.frames};
+  }
+
+  if(capBtn){
+    capBtn.textContent='Capture bars';
+    capBtn.title='Captures 4 or 8 whole bars, starting on the next bar, as lossless audio.';
+    capBtn.addEventListener('click',async()=>{
+      if(busy){if(cancelWait)cancelWait();return;}
+      busy=true;capBtn.disabled=true;if(loopDlBtn)loopDlBtn.disabled=true;
+      try{
+        const r=await captureAligned('Capture',capBtn,'Capture bars');
+        if(r){
+          const m=new Float32Array(r.L.length);for(let i=0;i<m.length;i++)m[i]=(r.L[i]+r.R[i])*0.5;
+          const unit=r.plan.kind==='phrase'?(r.plan.count===1?'phrase':'phrases'):(r.plan.count===1?'bar':'bars');
+          setRef(m,r.sr,(r.track&&r.track.id&&LBL[r.track.id]||'Style room')+' loop, '+r.plan.count+' '+unit);
+          st.refStereo=[r.L,r.R];st.refCapture={count:r.plan.count,kind:r.plan.kind,start:r.plan.start,end:r.plan.end,frames:r.L.length,sr:r.sr,capped:!!r.plan.capped};
+          say('Captured '+r.plan.count+' '+unit+' ('+(r.L.length/r.sr).toFixed(2)+' s)'+(r.plan.capped?', capped at 16 s':'')+', aligned to the '+(r.plan.kind==='phrase'?'phrase':'bar')+' grid. Pick a companion preset and click Generate stem.');
+        }
+      }finally{busy=false;cancelWait=null;capBtn.disabled=false;capBtn.textContent='Capture bars';if(loopDlBtn)loopDlBtn.disabled=false;}
+    });
+  }
+
+  buildKeyOptions();
+  if(keySel)keySel.addEventListener('change',()=>{override=keySel.value;syncKey();});
+  const keyTimer=setInterval(syncKey,500);if(keyTimer&&keyTimer.unref)keyTimer.unref();syncKey();
+
+  const loopIdleLabel=loopDlBtn?(loopDlBtn.textContent||'Download current loop'):'Download current loop';
+  if(loopDlBtn)loopDlBtn.addEventListener('click',async()=>{
+    if(busy){if(cancelWait)cancelWait();return;}
+    const tok=await getMemberToken();
+    if(!tok){say('Download current loop is for members. Sign in on the',true);return;}
+    busy=true;loopDlBtn.disabled=true;if(capBtn)capBtn.disabled=true;
+    try{
+      const r=await captureAligned('Download current loop',loopDlBtn,loopIdleLabel);
+      if(!r)return;
+      const bytes=encodeStereo(r.L,r.R,r.sr);
+      const name=loopName(r.track,r.plan);
+      saveBlob(new Blob([bytes],{type:'audio/wav'}),name);
+      last={name,frames:r.L.length,sr:r.sr,count:r.plan.count,kind:r.plan.kind,capped:!!r.plan.capped};
+      const unit=r.plan.kind==='phrase'?(r.plan.count===1?'phrase':'phrases'):(r.plan.count===1?'bar':'bars');
+      say('Saved '+name+': '+r.plan.count+' '+unit+', stereo WAV, '+r.sr+' Hz.');
+    }finally{busy=false;cancelWait=null;loopDlBtn.disabled=false;loopDlBtn.textContent=loopIdleLabel;if(capBtn)capBtn.disabled=false;}
+  });
+
+  return {grid,plan,sessionKey,effectiveKey,keyHintSentence,encodeStereo,captureRange,ensureWorklet,loopName,get last(){return last;},get override(){return override;},get st(){return st;},get waiting(){return !!cancelWait;}};
+}).call(null);
+window.StyleRoomP3=P3;
+
 })();
 })();
 

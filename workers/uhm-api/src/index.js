@@ -3,6 +3,9 @@
  * - POST /generate    : Hive 2 .uhm multi-technique LLM composer
  * - POST /lyria       : Google Lyria 4 sound-design source audio generator (for Modal & Hive 2 resynthesis)
  * - GET  /lyria/:id   : Poll an async Lyria 4 generation until 48 kHz audio is ready
+ * - GET  /lyria/quota : Today's remaining Lyria generations for the signed-in member (no slot used)
+ * Optional POST body format:"wav" asks Lyria 4 for 48 kHz stereo WAV; delivery:"raw" (or ?delivery=raw on poll)
+ * returns the original WAV bytes with Content-Type audio/wav.
  *
  * Verifies site membership tokens against Polar active subscriptions and
  * enforces separate daily rate limits in the UhmLedger Durable Object.
@@ -17,6 +20,7 @@ import { polarFetch } from '../../zebra-theme/src/polar.js';
 import {
   LYRIA_IP_DAILY,
   LYRIA_MEMBER_DAILY,
+  LYRIA_MEMBER_MONTHLY,
   UHM_IP_DAILY,
   UHM_MEMBER_DAILY,
   UhmLedger,
@@ -27,6 +31,13 @@ import {
   DEFAULT_LYRIA_MODEL,
   MAX_REFERENCE_AUDIO_B64,
   MAX_REFERENCE_IMAGE_B64,
+  MAX_RAW_WAV_BYTES,
+  MAX_WAV_AUDIO_B64,
+  base64DecodedLength,
+  decodeBase64Bytes,
+  inspectWavBytes,
+  isWavMime,
+  normalizeOutputFormat,
   isValidInteractionId,
   normalizeAudioMime,
   normalizeBpm,
@@ -35,6 +46,7 @@ import {
   normalizeTarget,
   pollLyriaInteraction,
   startLyriaGeneration,
+  slicePromptPreservingKey,
 } from './lyria.js';
 
 const MEMBERS_URL = 'https://kyle-beck.com/members/';
@@ -81,6 +93,7 @@ function corsHeaders(origin) {
     'access-control-allow-origin': ORIGINS.has(origin) ? origin : 'https://kyle-beck.com',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
     'access-control-allow-headers': 'content-type, authorization',
+    'access-control-expose-headers': 'x-lyria-remaining, x-lyria-limit, x-lyria-daily-remaining, x-lyria-monthly-remaining, x-lyria-monthly-limit, x-lyria-mime-type, x-lyria-c2pa, x-lyria-channels, x-lyria-sample-rate',
     vary: 'Origin',
   };
 }
@@ -134,10 +147,21 @@ async function verifyActiveMember(token, cfg, fetchImpl) {
   }
 }
 
+// Daily + monthly quota fields for Lyria responses. `remaining`/`limit` stay the daily pair for older clients.
+function lyriaQuotaFields(q, limits) {
+  const daily = q?.daily || { used: undefined, limit: limits.memberLimit, remaining: q?.remaining };
+  const monthly = q?.monthly || null;
+  const out = { remaining: q?.remaining, limit: limits.memberLimit };
+  if (daily && typeof daily.remaining === 'number') out.daily = { remaining: daily.remaining, limit: daily.limit ?? limits.memberLimit, used: daily.used };
+  if (monthly) out.monthly = { remaining: monthly.remaining, limit: monthly.limit ?? limits.monthLimit, used: monthly.used };
+  return out;
+}
+
 function lyriaLimitsFromEnv(env = {}) {
   const memberLimit = Number(env.LYRIA_MEMBER_DAILY) > 0 ? Math.floor(Number(env.LYRIA_MEMBER_DAILY)) : LYRIA_MEMBER_DAILY;
   const ipLimit = Number(env.LYRIA_IP_DAILY) > 0 ? Math.floor(Number(env.LYRIA_IP_DAILY)) : LYRIA_IP_DAILY;
-  return { memberLimit, ipLimit };
+  const monthLimit = Number(env.LYRIA_MEMBER_MONTHLY) > 0 ? Math.floor(Number(env.LYRIA_MEMBER_MONTHLY)) : LYRIA_MEMBER_MONTHLY;
+  return { memberLimit, ipLimit, monthLimit };
 }
 
 export async function handle(request, deps = {}) {
@@ -159,7 +183,7 @@ export async function handle(request, deps = {}) {
       lyria: {
         ready: Boolean(env.LYRIA_API_KEY || env.LLM_API_KEY),
         model: env.LYRIA_MODEL || DEFAULT_LYRIA_MODEL,
-        limits: { memberPerDay: lyriaLimits.memberLimit, ipPerDay: lyriaLimits.ipLimit },
+        limits: { memberPerDay: lyriaLimits.memberLimit, memberPerMonth: lyriaLimits.monthLimit, ipPerDay: lyriaLimits.ipLimit },
         capabilities: ['multi_turn', 'audio_reference', 'image_reference', 'stem_isolation', 'groove', 'formant', 'chain', 'multisample', 'companion', 'ir'],
       },
       membersUrl: MEMBERS_URL,
@@ -259,7 +283,7 @@ export async function handle(request, deps = {}) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'json', detail: 'Bad JSON payload.' }, 400, origin); }
 
-    const prompt = String(body?.prompt || '').trim().slice(0, 500);
+    const prompt = slicePromptPreservingKey(body?.prompt, 500);
     const stem = normalizeStem(body?.stem || '');
     const bpm = normalizeBpm(body?.bpm);
     const referenceAudioBase64 = String(body?.referenceAudioBase64 || '').replace(/\s+/g, '');
@@ -270,6 +294,13 @@ export async function handle(request, deps = {}) {
       return json({ error: 'prompt', detail: 'Describe the sound source you want in a few words, or attach an image.' }, 400, origin);
     }
     const target = normalizeTarget(body?.target);
+    // Optional per-request output format. Absent (Tools callers) keeps the existing default (MP3 from Lyria).
+    const outputFormat = normalizeOutputFormat(body?.format ?? body?.outputFormat);
+    if (outputFormat === null) {
+      return json({ error: 'bad_format', detail: 'Unsupported output format. Use "wav" or omit format.' }, 400, origin);
+    }
+    const wantWav = outputFormat === 'wav';
+    const wantRaw = wantWav && String(body?.delivery || '').trim().toLowerCase() === 'raw';
     const previousInteractionId = String(body?.previousInteractionId || '').trim();
     if (previousInteractionId && !isValidInteractionId(previousInteractionId)) {
       return json({ error: 'bad_interaction', detail: 'Invalid previous generation reference.' }, 400, origin);
@@ -322,25 +353,33 @@ export async function handle(request, deps = {}) {
       return json({ error: 'ledger', detail: 'Rate limit ledger unavailable.' }, 500, origin);
     }
 
-    const { memberLimit, ipLimit } = lyriaLimitsFromEnv(env);
+    const { memberLimit, ipLimit, monthLimit } = lyriaLimitsFromEnv(env);
     let slot;
     try {
       slot = await deps.ledger.takeLyria({
         ip: cleanIp(ip),
         day: utcDay(),
+        month: utcDay().slice(0, 7),
         customerId: member.customerId,
         limit: memberLimit,
+        monthLimit,
         ipLimit,
       });
     } catch {
       return json({ error: 'ledger', detail: 'Could not check daily limit.' }, 500, origin);
     }
     if (!slot?.ok) {
+      const detail = slot?.reason === 'ip'
+        ? 'Daily AI audio limit reached for this network. Try again tomorrow.'
+        : slot?.reason === 'member_month'
+          ? `You reached this month's ${monthLimit}-generation AI audio limit. You can still scrub your current source or drop local audio for free.`
+          : `You reached today's ${memberLimit}-generation AI audio limit. You can still scrub your current source or drop local audio for free.`;
       return json({
         error: 'rate_limit',
-        detail: slot?.reason === 'ip'
-          ? 'Daily AI audio limit reached for this network. Try again tomorrow.'
-          : `You reached today's ${memberLimit}-source AI audio limit. You can still scrub your current source or drop local audio for free.`,
+        reason: slot?.reason || 'member',
+        detail,
+        ...lyriaQuotaFields({ ...slot, remaining: 0 }, { memberLimit, monthLimit }),
+        remaining: 0,
       }, 429, origin);
     }
 
@@ -354,20 +393,65 @@ export async function handle(request, deps = {}) {
       referenceImageMimeType,
       stem,
       bpm,
+      outputFormat,
     }, env, fetchImpl);
     if (!result.ok) {
-      return json({ error: result.error, detail: result.detail }, result.statusCode || 502, origin);
+      // Refund only when Google did not accept the job. Once accepted, the slot stays used.
+      let remaining = slot.remaining;
+      let refunded = false;
+      let refundedQuota = null;
+      if (result.accepted !== true && deps.ledger?.refundLyria) {
+        try {
+          const back = await deps.ledger.refundLyria({ ip: cleanIp(ip), day: utcDay(), month: utcDay().slice(0, 7), customerId: member.customerId, limit: memberLimit, monthLimit, ipLimit });
+          if (back?.ok) refundedQuota = back;
+          if (back?.ok) { remaining = back.remaining; refunded = true; }
+        } catch { /* leave quota as charged if the ledger cannot refund */ }
+      }
+      return json({ error: result.error, detail: result.detail, ...lyriaQuotaFields(refundedQuota || slot, { memberLimit, monthLimit }), remaining, limit: memberLimit, quotaRefunded: refunded }, result.statusCode || 502, origin);
     }
 
+    const quotaFields = lyriaQuotaFields(slot, { memberLimit, monthLimit });
+    if (result.audioBase64 && result.audioBase64.length > MAX_WAV_AUDIO_B64) {
+      return json({ status: 'failed', interactionId: result.interactionId, error: 'audio_too_large', detail: 'The generated audio is too large to deliver safely.', ...quotaFields }, 413, origin);
+    }
+    if (wantRaw && result.status === 'completed' && result.audioBase64) {
+      return rawWavResponse(result, { remaining: slot.remaining, limit: memberLimit, daily: slot.daily, monthly: slot.monthly }, origin);
+    }
     return json({
       status: result.status,
       interactionId: result.interactionId,
       audioBase64: result.audioBase64 || undefined,
       mimeType: result.mimeType || undefined,
       model: result.model,
-      remaining: slot.remaining,
+      ...quotaFields,
+      ...(wantWav ? wavMeta(result) : {}),
     }, result.status === 'completed' ? 200 : 202, origin);
   }
+
+  // Lightweight quota status (no slot consumed): GET /lyria/quota
+  if (request.method === 'GET' && url.pathname === '/lyria/quota') {
+    const ip = request.headers.get('cf-connecting-ip') || 'local';
+    let customerId = '';
+    if (cfg.allowDev && localOrigin(origin)) {
+      customerId = 'dev';
+    } else {
+      const token = bearerToken(request);
+      const proof = token && cfg.memberTokenSecret ? await verifyMemberToken(token, cfg.memberTokenSecret) : null;
+      if (!proof?.sub) {
+        return json({ error: 'member_required', detail: 'Sign in on the Members page to see AI audio generations left.', membersUrl: MEMBERS_URL }, 403, origin);
+      }
+      customerId = proof.sub;
+    }
+    if (!deps.ledger?.peekLyria) return json({ error: 'ledger', detail: 'Rate limit ledger unavailable.' }, 500, origin);
+    const { memberLimit, ipLimit, monthLimit } = lyriaLimitsFromEnv(env);
+    try {
+      const q = await deps.ledger.peekLyria({ ip: cleanIp(ip), day: utcDay(), month: utcDay().slice(0, 7), customerId, limit: memberLimit, monthLimit, ipLimit });
+      return json({ ...lyriaQuotaFields(q, { memberLimit, monthLimit }), used: q.used, resets: 'daily at 00:00 UTC', monthlyResets: 'monthly at 00:00 UTC on the 1st' }, 200, origin);
+    } catch {
+      return json({ error: 'ledger', detail: 'Could not read daily limit.' }, 500, origin);
+    }
+  }
+
 
   const lyriaPoll = request.method === 'GET' ? /^\/lyria\/([^/]+)$/.exec(url.pathname) : null;
   if (lyriaPoll) {
@@ -394,16 +478,76 @@ export async function handle(request, deps = {}) {
     if (!result.ok) {
       return json({ error: result.error, detail: result.detail }, result.statusCode || 502, origin);
     }
+    if (result.audioBase64 && result.audioBase64.length > MAX_WAV_AUDIO_B64) {
+      return json({ status: 'failed', interactionId: result.interactionId || interactionId, error: 'audio_too_large', detail: 'The generated audio is too large to deliver safely.', audioBytes: base64DecodedLength(result.audioBase64) }, 413, origin);
+    }
+    if (String(url.searchParams.get('delivery') || '').toLowerCase() === 'raw' && result.status === 'completed' && result.audioBase64) {
+      return rawWavResponse(result, null, origin);
+    }
     return json({
       status: result.status,
       interactionId: result.interactionId || interactionId,
       audioBase64: result.audioBase64 || undefined,
       mimeType: result.mimeType || undefined,
       detail: result.detail || undefined,
+      ...wavMeta(result),
     }, 200, origin);
   }
 
   return json({ error: 'not_found' }, 404, origin);
+}
+
+
+// Priority 1: describe WAV results without altering the bytes.
+function wavMeta(result) {
+  if (!result?.audioBase64) return {};
+  const mime = String(result.mimeType || '').toLowerCase();
+  if (!isWavMime(mime)) return { format: mime === 'audio/mpeg' ? 'mp3' : mime || undefined };
+  if (result.audioBase64.length > MAX_WAV_AUDIO_B64) return { format: 'wav', tooLarge: true };
+  const info = inspectWavBytes(decodeBase64Bytes(result.audioBase64));
+  return {
+    format: 'wav',
+    audioBytes: base64DecodedLength(result.audioBase64),
+    channels: info.channels || undefined,
+    sampleRate: info.sampleRate || undefined,
+    c2pa: info.c2pa,
+  };
+}
+
+// Raw delivery: the exact bytes Lyria returned (SynthID audio + C2PA chunk intact), no re-encoding.
+function rawWavResponse(result, quota, origin) {
+  const mime = String(result.mimeType || '').toLowerCase();
+  if (!isWavMime(mime)) {
+    return json({ error: 'not_wav', detail: 'The AI audio service did not return WAV for this generation.', mimeType: result.mimeType || undefined, audioBase64: result.audioBase64 }, 409, origin);
+  }
+  if (result.audioBase64.length > MAX_WAV_AUDIO_B64 || base64DecodedLength(result.audioBase64) > MAX_RAW_WAV_BYTES) {
+    return json({ error: 'audio_too_large', detail: 'The generated WAV is too large to return as raw bytes. Request JSON delivery instead.', audioBytes: base64DecodedLength(result.audioBase64) }, 413, origin);
+  }
+  const bytes = decodeBase64Bytes(result.audioBase64);
+  const info = inspectWavBytes(bytes);
+  if (!info.riff || !info.wave) {
+    return json({ error: 'not_wav', detail: 'The AI audio service returned data that is not a WAV file.', mimeType: result.mimeType }, 409, origin);
+  }
+  const headers = {
+    ...corsHeaders(origin),
+    'content-type': 'audio/wav',
+    'content-length': String(bytes.length),
+    'cache-control': 'no-store',
+    'x-lyria-mime-type': 'audio/wav',
+    'x-lyria-c2pa': info.c2pa ? 'present' : 'absent',
+    'x-lyria-channels': String(info.channels || ''),
+    'x-lyria-sample-rate': String(info.sampleRate || ''),
+  };
+  if (quota) {
+    headers['x-lyria-remaining'] = String(quota.remaining);
+    headers['x-lyria-limit'] = String(quota.limit);
+    if (quota.daily) headers['x-lyria-daily-remaining'] = String(quota.daily.remaining);
+    if (quota.monthly) {
+      headers['x-lyria-monthly-remaining'] = String(quota.monthly.remaining);
+      headers['x-lyria-monthly-limit'] = String(quota.monthly.limit);
+    }
+  }
+  return new Response(bytes, { status: 200, headers });
 }
 
 export default {

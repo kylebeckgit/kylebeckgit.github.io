@@ -164,3 +164,26 @@ test('Unified Source Tray pack/unpack round-trips exact Float32 samples and list
   assert.equal(SOURCE_TRAY_TOOLS.length, 5);
   assert.ok(SOURCE_TRAY_TOOLS.every((t) => t.href.includes('source=tray')));
 });
+
+test('encodePcm16MonoWav tiles short references with a smooth 40 ms overlap-blend seam', () => {
+  const sr = 24000;
+  const ramp = new Float32Array(sr); // 1.0 s full-scale ramp from -0.9 to +0.9
+  for (let i = 0; i < sr; i += 1) {
+    ramp[i] = -0.9 + (1.8 * i) / (sr - 1);
+  }
+  const wav = encodePcm16MonoWav(ramp, sr, { targetSampleRate: sr, minDurationSec: 3.2 });
+  const view = new DataView(wav.buffer);
+  const dataBytes = view.getUint32(40, true);
+  const n = dataBytes / 2;
+  assert.ok(n >= Math.ceil(sr * 3.2));
+  let worstStep = 0;
+  let prev = view.getInt16(44, true) / 32768;
+  for (let i = 1; i < n; i += 1) {
+    const cur = view.getInt16(44 + i * 2, true) / 32768;
+    const step = Math.abs(cur - prev);
+    if (step > worstStep) worstStep = step;
+    prev = cur;
+  }
+  // Old tail-append crossfade left a ~0.050 step; overlap-blend drops it to ~0.0019.
+  assert.ok(worstStep < 0.005, `expected worst sample step < 0.005, got ${worstStep.toFixed(5)}`);
+});

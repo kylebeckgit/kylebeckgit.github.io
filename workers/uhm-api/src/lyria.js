@@ -32,6 +32,88 @@ export const ALLOWED_IMAGE_MIMES = new Set([
 export const MAX_REFERENCE_AUDIO_B64 = 8_000_000; // ~6 MB binary audio (comfortably under Gemini 20 MB inline limit)
 export const MAX_REFERENCE_IMAGE_B64 = 2_000_000; // ~1.5 MB inline image
 
+// Priority 1: optional WAV output.
+// Google docs (ai.google.dev/gemini-api/docs/music-generation#output-format, checked 2026-12-25):
+// lyria-4 returns 48 kHz stereo 192 kbps MP3 (audio/mpeg) by default; to get uncompressed
+// 48 kHz stereo 16-bit PCM WAV, POST /v1beta/interactions with
+//   "response_format": { "type": "audio", "mime_type": "audio/wav" }
+export const LYRIA_WAV_RESPONSE_FORMAT = Object.freeze({ type: 'audio', mime_type: 'audio/wav' });
+
+// Worker memory guard for WAV results. Cloudflare Workers have 128 MB per isolate.
+// 48 kHz stereo 16-bit PCM = 192,000 bytes/s, base64 expands 4/3:
+//   45 s  ->  8.64 MB WAV -> ~11.5 MB base64
+//   120 s -> 23.0 MB WAV  -> ~30.7 MB base64
+//   300 s -> 57.6 MB WAV  -> ~76.8 MB base64
+// Peak per request is roughly 3x the base64 text (upstream text + parsed string + re-serialized
+// JSON) plus, for raw delivery, the decoded bytes (~0.75x base64): about 3.75x base64.
+// Cap base64 at 24 MB (~94 s of audio): ~90 MB worst case, and raw WAV bytes at 18 MB.
+export const MAX_WAV_AUDIO_B64 = 24_000_000;
+export const MAX_RAW_WAV_BYTES = 18_000_000;
+// Largest upstream JSON body (characters) the Worker will parse for a Lyria poll or start.
+// Checked from Content-Length before reading, so an oversized reply is refused without parsing it.
+export const MAX_UPSTREAM_JSON_CHARS = 28_000_000;
+
+export function normalizeOutputFormat(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (!v || v === 'mp3' || v === 'audio/mpeg' || v === 'default') return '';
+  if (v === 'wav' || v === 'audio/wav' || v === 'wave') return 'wav';
+  return null; // unknown value
+}
+
+export function isWavMime(mime) {
+  return normalizeAudioMime(mime) === 'audio/wav';
+}
+
+export function base64DecodedLength(b64) {
+  const s = String(b64 || '').replace(/\s+/g, '');
+  if (!s) return 0;
+  const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0;
+  return Math.floor((s.length * 3) / 4) - pad;
+}
+
+export function decodeBase64Bytes(b64) {
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Walk RIFF chunks without decoding samples. Reports whether the bytes are a RIFF/WAVE file,
+// its channel count, sample rate, and whether a C2PA manifest store (JUMBF, chunk id 'jumd'/'jumb'
+// or a top-level 'C2PA' chunk) is present.
+export function inspectWavBytes(bytes) {
+  const info = { riff: false, wave: false, channels: 0, sampleRate: 0, bitsPerSample: 0, c2pa: false, chunks: [] };
+  if (!bytes || bytes.length < 12) return info;
+  const tag = (o) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  const u32 = (o) => (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0;
+  const u16 = (o) => bytes[o] | (bytes[o + 1] << 8);
+  info.riff = tag(0) === 'RIFF';
+  info.wave = tag(8) === 'WAVE';
+  if (!info.riff || !info.wave) return info;
+  let o = 12;
+  while (o + 8 <= bytes.length) {
+    const id = tag(o);
+    const size = u32(o + 4);
+    info.chunks.push(id);
+    if (id === 'fmt ' && o + 24 <= bytes.length) {
+      info.channels = u16(o + 10);
+      info.sampleRate = u32(o + 12);
+      info.bitsPerSample = u16(o + 22);
+    }
+    if (/c2pa/i.test(id) || id === 'jumb' || id === 'jumd') info.c2pa = true;
+    if (id !== 'fmt ' && id !== 'data') {
+      // C2PA stores its manifest as JUMBF boxes; look for the 'jumb'/'c2pa' signatures inside.
+      const end = Math.min(bytes.length, o + 8 + size);
+      for (let i = o + 8; i + 4 <= end; i += 1) {
+        const s = tag(i);
+        if (s === 'jumb' || s === 'c2pa' || s === 'C2PA') { info.c2pa = true; break; }
+      }
+    }
+    o += 8 + size + (size & 1);
+  }
+  return info;
+}
+
 const INTERACTION_ID_RE = /^[A-Za-z0-9._-]{4,160}$/;
 const STEM_RE = /^[a-zA-Z0-9 /+_-]{2,40}$/;
 
@@ -67,6 +149,19 @@ export function normalizeBpm(bpm) {
   return Number.isFinite(n) && n >= 40 && n <= 240 ? n : null;
 }
 
+const KEY_HINT_RE = /\s+(The loop is in [A-G](?:[#b])?(?:\s+[a-zA-Z]+)?\.)$/i;
+
+export function slicePromptPreservingKey(rawPrompt, maxLen = 500) {
+  const text = String(rawPrompt || '').trim().replace(/\s+/g, ' ');
+  if (text.length <= maxLen) return text;
+  const m = text.match(KEY_HINT_RE);
+  if (!m) return text.slice(0, maxLen).trimEnd();
+  const suffix = ' ' + m[1];
+  const baseBudget = Math.max(0, maxLen - suffix.length);
+  const base = text.slice(0, text.length - m[0].length).slice(0, baseBudget).trimEnd();
+  return (base + suffix).slice(0, maxLen);
+}
+
 export function buildSourcePrompt(prompt, target = 'wavetable', {
   isEdit = false,
   hasReference = false,
@@ -74,7 +169,7 @@ export function buildSourcePrompt(prompt, target = 'wavetable', {
   stem = '',
   bpm = null,
 } = {}) {
-  const clean = String(prompt || '').trim().replace(/\s+/g, ' ').slice(0, 500);
+  const clean = slicePromptPreservingKey(prompt, 500);
   const cleanStem = normalizeStem(stem);
   const cleanBpm = normalizeBpm(bpm);
   const resolvedTarget = normalizeTarget(target);
@@ -186,6 +281,21 @@ function findAudioInOutputs(outputs) {
   return null;
 }
 
+function findAudioInSteps(steps) {
+  if (!Array.isArray(steps)) return null;
+  let found = null;
+  for (const step of steps) {
+    if (!step || typeof step !== 'object') continue;
+    const content = Array.isArray(step.content) ? step.content : [];
+    for (const block of content) {
+      if (block && block.type === 'audio' && typeof block.data === 'string' && block.data) {
+        found = { data: block.data, mimeType: block.mime_type || block.mimeType || 'audio/mpeg' };
+      }
+    }
+  }
+  return found;
+}
+
 export function extractLyriaState(payload) {
   if (!payload || typeof payload !== 'object') {
     return { status: 'failed', detail: 'Empty response from AI audio service.' };
@@ -196,7 +306,7 @@ export function extractLyriaState(payload) {
   const directAudio = payload.output_audio || payload.outputAudio;
   const audio = directAudio?.data
     ? { data: directAudio.data, mimeType: directAudio.mime_type || directAudio.mimeType || 'audio/mpeg' }
-    : findAudioInOutputs(payload.outputs || payload.candidates?.[0]?.content?.parts);
+    : findAudioInOutputs(payload.outputs || payload.candidates?.[0]?.content?.parts) || findAudioInSteps(payload.steps);
 
   if (audio?.data) {
     return {
@@ -223,6 +333,11 @@ export function extractLyriaState(payload) {
   return { status: 'in_progress', interactionId };
 }
 
+function upstreamTooLarge(res) {
+  const len = Number(res?.headers?.get?.('content-length'));
+  return Number.isFinite(len) && len > MAX_UPSTREAM_JSON_CHARS;
+}
+
 function apiConfig(env = {}) {
   const apiKey = String(env.LYRIA_API_KEY || env.LLM_API_KEY || '').trim();
   const model = String(env.LYRIA_MODEL || DEFAULT_LYRIA_MODEL).trim() || DEFAULT_LYRIA_MODEL;
@@ -240,8 +355,10 @@ export async function startLyriaGeneration({
   referenceImageMimeType = 'image/jpeg',
   stem = '',
   bpm = null,
+  outputFormat = '',
 }, env = {}, fetchImpl = fetch) {
   const { apiKey, model, base } = apiConfig(env);
+  const wantWav = normalizeOutputFormat(outputFormat) === 'wav';
   if (!apiKey) return { ok: false, statusCode: 503, error: 'lyria_not_configured', detail: 'AI audio generation is not configured yet.' };
 
   const isEdit = Boolean(previousInteractionId);
@@ -301,6 +418,7 @@ export async function startLyriaGeneration({
     store: true,
   };
   if (isEdit) body.previous_interaction_id = previousInteractionId;
+  if (wantWav) body.response_format = { ...LYRIA_WAV_RESPONSE_FORMAT };
 
   let res;
   try {
@@ -313,21 +431,28 @@ export async function startLyriaGeneration({
       body: JSON.stringify(body),
     });
   } catch {
-    return { ok: false, statusCode: 502, error: 'upstream', detail: 'Could not reach the AI audio service. Try again.' };
+    // No response from Google: the job was not accepted.
+    return { ok: false, accepted: false, statusCode: 502, error: 'upstream', detail: 'Could not reach the AI audio service. Try again.' };
   }
 
+  if (upstreamTooLarge(res)) {
+    // Google accepted the job, but the reply is too large to handle safely.
+    return { ok: false, accepted: true, statusCode: 502, error: 'audio_too_large', detail: 'The AI audio reply was too large to handle. Try a shorter request.' };
+  }
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
     const msg = payload?.error?.message || `AI audio service returned HTTP ${res.status}.`;
     const statusCode = res.status === 429 ? 429 : res.status >= 400 && res.status < 500 ? 422 : 502;
-    return { ok: false, statusCode, error: res.status === 429 ? 'upstream_rate_limit' : 'upstream', detail: msg };
+    // Google answered with an error, so no job was created.
+    return { ok: false, accepted: false, statusCode, error: res.status === 429 ? 'upstream_rate_limit' : 'upstream', detail: msg };
   }
 
+  // Google answered 2xx: the job exists (accepted), even if it already reports failure.
   const state = extractLyriaState(payload);
   if (state.status === 'failed') {
-    return { ok: false, statusCode: 422, error: 'generation_failed', detail: state.detail };
+    return { ok: false, accepted: true, statusCode: 422, error: 'generation_failed', detail: state.detail };
   }
-  return { ok: true, ...state, model };
+  return { ok: true, accepted: true, ...state, model };
 }
 
 export async function pollLyriaInteraction(interactionId, env = {}, fetchImpl = fetch) {
@@ -347,6 +472,9 @@ export async function pollLyriaInteraction(interactionId, env = {}, fetchImpl = 
     return { ok: false, statusCode: 502, error: 'upstream', detail: 'Could not check AI audio status. Try again.' };
   }
 
+  if (upstreamTooLarge(res)) {
+    return { ok: false, statusCode: 502, error: 'audio_too_large', detail: 'The AI audio reply was too large to handle.' };
+  }
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
     const msg = payload?.error?.message || `AI audio status returned HTTP ${res.status}.`;
