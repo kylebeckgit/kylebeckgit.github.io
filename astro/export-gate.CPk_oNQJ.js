@@ -1,4 +1,4 @@
-import{w as D,f as Z,a as H,b as j,s as O}from"./svg.N6dafRNp.js";import{z as R}from"./zip.B64J6Y8R.js";import{c as q}from"./export-limit.CGIEOdej.js";const g=2048,wt=[{id:"folded-saw",label:"Folded saw",script:`Info "Folded Analog Saw"
+import{w as D,f as Z,c as H,s as j,b as O}from"./svg.CNU-NR4U.js";import{z as R}from"./zip.B64J6Y8R.js";import{c as q}from"./export-limit.CGIEOdej.js";const g=2048,wt=[{id:"folded-saw",label:"Folded saw",script:`Info "Folded Analog Saw"
 NumFrames=16
 Wave "sin(2*pi*phase + 2.4*table*sin(2*pi*phase)) - 0.45*sin(4*pi*phase) + 0.22*sin(6*pi*phase)"
 Normalize metric=peak base=each`},{id:"vocal-morph",label:"Vocal formant",script:`Info "Vocal Formant Sweep"
