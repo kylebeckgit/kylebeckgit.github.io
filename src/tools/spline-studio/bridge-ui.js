@@ -455,22 +455,6 @@ export function mountWavetableBridge(app) {
           renderZebraKeyStrip();
         }
       });
-      const canDragFrames = list.length > 1 && list.length === wtState.loadedFrames.length;
-      card.draggable = canDragFrames;
-      card.dataset.wtKfIndex = String(kf.frameIndex);
-      card.addEventListener('dragstart', (ev) => {
-        if (!canDragFrames) return;
-        ev.dataTransfer?.setData('text/plain', String(kf.frameIndex));
-        card.classList.add('is-dragging');
-      });
-      card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
-      card.addEventListener('dragover', (ev) => { ev.preventDefault(); });
-      card.addEventListener('drop', (ev) => {
-        ev.preventDefault();
-        if (!canDragFrames) return;
-        const from = Number(ev.dataTransfer?.getData('text/plain'));
-        reorderByDrag(from, kf.frameIndex);
-      });
       card.append(mini, meta, btn);
       return card;
     }));
