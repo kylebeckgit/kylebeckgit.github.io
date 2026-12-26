@@ -1354,8 +1354,8 @@ export function mountWavetableBridge(app) {
       const base = slug(wtState.sourceName, 'zebra3-osc');
       if (wtState.h2pBytes && wtState.h2pSection) {
         const bytes = exportReorderedH2p(wtState.h2pBytes, wtState.h2pSection, wtState.orderHistory.order);
-        const suffix = wtState.h2pKind === 'full-patch' ? 'patch' : 'osc';
-        downloadBytes(`${base}-${suffix}.h2p`, bytes, 'application/octet-stream');
+        const filename = wtState.h2pKind === 'full-patch' ? `${base}-patch.h2p` : `${base}.h2p`;
+        downloadBytes(filename, bytes, 'application/octet-stream');
         if (wtStatus) {
           wtStatus.textContent = wtState.h2pKind === 'full-patch'
             ? "Downloaded the updated Zebra 3 patch .h2p. Drag onto Zebra 3's Data Display (top preset bar) to load all curves in one step."
