@@ -706,7 +706,9 @@ function newTrack(at){let p=prep;if(!p||p.failed){p=prepare(pickStyle());}if(!p.
   A.levG=lev0(tr);A.lev.gain.setTargetAtTime(A.levG,c.currentTime,0.3);A.levMs=null;A.levN=0;
   cur=tr;if(onTrack)onTrack(tr);return tr;}
 const fadingTracks=[];
-function fadeOut(tr,sec,at){if(!tr)return;const c=A.c,t=Math.max(c.currentTime,at||0);tr.fadeEnd=t+sec;if(!fadingTracks.includes(tr))fadingTracks.push(tr);[tr.out.bus,tr.dg].forEach(n=>{n.gain.cancelScheduledValues(c.currentTime);n.gain.setValueAtTime(n.gain.value,c.currentTime);n.gain.setValueAtTime(n.gain.value,t);n.gain.linearRampToValueAtTime(0,t+sec);});
+function pruneFadingTracks(now){for(let j=fadingTracks.length-1;j>=0;j--){if(!(fadingTracks[j].fadeEnd>now))fadingTracks.splice(j,1);}}
+function scheduleFadingCleanup(fadeEnd){if(!A)return;const delay=Math.max(250,(fadeEnd-A.c.currentTime)*1000+40);setTimeout(()=>{if(!A)return;const now=A.c.currentTime;pruneFadingTracks(now);if(fadingTracks.some(o=>o.fadeEnd>now&&o.fadeEnd<=fadeEnd))scheduleFadingCleanup(fadeEnd);},delay);}
+function fadeOut(tr,sec,at){if(!tr)return;const c=A.c,t=Math.max(c.currentTime,at||0);pruneFadingTracks(c.currentTime);tr.fadeEnd=t+sec;if(!fadingTracks.includes(tr))fadingTracks.push(tr);scheduleFadingCleanup(tr.fadeEnd);[tr.out.bus,tr.dg].forEach(n=>{n.gain.cancelScheduledValues(c.currentTime);n.gain.setValueAtTime(n.gain.value,c.currentTime);n.gain.setValueAtTime(n.gain.value,t);n.gain.linearRampToValueAtTime(0,t+sec);});
   tr.phase='gone';setTimeout(()=>{try{tr.out.bus.disconnect();tr.dg.disconnect();tr.out.send.disconnect();}catch(e){}},(sec+8)*1000);}
 let gapUntil=0;
 function tick(){if(!A||!playing)return;const c=A.c,now=c.currentTime,look=document.hidden?1.5:0.35;
@@ -737,7 +739,7 @@ function state(){const t=A?A.c.currentTime:0,tr=cur;return {playing,blend,weight
 return {LE,IDS,BY,DER,FX,fxAt,weights,quietShare,QUIET,start,pause,resume,next,setBlend,state,get A(){return A;},get cur(){return cur;},get blend(){return blend;},
   get playing(){return playing;},set onTrack(f){onTrack=f;},set onSection(f){onSection=f;},NOTE,
   // Latest AudioContext time at which a track other than the current one is still fading out on A.out (0 if none).
-  get outgoingFadeEnd(){if(!A)return 0;const now=A.c.currentTime;let end=0;for(let j=fadingTracks.length-1;j>=0;j--){const o=fadingTracks[j];if(!(o.fadeEnd>now)){fadingTracks.splice(j,1);continue;}if(o!==cur&&o.fadeEnd>end)end=o.fadeEnd;}return end;},
+  get outgoingFadeEnd(){if(!A)return 0;const now=A.c.currentTime;pruneFadingTracks(now);let end=0;for(const o of fadingTracks){if(o!==cur&&o.fadeEnd>end)end=o.fadeEnd;}return end;},
   tap(){const d=A.c.createMediaStreamDestination();A.vol.connect(d);return d.stream;}};
 })();
 
@@ -885,8 +887,10 @@ function showQuota(){
   if(quotaEl){
     if(st.remaining==null||st.limit==null){quotaEl.textContent='';}
     else{
-      let text=st.remaining+' of '+st.limit+' AI generations left today (resets at midnight UTC).';
-      if(st.monthRemaining!=null&&st.monthLimit!=null)text+=' '+st.monthRemaining+' of '+st.monthLimit+' left this month.';
+      let text=st.monthLimited&&st.monthRemaining!=null&&st.monthLimit!=null
+        ?st.monthRemaining+' of '+st.monthLimit+' AI generations left this month (resets on the 1st of the month at midnight UTC).'
+        :st.remaining+' of '+st.limit+' AI generations left today (resets at midnight UTC).';
+      if(!st.monthLimited&&st.monthRemaining!=null&&st.monthLimit!=null)text+=' '+st.monthRemaining+' of '+st.monthLimit+' left this month.';
       if(typeof st.monthRemaining==='number'&&st.monthRemaining<=0)text+=' Monthly limit reached; resets on the 1st of the month at midnight UTC.';
       else if(typeof st.remaining==='number'&&st.remaining<=0)text+=' Daily limit reached; resets at midnight UTC.';
       quotaEl.textContent=text;
@@ -905,6 +909,18 @@ function noteQuota(body){
     if(body.ip&&typeof body.ip.remaining==='number')today.push(body.ip.remaining);
     if(today.length)st.remaining=Math.min(...today);
     if(body.monthly&&typeof body.monthly.remaining==='number'){st.monthRemaining=body.monthly.remaining;if(typeof body.monthly.limit==='number')st.monthLimit=body.monthly.limit;}
+    // The top-level remaining already includes the monthly cap. Say "this month" only when
+    // monthly.remaining is strictly below the daily and IP allowances, so the line does not
+    // call a monthly remainder "left today".
+    const dayCaps=[];
+    if(body.daily&&typeof body.daily.remaining==='number')dayCaps.push(body.daily.remaining);
+    if(body.ip&&typeof body.ip.remaining==='number')dayCaps.push(body.ip.remaining);
+    if(!dayCaps.length&&typeof body.remaining==='number'&&body.monthly&&typeof body.monthly.remaining==='number'&&body.remaining>body.monthly.remaining)dayCaps.push(body.remaining);
+    st.monthLimited=!!(body.monthly&&typeof body.monthly.remaining==='number'&&dayCaps.length&&body.monthly.remaining<Math.min(...dayCaps));
+    if(typeof body.monthly==='object'&&body.monthly&&typeof body.monthly.remaining==='number'){
+      today.push(body.monthly.remaining);
+      if(today.length)st.remaining=Math.min(...today);
+    }
     showQuota();
   }
 }

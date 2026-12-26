@@ -168,11 +168,28 @@ export function refundLyriaJobFrom(map, input) {
 
 export class UhmLedger {
   constructor(ctx) {
+    this.ctx = ctx;
     this.storage = ctx.storage;
+    this.chain = Promise.resolve();
+  }
+
+  // Durable Object requests can interleave at await points, including await request.json().
+  // Run every read-modify-write one at a time so takeLyria and job refunds cannot overlap.
+  enqueue(fn) {
+    if (this.ctx && typeof this.ctx.blockConcurrencyWhile === 'function') {
+      return this.ctx.blockConcurrencyWhile(fn);
+    }
+    const run = this.chain.then(fn, fn);
+    this.chain = run.then(() => {}, () => {});
+    return run;
   }
 
   async fetch(request) {
     const input = await request.json();
+    return this.enqueue(() => this.handleInput(input));
+  }
+
+  async handleInput(input) {
     if (input.op === 'get') {
       const value = await this.storage.get(input.key);
       return Response.json({ value: value ?? null });
@@ -195,6 +212,11 @@ export class UhmLedger {
       for (const key of keys) {
         const existing = await this.storage.get(key);
         if (existing) map.set(key, existing);
+      }
+      // Already refunded: report current counters and do not write the values read above,
+      // which could overwrite a later takeLyria.
+      if (job.refunded) {
+        return Response.json({ ok: true, refunded: false, alreadyRefunded: true, ...peekLyriaFrom(map, job) });
       }
       const refunded = refundLyriaJobFrom(map, input);
       for (const key of [...keys, jKey]) {

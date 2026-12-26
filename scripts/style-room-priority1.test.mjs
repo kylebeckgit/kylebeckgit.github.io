@@ -432,3 +432,79 @@ test('Bugbot 6: aligned export that rounds up within 0.02 bar is padded to the w
   assert.ok(Math.abs(bars - Math.round(bars)) < 0.002, 'file length is whole bars, got ' + bars);
   assert.match(h.el('compStatus').textContent, new RegExp('trimmed to ' + Math.round(bars) + ' bars'));
 });
+
+
+// ---------- Bugbot round 2 ----------
+function engineHarness() {
+  const a = html.indexOf('const fadingTracks=[];');
+  const b = html.indexOf('let gapUntil=0;', a);
+  const g = html.indexOf('get outgoingFadeEnd()', a);
+  const gEnd = html.indexOf('tap(){', g);
+  if (a < 0 || b < 0 || g < 0 || gEnd < 0) throw new Error('fade helpers not found');
+  const src = 'let A=null,cur=null;\n' + html.slice(a, b) + '\n' + 'const outgoing={' + html.slice(g, gEnd) + '};\n'
+    + 'globalThis.__fade={fadeOut,get fadingTrackCount(){return fadingTracks.length;},setTestAudio(ctx){A={c:ctx};},setTestCur(v){cur=v;},get outgoingFadeEnd(){return outgoing.outgoingFadeEnd;}};';
+  const sandbox = { console, setTimeout, clearTimeout };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  return sandbox.__fade;
+}
+
+function gainNode() {
+  return { gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, disconnect() {} };
+}
+
+function fadingTrack() {
+  return { out: { bus: gainNode(), send: { disconnect() {} } }, dg: gainNode() };
+}
+
+test('Bugbot r2: faded tracks are released after the fade without reading outgoingFadeEnd', async () => {
+  const SR = engineHarness();
+  const clock = { currentTime: 0 };
+  SR.setTestAudio(clock);
+  SR.setTestCur(null);
+  const tr = fadingTrack();
+  SR.fadeOut(tr, 0.05);
+  assert.equal(SR.fadingTrackCount, 1, 'track is retained while it is fading');
+  clock.currentTime = 1;
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(SR.fadingTrackCount, 0, 'scheduled cleanup releases the last faded track');
+});
+
+test('Bugbot r2: a later fadeOut drops tracks whose fade already ended', async () => {
+  const SR = engineHarness();
+  const clock = { currentTime: 0 };
+  SR.setTestAudio(clock);
+  const first = fadingTrack();
+  SR.fadeOut(first, 0.05);
+  clock.currentTime = 1;
+  const second = fadingTrack();
+  SR.fadeOut(second, 4);
+  assert.equal(SR.fadingTrackCount, 1, 'expired entry is pruned when the next fade starts');
+  assert.equal(SR.outgoingFadeEnd, second.fadeEnd);
+  clock.currentTime = second.fadeEnd + 0.1;
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(SR.fadingTrackCount, 0, 'scheduled cleanup releases the later fade too');
+});
+
+test('Bugbot r2: monthly remainder is labeled this month when it is the tightest cap', () => {
+  const h = harness({ member: true });
+  const { api, el } = h;
+  api.setRef(new Float32Array(24000).fill(0.2), 24000, 'Loop');
+  api.st.interactionId = 'int-1';
+
+  api.noteQuota({ remaining: 1, limit: 3, daily: { remaining: 2, limit: 3 }, monthly: { remaining: 1, limit: 30 } });
+  assert.equal(api.st.remaining, 1, 'buttons still use the tightest remaining count');
+  assert.equal(api.genBtn.disabled, false);
+  assert.match(el('compQuota').textContent, /^1 of 30 AI generations left this month/);
+  assert.doesNotMatch(el('compQuota').textContent, /left today/);
+
+  api.noteQuota({ remaining: 0, limit: 3, daily: { remaining: 2, limit: 3 }, monthly: { remaining: 0, limit: 30 } });
+  assert.equal(api.genBtn.disabled, true);
+  assert.match(el('compQuota').textContent, /^0 of 30 AI generations left this month/);
+  assert.match(el('compQuota').textContent, /Monthly limit reached/);
+
+  api.noteQuota({ remaining: 1, limit: 3, daily: { remaining: 1, limit: 3 }, monthly: { remaining: 8, limit: 30 } });
+  assert.match(el('compQuota').textContent, /^1 of 3 AI generations left today/);
+  assert.match(el('compQuota').textContent, /8 of 30 left this month/);
+});
