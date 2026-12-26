@@ -376,6 +376,14 @@
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+.sp-kf-card.is-dragging {
+  opacity: 0.55;
+}
+
+.sp-kf-card[draggable="true"] {
+  cursor: grab;
+}
+
 .sp-kf-canvas {
   width: 100%;
   height: auto;

@@ -9,7 +9,7 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
 <Base
   title="Wavetable Bridge for Tonverk, Bitwig & Hive 2"
   path="/tools/wavetable-bridge/"
-  description="Drop any wavetable to clean it up, scrub live in 3D, and export native formats for Elektron Tonverk (.wav), Bitwig (.wt), Hive 2 (.uhm), and Zebra 3 splines."
+  description="Drop any wavetable to clean it up, scrub live in 3D, and export native formats for Elektron Tonverk (.wav), Bitwig (.wt), Hive 2 (.uhm), and Zebra 3 .h2p splines."
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Wavetable Bridge</h1>
@@ -36,7 +36,7 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
             <span class="sp-badge" data-wt-source-badge>Saw → Folded Bell · 101 frames</span>
           </div>
           <div class="sp-row">
-            <label class="sp-btn solid">Load file(s) .wav / .wt / .uhm / Zebra 3 curves<input type="file" accept=".wav,.wt,.uhm,.svg,.txt,.h2p,.z3c,.z3w,.z3osc,.z3m,audio/wav,image/svg+xml,text/plain" multiple data-wt-file hidden></label>
+            <label class="sp-btn solid">Load file(s) .wav / .wt / .uhm / Zebra 3 .h2p / curves<input type="file" accept=".wav,.wt,.uhm,.svg,.txt,.h2p,.z3c,.z3w,.z3osc,.z3m,audio/wav,image/svg+xml,text/plain" multiple data-wt-file hidden></label>
             <button type="button" class="sp-btn" data-wt-paste-btn>Paste from clipboard</button>
           </div>
         </div>
@@ -49,11 +49,11 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
         </div>
         <div class="sp-row sp-wt-curve-group" data-wt-curve-group-wrap hidden>
           <label class="sp-field">
-            <span class="sp-field-top"><span>Curve set</span></span>
+            <span class="sp-field-top"><span data-wt-curve-group-label>Curve set</span></span>
             <select data-wt-curve-group aria-label="Curve set to load from this preset"></select>
           </label>
         </div>
-        <p class="sp-note">Auto-detects Zebra 3 101-frame <code>.wav</code> exports, Tonverk <code>.wav</code>, Bitwig <code>.wt</code>, Hive 2 <code>.uhm</code>, Zebra 3 plain-text curve sets and presets (plain-text <code>.h2p</code>, <code>.z3c</code>, <code>.z3w</code>, <code>.z3osc</code>, <code>.z3m</code>, <code>.svg</code>), or pasted Zebra 3 curves. Drop <strong>multiple files at once</strong> to batch-convert into a Tonverk + Bitwig + Hive 2 <code>.zip</code>.</p>
+        <p class="sp-note">Auto-detects Zebra 3 101-frame <code>.wav</code> exports, Tonverk <code>.wav</code>, Bitwig <code>.wt</code>, Hive 2 <code>.uhm</code>, Zebra 3 oscillator and patch <code>.h2p</code> presets, plain-text curve sets (<code>.z3c</code>, <code>.z3w</code>, <code>.z3osc</code>, <code>.z3m</code>, <code>.svg</code>, <code>.txt</code>), or pasted Zebra 3 curves. Drop <strong>multiple files at once</strong> to batch-convert into a Tonverk + Bitwig + Hive 2 <code>.zip</code>.</p>
       </div>
 
       <!-- Optional AI Audio & Reimagine Drawer -->
@@ -149,6 +149,8 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
         <div class="sp-row sp-wt-order" data-wt-order role="group" aria-label="Frame order">
           <span class="sp-wt-order-label">Frame order</span>
           <button type="button" class="sp-btn" data-wt-reverse>Reverse order</button>
+          <button type="button" class="sp-btn" data-wt-mirror>Mirror order</button>
+          <button type="button" class="sp-btn" data-wt-rotate>Rotate order</button>
           <button type="button" class="sp-btn" data-wt-shuffle>Shuffle order</button>
           <button type="button" class="sp-btn" data-wt-undo-order disabled>Undo</button>
           <button type="button" class="sp-btn" data-wt-reset-order disabled>Reset order</button>
@@ -206,20 +208,26 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
               <span>Keyframes</span>
               <select data-wt-zebra-kfs aria-label="Number of Zebra 3 keyframes to extract">
                 <option value="1">1 (active frame)</option>
-                <option value="2">2 (start → end)</option>
+                <option value="2">2 (start to end)</option>
                 <option value="4" selected>4 keyframes</option>
+                <option value="8">8 keyframes</option>
+                <option value="16">16 keyframes</option>
               </select>
             </label>
             <button type="button" class="sp-btn" data-wt-copy-active-zebra>Copy active frame</button>
           </div>
           <p class="sp-note sp-zebra-kfs-note" data-wt-zebra-kfs-note hidden>Native Zebra 3 curves are kept directly, so the Keyframes setting is not used.</p>
         </div>
+        <div class="sp-row" data-wt-h2p-actions>
+          <button type="button" class="sp-btn solid" data-wt-dl-h2p>Download Zebra 3 Osc .h2p</button>
+        </div>
+        <p class="sp-note" data-wt-h2p-help>Drop into Modules/Oscillator/User/ and load from the Osc preset menu.</p>
         <div class="sp-row" data-wt-curve-set-actions>
           <button type="button" class="sp-btn" data-wt-dl-zebra-set>Download Zebra 3 curves</button>
           <button type="button" class="sp-btn" data-wt-copy-zebra-set>Copy Zebra 3 curves</button>
         </div>
         <div class="sp-kf-strip" data-wt-keystrip></div>
-        <p class="sp-note">Click any keyframe to copy native Zebra 3 Bezier format, then right-click Zebra 3’s OSC curve display and choose <strong>Paste</strong>.</p>
+        <p class="sp-note">Click any keyframe to copy native Zebra 3 Bezier format, then right-click Zebra 3's OSC curve display and choose <strong>Paste</strong>. Drag native curve cards to reorder.</p>
       </div>
 
       <!-- Collapsed Fine-Tune & Code Inspector Drawer -->

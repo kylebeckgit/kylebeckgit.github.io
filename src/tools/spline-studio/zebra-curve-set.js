@@ -186,7 +186,7 @@ export function parseZebraCurveSet(text, { filename = '', groupIndex = null } = 
     const name = filename ? `"${filename}"` : 'That file';
     if (preset || /^h2p$/i.test(ext) || hasCompressedPresetData(raw)) {
       if (hasCompressedPresetData(raw)) {
-        return fail(`${name} is a binary Zebra 3 .h2p preset. Its curves are stored in u-he's compressed preset data, which Wavetable Bridge cannot read. Binary .h2p presets are not supported. To bring curves in, open the preset in Zebra 3, right-click a curve and choose Copy, then paste it here. To bring a whole curve set, right-click the oscillator editor and choose Export Wavetable, then drop the exported .wav here.`);
+        return fail(`${name} is a binary Zebra 3 .h2p preset. Drop the .h2p file onto Wavetable Bridge to load its oscillator curves.`);
       }
       return fail(`${name} is a Zebra 3 preset with no readable Bezier curve data. Drop a plain-text curve set, or paste curves copied from Zebra 3.`);
     }
@@ -352,15 +352,16 @@ function curveSetSlug(text, fallback = 'zebra3-curves') {
 
 /**
  * Download name and MIME type for the Zebra 3 curve-set export.
- * SVG paste format always downloads .svg. Native format keeps a plain-text source
- * extension (.h2p, .z3*, .txt) and never uses .svg.
+ * SVG paste format always downloads .svg. Native plain-text curves download as
+ * .txt, or keep a .z3* source extension. Real loadable .h2p presets are a
+ * separate binary export and are never used for plain-text curve dumps.
  */
 export function zebraCurveSetFilename(sourceName, curveSourceExt, zebraFormat) {
   const svg = zebraFormat === 'svg';
   const sourceExt = String(curveSourceExt || '').toLowerCase();
   const ext = svg
     ? 'svg'
-    : (/^(h2p|z3[a-z0-9]*|txt)$/.test(sourceExt) ? sourceExt : 'txt');
+    : (/^z3[a-z0-9]*$/.test(sourceExt) ? sourceExt : 'txt');
   return {
     filename: `${curveSetSlug(sourceName, 'zebra3-curves')}-curves.${ext}`,
     mime: svg ? 'image/svg+xml' : 'text/plain;charset=utf-8',
@@ -390,7 +391,7 @@ export function zebraCopyStatus({ kind, format, index = 1, total = 1, nativeCurv
   return `Copied native Zebra 3 curve ${index} of ${total}. Right-click Zebra 3's OSC curve and choose Paste.`;
 }
 
-export const BINARY_H2P_EXPLANATION = 'binary Zebra 3 .h2p preset. Its curves are stored in u-he compressed preset data, which Wavetable Bridge cannot read. Binary .h2p presets are not supported. To bring curves in, open the preset in Zebra 3, right-click a curve and choose Copy, then paste it here. To bring a whole curve set, right-click the oscillator editor and choose Export Wavetable, then drop the exported .wav here.';
+export const BINARY_H2P_EXPLANATION = 'binary Zebra 3 .h2p preset. Drop the .h2p file onto Wavetable Bridge to load its oscillator curves.';
 
 /**
  * Build the inline note for files that failed in a multi-file drop.
@@ -406,7 +407,7 @@ export function formatLoadFailures(failures) {
     parts.push(`Could not load 1 file: "${binary[0].name}": ${binary[0].reason}`);
   } else if (binary.length > 1) {
     const names = binary.map((f) => `"${f.name}"`).join(', ');
-    parts.push(`Could not load ${binary.length} binary .h2p presets: ${names}. Their curves are stored in u-he's compressed preset data, which Wavetable Bridge cannot read. Binary .h2p presets are not supported. To bring curves in, open the preset in Zebra 3, right-click a curve and choose Copy, then paste it here. To bring a whole curve set, right-click the oscillator editor and choose Export Wavetable, then drop the exported .wav here.`);
+    parts.push(`Could not load ${binary.length} binary .h2p presets: ${names}. Drop each .h2p file onto Wavetable Bridge to load its oscillator curves.`);
   }
   if (other.length) {
     parts.push(`Could not load ${other.length} ${other.length === 1 ? 'file' : 'files'}: ${other.map((f) => `"${f.name}": ${f.reason}`).join('; ')}`);
