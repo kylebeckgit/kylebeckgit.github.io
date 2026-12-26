@@ -138,3 +138,85 @@ test('durable ledger job refund is idempotent and restores the charged counters'
   const missing = await call({ op: 'lyria-job-refund', interactionId: 'inter_missing' });
   assert.equal(missing.ok, false);
 });
+
+
+function delayedStorage() {
+  const store = new Map();
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 12));
+  return {
+    store,
+    storage: {
+      async get(key) {
+        await pause();
+        return store.has(key) ? structuredClone(store.get(key)) : undefined;
+      },
+      async put(key, value) {
+        await pause();
+        store.set(key, structuredClone(value));
+      },
+    },
+  };
+}
+
+function serialBlock() {
+  let chain = Promise.resolve();
+  return (fn) => {
+    const run = chain.then(fn, fn);
+    chain = run.then(() => {}, () => {});
+    return run;
+  };
+}
+
+async function seedChargedJob(call, base, id) {
+  const took = await call({ op: 'lyria', ...base });
+  assert.equal(took.ok, true);
+  assert.equal((await call({ op: 'lyria-job', interactionId: id, ...base })).ok, true);
+}
+
+for (const mode of ['queue', 'blockConcurrencyWhile']) {
+  test(`durable ledger serializes overlapping job refunds (${mode})`, async () => {
+    const delayed = delayedStorage();
+    const ctx = { storage: delayed.storage };
+    if (mode === 'blockConcurrencyWhile') ctx.blockConcurrencyWhile = serialBlock();
+    const obj = new UhmLedger(ctx);
+    const call = (body) => obj.fetch(new Request('https://uhm-ledger/x', { method: 'POST', body: JSON.stringify(body) })).then((r) => r.json());
+    const base = { ip: '203.0.113.9', day: '2026-12-25', month: '2026-12', customerId: 'cus_9' };
+    await seedChargedJob(call, base, 'inter_race_1');
+
+    const [a, b] = await Promise.all([
+      call({ op: 'lyria-job-refund', interactionId: 'inter_race_1' }),
+      call({ op: 'lyria-job-refund', interactionId: 'inter_race_1' }),
+    ]);
+    const refundedCount = [a, b].filter((row) => row.refunded === true).length;
+    assert.equal(refundedCount, 1, 'only one overlapping refund may restore the slot');
+    const peek = await call({ op: 'lyria-peek', ...base });
+    assert.equal(peek.daily.used, 0);
+    assert.equal(peek.monthly.used, 0);
+  });
+
+  test(`durable ledger does not let a job refund overwrite a concurrent takeLyria (${mode})`, async () => {
+    const delayed = delayedStorage();
+    const ctx = { storage: delayed.storage };
+    if (mode === 'blockConcurrencyWhile') ctx.blockConcurrencyWhile = serialBlock();
+    const obj = new UhmLedger(ctx);
+    const call = (body) => obj.fetch(new Request('https://uhm-ledger/x', { method: 'POST', body: JSON.stringify(body) })).then((r) => r.json());
+    const base = { ip: '203.0.113.9', day: '2026-12-25', month: '2026-12', customerId: 'cus_9' };
+    await seedChargedJob(call, base, 'inter_race_2');
+
+    await Promise.all([
+      call({ op: 'lyria-job-refund', interactionId: 'inter_race_2' }),
+      call({ op: 'lyria', ...base }),
+    ]);
+    const peek = await call({ op: 'lyria-peek', ...base });
+    assert.equal(peek.daily.used, 1, 'refund and later take must both apply');
+    assert.equal(peek.monthly.used, 1);
+
+    await Promise.all([
+      call({ op: 'lyria-job-refund', interactionId: 'inter_race_2' }),
+      call({ op: 'lyria', ...base }),
+    ]);
+    const after = await call({ op: 'lyria-peek', ...base });
+    assert.equal(after.daily.used, 2, 'an already refunded job must not rewrite counters over a later take');
+    assert.equal(after.monthly.used, 2);
+  });
+}
