@@ -341,6 +341,55 @@ export function formatSingleCurveCopy(curve, id = 1, format = 'uhe', { morphType
   return formatNativeCurveBlock(curve, id, { morphType, widthX });
 }
 
+
+function curveSetSlug(text, fallback = 'zebra3-curves') {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || fallback;
+}
+
+/**
+ * Download name and MIME type for the Zebra 3 curve-set export.
+ * SVG paste format always downloads .svg. Native format keeps a plain-text source
+ * extension (.h2p, .z3*, .txt) and never uses .svg.
+ */
+export function zebraCurveSetFilename(sourceName, curveSourceExt, zebraFormat) {
+  const svg = zebraFormat === 'svg';
+  const sourceExt = String(curveSourceExt || '').toLowerCase();
+  const ext = svg
+    ? 'svg'
+    : (/^(h2p|z3[a-z0-9]*|txt)$/.test(sourceExt) ? sourceExt : 'txt');
+  return {
+    filename: `${curveSetSlug(sourceName, 'zebra3-curves')}-curves.${ext}`,
+    mime: svg ? 'image/svg+xml' : 'text/plain;charset=utf-8',
+    ext,
+  };
+}
+
+/** Status line after copying one curve or the curve set. */
+export function zebraCopyStatus({ kind, format, index = 1, total = 1, nativeCurves = true } = {}) {
+  const svg = format === 'svg';
+  if (kind === 'set') {
+    if (svg) {
+      return nativeCurves
+        ? 'Copied Zebra 3 SVG curves in the current order.'
+        : 'Copied Zebra 3 SVG curves for the current keyframes, in the current frame order.';
+    }
+    return nativeCurves
+      ? 'Copied Zebra 3 curves in the current order, with the original Bezier points and handles.'
+      : 'Copied Zebra 3 curves for the current keyframes, in the current frame order.';
+  }
+  if (kind === 'active') {
+    return svg
+      ? `Copied Zebra 3 SVG curve for active frame ${index} of ${total}.`
+      : `Copied native Zebra 3 curve ${index} of ${total}.`;
+  }
+  if (svg) return `Copied Zebra 3 SVG curve #${index} of ${total}. Right-click Zebra 3's OSC curve and choose Paste.`;
+  return `Copied native Zebra 3 curve ${index} of ${total}. Right-click Zebra 3's OSC curve and choose Paste.`;
+}
+
 export const BINARY_H2P_EXPLANATION = 'binary Zebra 3 .h2p preset. Its curves are stored in u-he compressed preset data, which Wavetable Bridge cannot read. Binary .h2p presets are not supported. To bring curves in, open the preset in Zebra 3, right-click a curve and choose Copy, then paste it here. To bring a whole curve set, right-click the oscillator editor and choose Export Wavetable, then drop the exported .wav here.';
 
 /**
