@@ -2,7 +2,7 @@
 // Universal wavetable loader (Zebra 3 .wav, Tonverk .wav, Bitwig .wt, Hive 2 .uhm, Zebra 3 curves)
 // with 3D waterfall preview, live PeriodicWave scrub audition, prep toggles, and native exports.
 
-import { parseZebraCurve, sampleSegments } from './svg.js';
+import { parseZebraCurve, sampleSegments, serializeUheBezier, serializeZebraSvg } from './svg.js';
 import {
   FRAME_SIZE, UHM_SAMPLES, ZEBRA_WAV_DEMOS, buildBatchExportZip, buildDemoZebraWavFrames,
   encodeBitwigWt, encodeWav32Float, evaluateUhmScript, extractKeyframesForZebra,
@@ -10,6 +10,11 @@ import {
   resampleFrameCount, uhmFrameToZebraSvg,
 } from './uhm-bridge.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
+import { applyOrder, createOrderHistory, describeOrder } from './frame-order.js';
+import {
+  curvesToFrames, looksLikeZebraCurveFile, parseZebraCurveSet, serializeNativeCurveSet, renumberCurveId,
+  formatSingleCurveCopy, formatLoadFailures,
+} from './zebra-curve-set.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, UHM_LIMIT_TEXT } from '../uhm-generator/export-gate.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
@@ -119,6 +124,16 @@ export function mountWavetableBridge(app) {
     // Batch queue (active when 2+ files are dropped/loaded)
     batchItems: [],
     activeBatchIdx: 0,
+
+    // Frame / curve order (permutation of loadedFrames)
+    loadedFrames: [],
+    orderHistory: createOrderHistory(0),
+    // Native Zebra 3 curve records aligned with loadedFrames, or null
+    nativeCurves: null,
+    curveGroups: null,
+    curveGroupIndex: 0,
+    curveSourceExt: '',
+    activeBatchItem: null,
   };
 
   const wtCanvas = q('[data-wt-canvas]');
@@ -325,8 +340,52 @@ export function mountWavetableBridge(app) {
     }
   }
 
+  function renderNativeCurveStrip() {
+    const curves = orderedNativeCurves() || [];
+    const order = wtState.orderHistory.order;
+    wtKeyStrip.hidden = !curves.length;
+    wtKeyStrip.replaceChildren(...curves.map((c, i) => {
+      const card = document.createElement('div');
+      card.className = 'sp-kf-card' + (i === wtState.frameIdx ? ' is-active' : '');
+      const mini = document.createElement('canvas');
+      mini.width = 140;
+      mini.height = 54;
+      mini.className = 'sp-kf-canvas';
+      drawMiniWave(mini, sampleSegments(c.segments, 512, { mode: 'osc' }));
+      mini.addEventListener('click', () => setActiveFrame(i));
+      const meta = document.createElement('div');
+      meta.className = 'sp-kf-meta';
+      const src = order[i] != null ? order[i] + 1 : i + 1;
+      meta.textContent = src === i + 1 ? `Curve ${i + 1}` : `Curve ${i + 1} (was ${src})`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sp-btn sp-kf-btn' + (wtState.copiedKeys.has(i) ? ' is-copied' : '');
+      btn.textContent = wtState.copiedKeys.has(i) ? `Copied #${i + 1}` : `Copy #${i + 1}`;
+      btn.addEventListener('click', async () => {
+        const format = wtState.zebraFormat === 'svg' ? 'svg' : 'uhe';
+        const text = formatSingleCurveCopy(c, i + 1, format, { morphType: c.morphType || wtState.morphType });
+        const ok = await copyText(
+          text,
+          wtStatus,
+          `Copied native Zebra 3 curve ${i + 1} of ${curves.length}. Right-click Zebra 3's OSC curve and choose Paste.`,
+        );
+        if (ok) {
+          wtState.copiedKeys.add(i);
+          setActiveFrame(i);
+          renderZebraKeyStrip();
+        }
+      });
+      card.append(mini, meta, btn);
+      return card;
+    }));
+  }
+
   function renderZebraKeyStrip() {
     if (!wtKeyStrip) return;
+    if (wtState.nativeCurves) {
+      renderNativeCurveStrip();
+      return;
+    }
     const list = wtState.zebraKeyframes;
     if (!list.length) {
       wtKeyStrip.hidden = true;
@@ -355,7 +414,7 @@ export function mountWavetableBridge(app) {
         ? `Copied #${kf.keyIndex + 1}`
         : `Copy #${kf.keyIndex + 1}`;
       btn.addEventListener('click', async () => {
-        const text = wtState.zebraFormat === 'svg' ? kf.svg : kf.uhe;
+        const text = wtState.zebraFormat === 'svg' ? kf.svg : renumberCurveId(kf.uhe, kf.keyIndex + 1);
         const ok = await copyText(
           text,
           wtStatus,
@@ -378,7 +437,9 @@ export function mountWavetableBridge(app) {
     if (wtFrameInput) wtFrameInput.value = String(wtState.frameIdx);
     if (wtFrameOut) wtFrameOut.textContent = `Frame ${wtState.frameIdx + 1} / ${total}`;
     if (!fromSweep) updateScrubOscWave();
-    if (wtState.zebraKeyframeCount === 1 && !fromSweep) {
+    if (wtState.nativeCurves && !fromSweep) {
+      renderZebraKeyStrip();
+    } else if (wtState.zebraKeyframeCount === 1 && !fromSweep) {
       const f = wtState.frames[wtState.frameIdx];
       if (f) {
         const fit = uhmFrameToZebraSvg(f, {
@@ -439,7 +500,10 @@ export function mountWavetableBridge(app) {
     }
 
     wtState.copiedKeys.clear();
-    if (wtState.zebraKeyframeCount === 1) {
+    if (wtState.nativeCurves) {
+      const n = wtState.nativeCurves.length;
+      if (wtZebraBadge) wtZebraBadge.textContent = `${n} native ${n === 1 ? 'curve' : 'curves'}`;
+    } else if (wtState.zebraKeyframeCount === 1) {
       const f = wtState.frames[wtState.frameIdx];
       const fit = uhmFrameToZebraSvg(f, {
         maxAnchors: wtState.maxAnchors,
@@ -466,6 +530,7 @@ export function mountWavetableBridge(app) {
       if (wtZebraBadge) wtZebraBadge.textContent = `Avg match ${avgMatch.toFixed(1)}%`;
     }
     renderZebraKeyStrip();
+    updateOrderControls();
     updateScrubOscWave();
     drawBridgeCanvas();
   }
@@ -574,19 +639,163 @@ export function mountWavetableBridge(app) {
     ctx.globalAlpha = 1;
   }
 
+
+  const wtOrderRow = q('[data-wt-order]');
+  const wtShuffleBtn = q('[data-wt-shuffle]');
+  const wtReverseBtn = q('[data-wt-reverse]');
+  const wtUndoBtn = q('[data-wt-undo-order]');
+  const wtResetOrderBtn = q('[data-wt-reset-order]');
+  const wtOrderOut = q('[data-wt-order-out]');
+  const wtGroupWrap = q('[data-wt-curve-group-wrap]');
+  const wtGroupSelect = q('[data-wt-curve-group]');
+  const wtCurveSetRow = q('[data-wt-curve-set-actions]');
+
+  function frameSignature(frame) {
+    if (!frame) return '';
+    let out = '';
+    const step = Math.max(1, Math.floor(frame.length / 64));
+    for (let i = 0; i < frame.length; i += step) out += Math.round(frame[i] * 1000) + ',';
+    return out;
+  }
+
+  function syncOrderedRawFrames() {
+    wtState.rawFrames = applyOrder(wtState.loadedFrames, wtState.orderHistory.order);
+    if (wtState.activeBatchItem) wtState.activeBatchItem.rawFrames = wtState.rawFrames;
+  }
+
+  function updateOrderControls() {
+    const n = wtState.loadedFrames.length;
+    const hist = wtState.orderHistory;
+    const few = n < 2;
+    if (wtShuffleBtn) wtShuffleBtn.disabled = few;
+    if (wtReverseBtn) wtReverseBtn.disabled = few;
+    if (wtUndoBtn) wtUndoBtn.disabled = few || !hist.canUndo;
+    if (wtResetOrderBtn) wtResetOrderBtn.disabled = few || hist.isOriginal;
+    if (wtOrderRow) wtOrderRow.dataset.wtOrder = hist.order.map((i) => i + 1).join(',');
+    if (wtOrderOut) {
+      wtOrderOut.textContent = describeOrder(hist.order, {
+        kind: wtState.nativeCurves ? 'curves' : 'frames',
+        lastAction: wtState.lastOrderAction,
+      });
+    }
+    updateNativeControls();
+  }
+
+  function updateNativeControls() {
+    const sel = q('[data-wt-zebra-kfs]');
+    if (!sel) return;
+    const native = !!wtState.nativeCurves;
+    sel.disabled = native;
+    const note = native
+      ? 'Native Zebra 3 curves are kept directly, so keyframe extraction is not used.'
+      : 'Number of Zebra 3 keyframes to extract';
+    sel.title = note;
+    sel.setAttribute('aria-label', note);
+    const helper = q('[data-wt-zebra-kfs-note]');
+    if (helper) helper.hidden = !native;
+  }
+
+  function saveActiveBatchState() {
+    const item = wtState.activeBatchItem;
+    if (!item) return;
+    item.loadedFrames = wtState.loadedFrames.slice();
+    item.rawFrames = wtState.rawFrames;
+    item.order = wtState.orderHistory.order;
+    item.orderSnapshot = wtState.orderHistory.snapshot();
+    item.lastOrderAction = wtState.lastOrderAction || null;
+    item.nativeCurves = wtState.nativeCurves;
+    item.curveGroups = wtState.curveGroups;
+    item.curveGroupIndex = wtState.curveGroupIndex;
+    item.curveSourceExt = wtState.curveSourceExt;
+    item.name = wtState.sourceName;
+    item.kind = wtState.sourceKind;
+  }
+
+  function renderCurveGroupPicker() {
+    const groups = wtState.curveGroups;
+    if (!wtGroupWrap || !wtGroupSelect) return;
+    if (!groups || groups.length < 2) {
+      wtGroupWrap.hidden = true;
+      wtGroupSelect.replaceChildren();
+      return;
+    }
+    wtGroupWrap.hidden = false;
+    wtGroupSelect.replaceChildren(...groups.map((g, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = `${g.name} (${g.curves.length} ${g.curves.length === 1 ? 'curve' : 'curves'})`;
+      return opt;
+    }));
+    wtGroupSelect.value = String(wtState.curveGroupIndex);
+  }
+
+  /** Load a freshly decoded table: resets order history and native curve data. */
+  function adoptLoaded(item, { batchItem = null } = {}) {
+    wtState.loadedFrames = (item.loadedFrames || item.rawFrames || []).slice();
+    wtState.nativeCurves = item.nativeCurves || null;
+    wtState.curveGroups = item.curveGroups || null;
+    wtState.curveGroupIndex = item.curveGroupIndex || 0;
+    wtState.curveSourceExt = item.curveSourceExt || '';
+    wtState.orderHistory.reset(wtState.loadedFrames.length);
+    wtState.lastOrderAction = null;
+    if (item.orderSnapshot && item.orderSnapshot.order?.length === wtState.loadedFrames.length) {
+      wtState.orderHistory.restore(item.orderSnapshot);
+      wtState.lastOrderAction = item.lastOrderAction || null;
+    } else if (Array.isArray(item.order) && item.order.length === wtState.loadedFrames.length) {
+      wtState.orderHistory.apply(item.order);
+    }
+    wtState.sourceName = item.name;
+    wtState.sourceKind = item.kind;
+    wtState.activeBatchItem = batchItem;
+    if (batchItem && !batchItem.loadedFrames) batchItem.loadedFrames = wtState.loadedFrames.slice();
+    syncOrderedRawFrames();
+    if (item.text && wtPasteBox) wtPasteBox.value = item.text;
+    renderCurveGroupPicker();
+  }
+
+  function orderedNativeCurves() {
+    if (!wtState.nativeCurves) return null;
+    return applyOrder(wtState.nativeCurves, wtState.orderHistory.order);
+  }
+
+  function curveSetExportText() {
+    const native = orderedNativeCurves();
+    const format = wtState.zebraFormat === 'svg' ? 'svg' : 'uhe';
+    if (native) {
+      if (format === 'svg') {
+        return native.map((c) => (c.format === 'svg' ? c.text : serializeZebraSvg(c.segments))).join('');
+      }
+      return serializeNativeCurveSet(native, { morphType: wtState.morphType });
+    }
+    if (format === 'svg') return wtState.zebraKeyframes.map((kf) => kf.svg).join('');
+    return wtState.zebraKeyframes.map((kf, i) => renumberCurveId(kf.uhe, i + 1)).join('');
+  }
+
   function loadTextInput(rawText, label = 'Pasted input') {
     const text = String(rawText || '').trim();
     if (!text) {
       if (wtStatus) wtStatus.textContent = 'Nothing to load — paste a Zebra 3 curve or Hive 2 .uhm script.';
       return false;
     }
+    if (looksLikeZebraCurveFile(text)) {
+      const set = parseZebraCurveSet(text);
+      if (set.ok) {
+        const item = curveSetItem(set, label, '');
+        adoptLoaded(item);
+        recomputeWavetable();
+        if (wtStatus) wtStatus.textContent = item.summary;
+        return true;
+      }
+      if (set.preset) {
+        if (wtStatus) wtStatus.textContent = set.error;
+        return false;
+      }
+    }
     if (/u-he Bezier Curve|<svg|<path|\bPX\s+XY\s*=/i.test(text)) {
       const { segments } = parseZebraCurve(text);
       if (segments.length) {
         const wave = sampleSegments(segments, FRAME_SIZE, { mode: 'osc' });
-        wtState.rawFrames = [wave];
-        wtState.sourceName = label;
-        wtState.sourceKind = 'Zebra 3 spline';
+        adoptLoaded({ name: label, kind: 'Zebra 3 spline', rawFrames: [wave] });
         recomputeWavetable();
         if (wtStatus) wtStatus.textContent = `Loaded Zebra 3 spline (${segments.length} Bézier segments).`;
         return true;
@@ -595,9 +804,7 @@ export function mountWavetableBridge(app) {
     if (/\b(Wave|Spectrum|Phase|NumFrames)\b/i.test(text)) {
       const ev = evaluateUhmScript(text);
       if (ev.frames.length) {
-        wtState.rawFrames = ev.frames;
-        wtState.sourceName = ev.info || label;
-        wtState.sourceKind = 'Hive 2 .uhm';
+        adoptLoaded({ name: ev.info || label, kind: 'Hive 2 .uhm', rawFrames: ev.frames });
         recomputeWavetable();
         if (wtStatus) wtStatus.textContent = `Loaded .uhm wavetable "${wtState.sourceName}" (${ev.frames.length} frames).`;
         return true;
@@ -605,6 +812,37 @@ export function mountWavetableBridge(app) {
     }
     if (wtStatus) wtStatus.textContent = 'Could not recognize that text as a Zebra 3 curve or Hive 2 .uhm script.';
     return false;
+  }
+
+
+  function curveSetItem(set, name, filename) {
+    const frames = curvesToFrames(set.curves, FRAME_SIZE);
+    const group = set.groups[set.groupIndex];
+    const ext = (String(filename).match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+    const count = set.curves.length;
+    let summary = `Loaded ${count} Zebra 3 ${count === 1 ? 'curve' : 'curves'}`;
+    if (filename) summary += ` from "${filename}"`;
+    if (set.groups.length > 1) {
+      summary += `. Using ${group.name}; ${set.groups.length} curve sections found, pick another in "Curve set"`;
+    } else if (group.kind === 'mseg') {
+      summary += ` (${group.name})`;
+    }
+    if (group.kind === 'mseg') {
+      summary += ' MSEG curves are envelopes, shown as unipolar shapes mapped to the wavetable range.';
+    }
+    summary += '.';
+    return {
+      name,
+      kind: 'Zebra 3 curve set',
+      rawFrames: frames,
+      loadedFrames: frames,
+      nativeCurves: set.curves,
+      curveGroups: set.groups,
+      curveGroupIndex: set.groupIndex,
+      curveSourceExt: ext,
+      curveKind: group.kind,
+      summary,
+    };
   }
 
   async function decodeSingleFile(file) {
@@ -630,6 +868,16 @@ export function mountWavetableBridge(app) {
       };
     }
     const text = await file.text();
+    const zebraExt = /\.(h2p|z3[a-z0-9]*)$/i.test(file.name);
+    if (zebraExt || looksLikeZebraCurveFile(text, file.name)) {
+      const set = parseZebraCurveSet(text, { filename: file.name });
+      if (set.ok) {
+        const item = curveSetItem(set, baseName, file.name);
+        item.text = text;
+        return item;
+      }
+      if (zebraExt || set.preset) throw new Error(set.error);
+    }
     if (/u-he Bezier Curve|<svg|<path|\bPX\s+XY\s*=/i.test(text)) {
       const { segments } = parseZebraCurve(text);
       if (segments.length) {
@@ -676,11 +924,9 @@ export function mountWavetableBridge(app) {
         btn.setAttribute('aria-pressed', String(idx === wtState.activeBatchIdx));
         btn.textContent = `${item.name} (${item.rawFrames.length}f)`;
         btn.addEventListener('click', () => {
+          saveActiveBatchState();
           wtState.activeBatchIdx = idx;
-          wtState.rawFrames = item.rawFrames;
-          wtState.sourceName = item.name;
-          wtState.sourceKind = item.kind;
-          if (item.text && wtPasteBox) wtPasteBox.value = item.text;
+            adoptLoaded(item, { batchItem: item });
           recomputeWavetable();
           renderBatchBar();
         });
@@ -699,10 +945,7 @@ export function mountWavetableBridge(app) {
       renderBatchBar();
       try {
         const item = await decodeSingleFile(files[0]);
-        wtState.rawFrames = item.rawFrames;
-        wtState.sourceName = item.name;
-        wtState.sourceKind = item.kind;
-        if (item.text && wtPasteBox) wtPasteBox.value = item.text;
+        adoptLoaded(item);
         recomputeWavetable();
         if (wtStatus) wtStatus.textContent = item.summary;
       } catch (err) {
@@ -713,28 +956,38 @@ export function mountWavetableBridge(app) {
 
     // Multi-file batch mode
     const loaded = [];
-    let skipped = 0;
+    const failures = [];
     for (const f of files) {
       try {
         loaded.push(await decodeSingleFile(f));
-      } catch {
-        skipped += 1;
+      } catch (err) {
+        const reason = String(err?.message || 'could not be read').replace(`"${f.name}" is `, '');
+        failures.push({ name: f.name, reason });
       }
     }
+    const failureText = formatLoadFailures(failures);
+    const failureNote = failureText ? ` ${failureText}` : '';
     if (!loaded.length) {
-      if (wtStatus) wtStatus.textContent = 'None of those files could be parsed as wavetables.';
+      if (wtStatus) wtStatus.textContent = `None of those files could be parsed as wavetables.${failureNote}`;
+      return;
+    }
+    if (loaded.length === 1) {
+      wtState.batchItems = [];
+      wtState.activeBatchIdx = 0;
+      wtState.activeBatchItem = null;
+      renderBatchBar();
+      adoptLoaded(loaded[0]);
+      recomputeWavetable();
+      if (wtStatus) wtStatus.textContent = `${loaded[0].summary || `Loaded "${loaded[0].name}".`}${failureNote}`;
       return;
     }
     wtState.batchItems = loaded;
     wtState.activeBatchIdx = 0;
-    wtState.rawFrames = loaded[0].rawFrames;
-    wtState.sourceName = loaded[0].name;
-    wtState.sourceKind = loaded[0].kind;
+    adoptLoaded(loaded[0], { batchItem: loaded[0] });
     recomputeWavetable();
     renderBatchBar();
     if (wtStatus) {
-      const skipNote = skipped ? ` (${skipped} skipped)` : '';
-      wtStatus.textContent = `Loaded ${loaded.length} wavetables into Batch queue${skipNote}. Click Download Batch .zip when ready.`;
+      wtStatus.textContent = `Loaded ${loaded.length} wavetables into Batch queue. Click Download Batch .zip when ready.${failureNote}`;
     }
   }
 
@@ -808,9 +1061,11 @@ export function mountWavetableBridge(app) {
         const id = spec.slice(6);
         const demo = ZEBRA_WAV_DEMOS.find((d) => d.id === id);
         if (!demo) return;
-        wtState.rawFrames = buildDemoZebraWavFrames(demo.id);
-        wtState.sourceName = demo.label.replace(/^Demo:\s*/, '').replace(/\s*\(101f\)$/, '');
-        wtState.sourceKind = 'Zebra 3 demo';
+        adoptLoaded({
+          rawFrames: buildDemoZebraWavFrames(demo.id),
+          name: demo.label.replace(/^Demo:\s*/, '').replace(/\s*\(101f\)$/, ''),
+          kind: 'Zebra 3 demo',
+        });
         recomputeWavetable();
         auditionMorphSweep(wtState.frames);
       } else if (spec.startsWith('uhm:')) {
@@ -818,10 +1073,7 @@ export function mountWavetableBridge(app) {
         const sample = UHM_SAMPLES.find((s) => s.id === id);
         if (!sample) return;
         const ev = evaluateUhmScript(sample.script);
-        wtState.rawFrames = ev.frames;
-        wtState.sourceName = ev.info || sample.label;
-        wtState.sourceKind = 'Hive 2 demo';
-        if (wtPasteBox) wtPasteBox.value = sample.script;
+        adoptLoaded({ rawFrames: ev.frames, name: ev.info || sample.label, kind: 'Hive 2 demo', text: sample.script });
         recomputeWavetable();
         auditionMorphSweep(wtState.frames);
       }
@@ -854,6 +1106,108 @@ export function mountWavetableBridge(app) {
   q('[data-wt-play-sweep]')?.addEventListener('click', () => auditionMorphSweep(wtState.frames));
   wtScrubBtn?.addEventListener('click', toggleScrubAudio);
   wtStopBtn?.addEventListener('click', stopOscAudition);
+
+
+  function afterOrderChange(message) {
+    syncOrderedRawFrames();
+    saveActiveBatchState();
+    recomputeWavetable({ preserveIdx: true });
+    updateOrderControls();
+    if (wtStatus) wtStatus.textContent = message || '';
+  }
+
+  wtReverseBtn?.addEventListener('click', () => {
+    if (wtState.orderHistory.reverse()) {
+      wtState.lastOrderAction = 'reverse';
+      afterOrderChange('Reversed frame order. Preview and exports use the new order.');
+    }
+  });
+  wtShuffleBtn?.addEventListener('click', () => {
+    const frames = wtState.loadedFrames;
+    const changed = wtState.orderHistory.shuffle({
+      signature: (i) => frameSignature(frames[i]),
+    });
+    if (changed) {
+      wtState.lastOrderAction = 'shuffle';
+      afterOrderChange('');
+    }
+  });
+  wtUndoBtn?.addEventListener('click', () => {
+    if (wtState.orderHistory.undo()) afterOrderChange('Undid the last order change.');
+  });
+  wtResetOrderBtn?.addEventListener('click', () => {
+    if (wtState.orderHistory.resetOrder()) {
+      wtState.lastOrderAction = 'reset';
+      afterOrderChange('Reset to the original loaded order.');
+    }
+  });
+
+  wtGroupSelect?.addEventListener('change', () => {
+    const groups = wtState.curveGroups;
+    if (!groups) return;
+    const idx = Number(wtGroupSelect.value);
+    const group = groups[idx];
+    if (!group) return;
+    const frames = curvesToFrames(group.curves, FRAME_SIZE);
+    const name = wtState.sourceName;
+    const batchItem = wtState.activeBatchItem;
+    if (batchItem) {
+      // Replace this batch item's curve set, and clear its saved order history.
+      batchItem.orderSnapshot = null;
+      batchItem.order = null;
+      batchItem.loadedFrames = frames.slice();
+    }
+    adoptLoaded({
+      name,
+      kind: 'Zebra 3 curve set',
+      rawFrames: frames,
+      loadedFrames: frames,
+      nativeCurves: group.curves,
+      curveGroups: groups,
+      curveGroupIndex: idx,
+      curveSourceExt: wtState.curveSourceExt,
+      curveKind: group.kind,
+    }, { batchItem });
+    if (batchItem) {
+      batchItem.loadedFrames = frames.slice();
+      saveActiveBatchState();
+    }
+    recomputeWavetable();
+    renderBatchBar();
+    const msegNote = group.kind === 'mseg' ? ' MSEG curves are envelopes, shown as unipolar shapes mapped to the wavetable range.' : '';
+    if (wtStatus) wtStatus.textContent = `Loaded ${group.name} (${group.curves.length} ${group.curves.length === 1 ? 'curve' : 'curves'}).${msegNote}`;
+  });
+
+  function zebraSetFilename() {
+    const ext = wtState.curveSourceExt && /^(h2p|z3[a-z0-9]*|svg|txt)$/i.test(wtState.curveSourceExt)
+      ? wtState.curveSourceExt.toLowerCase()
+      : (wtState.zebraFormat === 'svg' ? 'svg' : 'txt');
+    return `${slug(wtState.sourceName, 'zebra3-curves')}-curves.${ext}`;
+  }
+
+  const dlZebraSetBtn = q('[data-wt-dl-zebra-set]');
+  dlZebraSetBtn?.addEventListener('click', () => {
+    const text = curveSetExportText();
+    if (!text) return;
+    gatedBridgeExport(dlZebraSetBtn, 'zebra', () => {
+      downloadText(zebraSetFilename(), text, 'text/plain;charset=utf-8');
+      if (wtStatus) {
+        wtStatus.textContent = wtState.nativeCurves
+          ? 'Downloaded Zebra 3 curves in the current order, with the original Bezier points and handles.'
+          : 'Downloaded Zebra 3 curves for the current keyframes, in the current frame order.';
+      }
+    });
+  });
+  const copyZebraSetBtn = q('[data-wt-copy-zebra-set]');
+  copyZebraSetBtn?.addEventListener('click', () => {
+    const text = curveSetExportText();
+    if (!text) return;
+    gatedBridgeExport(copyZebraSetBtn, 'zebra', () => {
+      copyText(text, wtStatus, wtState.nativeCurves
+        ? 'Copied Zebra 3 curves in the current order, with the original Bezier points and handles.'
+        : 'Copied Zebra 3 curves for the current keyframes, in the current frame order.');
+    });
+  });
 
   q('[data-wt-norm]')?.addEventListener('change', (e) => {
     wtState.removeDcNormalize = e.target.checked;
@@ -911,6 +1265,17 @@ export function mountWavetableBridge(app) {
   q('[data-wt-copy-active-zebra]')?.addEventListener('click', () => {
     const frame = wtState.frames[wtState.frameIdx];
     if (!frame) return;
+    if (wtState.nativeCurves) {
+      const curves = orderedNativeCurves();
+      const c = curves[Math.min(curves.length - 1, wtState.frameIdx)];
+      if (c) {
+        const format = wtState.zebraFormat === 'svg' ? 'svg' : 'uhe';
+        const pos = Math.min(curves.length - 1, wtState.frameIdx) + 1;
+        const text = formatSingleCurveCopy(c, pos, format, { morphType: c.morphType || wtState.morphType });
+        copyText(text, wtStatus, `Copied native Zebra 3 curve ${wtState.frameIdx + 1} of ${curves.length}.`);
+        return;
+      }
+    }
     const fit = uhmFrameToZebraSvg(frame, {
       maxAnchors: wtState.maxAnchors,
       smooth: wtState.smooth,
@@ -982,6 +1347,7 @@ export function mountWavetableBridge(app) {
     }
   });
 
+  adoptLoaded({ rawFrames: wtState.rawFrames, name: wtState.sourceName, kind: wtState.sourceKind });
   recomputeWavetable();
   window.addEventListener('resize', drawBridgeCanvas);
 
@@ -1036,9 +1402,7 @@ export function mountWavetableBridge(app) {
             frameSize: FRAME_SIZE,
           });
           if (!out?.frames?.length) return;
-          wtState.rawFrames = out.frames;
-          wtState.sourceName = slice.title || 'AI Wavetable';
-          wtState.sourceKind = 'Audio resynthesis';
+          adoptLoaded({ rawFrames: out.frames, name: slice.title || 'AI Wavetable', kind: 'Audio resynthesis' });
           recomputeWavetable();
           if (wtStatus) {
             wtStatus.textContent = `Resynthesized "${wtState.sourceName}" into 64 frames — scrub the waterfall or export for Tonverk, Bitwig, Hive 2, and Zebra 3.`;
@@ -1054,10 +1418,7 @@ export function mountWavetableBridge(app) {
   if (new URLSearchParams(window.location.search).get('handoff') === '1') {
     loadHandoffWavetable().then((rec) => {
       if (!rec?.frames?.length) return;
-      wtState.rawFrames = rec.frames;
-      wtState.sourceName = rec.name || 'From Generator';
-      wtState.sourceKind = 'Generator handoff';
-      if (rec.script && wtPasteBox) wtPasteBox.value = rec.script;
+      adoptLoaded({ rawFrames: rec.frames, name: rec.name || 'From Generator', kind: 'Generator handoff', text: rec.script || '' });
       recomputeWavetable();
       if (wtStatus) wtStatus.textContent = `Loaded "${wtState.sourceName}" (${rec.frames.length} frames) from Wavetable Generator.`;
       try {
