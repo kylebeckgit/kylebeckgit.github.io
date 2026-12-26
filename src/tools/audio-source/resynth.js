@@ -460,19 +460,23 @@ export function encodePcm16MonoWav(samples, sampleRate, {
     throw new Error('That audio slice is silent. Select a louder region first.');
   }
 
-  // If shorter than Lyria 4's 3-second minimum, smoothly tile with short crossfade
-  // so harmonic/rhythmic character stays continuous across the reference window.
+  // If shorter than Lyria 4's 3-second minimum, smoothly tile with a 40 ms equal-gain
+  // crossfade written over the tail of the previous copy so both sides of every seam are continuous.
   if (resampledLen < finalLen) {
     const fade = Math.min(Math.floor(outRate * 0.04), Math.floor(resampledLen / 4));
-    for (let i = resampledLen; i < finalLen; i += 1) {
-      const srcIdx = i % resampledLen;
-      let v = mono[srcIdx];
-      if (fade > 0 && srcIdx < fade) {
-        const w = srcIdx / fade;
-        const prevIdx = resampledLen - fade + srcIdx;
-        v = mono[prevIdx] * (1 - w) + v * w;
+    let end = resampledLen;
+    while (end < finalLen && resampledLen - fade > 0) {
+      for (let k = 0; k < fade; k += 1) {
+        const w = (k + 1) / (fade + 1);
+        const idx = end - fade + k;
+        mono[idx] = mono[idx] * (1 - w) + mono[k] * w;
       }
-      mono[i] = v;
+      const from = fade;
+      const count = Math.min(resampledLen - fade, finalLen - end);
+      for (let k = 0; k < count; k += 1) {
+        mono[end + k] = mono[from + k];
+      }
+      end += count;
     }
   }
 
