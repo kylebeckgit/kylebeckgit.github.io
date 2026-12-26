@@ -294,3 +294,141 @@ test('alignedStemName includes BPM when known and falls back cleanly when BPM is
   assert.equal(api.alignedStemName(4, 128), 'house-bassline-aligned-128bpm-4bars.wav');
   assert.equal(api.alignedStemName(8, null), 'house-bassline-aligned-8bars.wav');
 });
+
+// ---------- Bugbot fixes on PR #95 ----------
+function companionAndP3Source() {
+  const a = html.indexOf('// ---------- Style Room v2: Lyria 4 Companion Stem Studio ----------');
+  const end = html.indexOf('</script>', a);
+  let src = html.slice(a, end).trim();
+  // Drop the outer wrapper close so the companion IIFE, including P3, is evaluated on its own.
+  const outer = src.lastIndexOf('})();');
+  const inner = src.lastIndexOf('})();', outer - 1);
+  src = src.slice(0, inner);
+  return src + '\n;globalThis.__api={st,noteQuota,showQuota,encodeStereoWav16,alignBtn,genBtn,isoBtn,setRef};globalThis.__p3=window.StyleRoomP3;\n})();';
+}
+
+function p3Harness({ member = true, playing = false, sessionDelay = 0 } = {}) {
+  const els = {};
+  const el = (id) => (els[id] ||= {
+    id, value: '', textContent: '', innerHTML: '', disabled: false, dataset: {}, style: {},
+    classList: { _s: new Set(['hidden']), add(x) { this._s.add(x); }, remove(x) { this._s.delete(x); }, contains(x) { return this._s.has(x); }, toggle() {} },
+    listeners: {}, addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+    setAttribute() {}, click() {}, remove() {},
+  });
+  let sessionCalls = 0;
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/session')) {
+      sessionCalls++;
+      if (sessionDelay) await new Promise((r) => setTimeout(r, sessionDelay));
+      return { ok: true, json: async () => (member ? { isMember: true, memberToken: 'tok' } : { isMember: false }) };
+    }
+    return { ok: false, status: 404, json: async () => null };
+  };
+  const audioCtx = { state: 'running', destination: {}, currentTime: 10, resume() {}, decodeAudioData: async () => null };
+  let playingReads = 0;
+  const SR = {
+    A: { c: audioCtx, out: {} },
+    get playing() { playingReads++; return playing; },
+    cur: null,
+    state: () => ({ track: null }),
+  };
+  const sandbox = {
+    console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval,
+    fetch: fetchImpl, atob, btoa, TextEncoder, TextDecoder,
+    Blob: class { constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; } },
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+    document: { createElement: () => el('a_' + Math.random()), body: { appendChild() {} }, querySelectorAll: () => [] },
+    indexedDB: {},
+    window: { location: {} },
+    AudioContext: function () { return audioCtx; },
+    $: el,
+    SR,
+    LBL: {},
+    esc: (s) => String(s),
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(companionAndP3Source(), sandbox);
+  return { api: sandbox.__api, p3: sandbox.__p3, el, SR, sessionCalls: () => sessionCalls, playingReads: () => playingReads };
+}
+
+test('Bugbot 1: Download current loop claims busy before awaiting the member token', async () => {
+  const h = p3Harness({ member: true, playing: false, sessionDelay: 30 });
+  const btn = h.el('compLoopDlBtn');
+  const click = btn.listeners.click[0];
+  const first = click();
+  const second = click();
+  await Promise.all([first, second]);
+  assert.equal(h.sessionCalls(), 1, 'second click during the member check must not start another check');
+  assert.equal(h.playingReads(), 1, 'only one capture attempt');
+  assert.equal(btn.disabled, false, 'busy released after the attempt');
+});
+
+test('Bugbot 1: a non-member download releases busy so a later click works', async () => {
+  const h = p3Harness({ member: false, playing: false });
+  const click = h.el('compLoopDlBtn').listeners.click[0];
+  await click();
+  await click();
+  assert.equal(h.sessionCalls(), 2);
+  assert.match(h.el('compStatus').innerHTML, /for members/);
+});
+
+test('Bugbot 2: quota display and buttons use the tightest of daily, monthly, IP and top-level remaining', () => {
+  const h = harness({ member: true });
+  const { api, el } = h;
+  api.setRef(new Float32Array(24000).fill(0.2), 24000, 'Loop');
+  api.st.interactionId = 'int-1';
+  api.noteQuota({ remaining: 0, limit: 3, daily: { remaining: 2, limit: 3 }, monthly: { remaining: 20, limit: 30 } });
+  assert.equal(api.st.remaining, 0, 'top-level remaining includes the IP cap');
+  assert.equal(api.genBtn.disabled, true);
+  assert.match(el('compQuota').textContent, /^0 of 3 /);
+
+  api.noteQuota({ remaining: 2, limit: 3, daily: { remaining: 2, limit: 3 }, monthly: { remaining: 20, limit: 30 }, ip: { remaining: 0 } });
+  assert.equal(api.st.remaining, 0, 'explicit ip.remaining is honored');
+  assert.equal(api.genBtn.disabled, true);
+
+  api.noteQuota({ remaining: 2, limit: 3, daily: { remaining: 1, limit: 3 }, monthly: { remaining: 20, limit: 30 } });
+  assert.equal(api.st.remaining, 1);
+  assert.equal(api.genBtn.disabled, false);
+});
+
+test('Bugbot 4: bar capture waits until the previous track has finished fading on A.out', () => {
+  const h = p3Harness({ playing: true });
+  const tr = { id: 'house', bars: Array.from({ length: 16 }, (_, i) => ({ t: i * 2, dur: 2, sec: 'A' })), t0: 0, dur: 32, bpm: 120, loop: false };
+  const early = h.p3.plan(tr, 1);
+  assert.ok(early && early.start < 6, 'without a fade the next bar is soon: ' + (early && early.start));
+  const afterFade = h.p3.plan(tr, Math.max(1, 6 - 0.15));
+  assert.ok(afterFade.start >= 6 - 1e-9, 'capture starts at or after the fade end: ' + afterFade.start);
+  assert.match(html, /SR\.outgoingFadeEnd/);
+  assert.match(html, /get outgoingFadeEnd\(\)/);
+});
+
+test('Bugbot 5: aligned download does not borrow a later track tempo for a free-time stem', () => {
+  const h = harness({ bpm: 120 });
+  h.api.st.outBuffer = stereoStem({ seconds: 9, bpm: 120 });
+  h.api.st.outBpm = null;
+  h.api.alignBtn.listeners.click[0]();
+  assert.equal(h.saved.length, 0);
+  assert.match(h.el('compStatus').textContent, /No tempo is known/);
+});
+
+test('Bugbot 6: aligned export that rounds up within 0.02 bar is padded to the whole-bar length', () => {
+  const h = harness({ bpm: 120 });
+  const sr = 48000, bpm = 120, barSec = 240 / bpm; // 2 s bars
+  // Just under 4 bars after the onset, but within 0.02 bar of 4 bars.
+  const seconds = 4 * barSec - 0.01 * barSec;
+  const n = Math.round(seconds * sr);
+  const L = new Float32Array(n), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) { L[i] = 0.2; R[i] = 0.15; }
+  const buf = makeBuffer([L, R], sr);
+  h.api.st.outBuffer = buf; h.api.st.outBpm = bpm; h.api.st.outTitle = 'Loop + pad';
+  h.api.alignBtn.listeners.click[0]();
+  assert.equal(h.saved.length, 1);
+  const out = Buffer.from(h.saved[0].parts[0]);
+  const frames = out.readUInt32LE(40) / 4;
+  const name = '';
+  const bars = frames / sr / barSec;
+  assert.ok(Math.abs(bars - Math.round(bars)) < 0.002, 'file length is whole bars, got ' + bars);
+  assert.match(h.el('compStatus').textContent, new RegExp('trimmed to ' + Math.round(bars) + ' bars'));
+});

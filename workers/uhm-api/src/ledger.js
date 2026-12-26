@@ -28,6 +28,12 @@ export function memoryLedger(initial = new Map()) {
     async get(key) {
       return map.has(key) ? structuredClone(map.get(key)) : null;
     },
+    async rememberLyriaJob(input) {
+      return rememberLyriaJobFrom(map, input);
+    },
+    async refundLyriaJob(input) {
+      return refundLyriaJobFrom(map, input);
+    },
   };
 }
 
@@ -124,6 +130,42 @@ export function refundLyriaFrom(map, input) {
   return { ok: true, ...peekLyriaFrom(map, input) };
 }
 
+// A charged Lyria job is remembered by interaction id so a later poll that cannot deliver the
+// audio (oversized WAV) can give that one slot back exactly once, on the counters that were charged.
+function jobKey(id) {
+  return `lyria:job:${String(id || '').replace(/[^\w.-]/g, '').slice(0, 120)}`;
+}
+
+export function rememberLyriaJobFrom(map, input) {
+  const id = String(input.interactionId || '');
+  if (!id) return { ok: false };
+  const key = jobKey(id);
+  if (!map.has(key)) {
+    const day = String(input.day || '').slice(0, 10);
+    map.set(key, {
+      ip: String(input.ip || 'local').replace(/[^\w.:]/g, '').slice(0, 80) || 'local',
+      day,
+      month: String(input.month || day.slice(0, 7)).slice(0, 7),
+      customerId: String(input.customerId || '').replace(/[^\w-]/g, '').slice(0, 80),
+      limit: input.limit,
+      monthLimit: input.monthLimit,
+      ipLimit: input.ipLimit,
+      refunded: false,
+    });
+  }
+  return { ok: true };
+}
+
+export function refundLyriaJobFrom(map, input) {
+  const key = jobKey(input.interactionId);
+  const job = map.get(key);
+  if (!job) return { ok: false, refunded: false };
+  if (job.refunded) return { ok: true, refunded: false, alreadyRefunded: true, ...peekLyriaFrom(map, job) };
+  const back = refundLyriaFrom(map, job);
+  map.set(key, { ...job, refunded: true });
+  return { ok: true, refunded: true, ...back };
+}
+
 export class UhmLedger {
   constructor(ctx) {
     this.storage = ctx.storage;
@@ -134,6 +176,31 @@ export class UhmLedger {
     if (input.op === 'get') {
       const value = await this.storage.get(input.key);
       return Response.json({ value: value ?? null });
+    }
+    if (input.op === 'lyria-job' || input.op === 'lyria-job-refund') {
+      const jKey = jobKey(input.interactionId);
+      const job = await this.storage.get(jKey);
+      if (input.op === 'lyria-job') {
+        const map = new Map();
+        if (job) map.set(jKey, job);
+        const saved = rememberLyriaJobFrom(map, input);
+        if (!job && map.has(jKey)) await this.storage.put(jKey, map.get(jKey));
+        return Response.json(saved);
+      }
+      if (!job) return Response.json({ ok: false, refunded: false });
+      const map = new Map();
+      map.set(jKey, job);
+      const keys = [`lyria:ip:${job.ip}:${job.day}`];
+      if (job.customerId) keys.push(`lyria:m:${job.customerId}:${job.day}`, `lyria:mm:${job.customerId}:${job.month}`);
+      for (const key of keys) {
+        const existing = await this.storage.get(key);
+        if (existing) map.set(key, existing);
+      }
+      const refunded = refundLyriaJobFrom(map, input);
+      for (const key of [...keys, jKey]) {
+        if (map.has(key)) await this.storage.put(key, map.get(key));
+      }
+      return Response.json(refunded);
     }
     const isLyria = input.op === 'lyria' || input.op === 'lyria-refund' || input.op === 'lyria-peek';
     const prefix = isLyria ? 'lyria' : 'uhm';
@@ -200,6 +267,20 @@ export function durableLedger(stub) {
       const response = await stub.fetch('https://uhm-ledger/lyria-peek', {
         method: 'POST',
         body: JSON.stringify({ op: 'lyria-peek', ...input }),
+      });
+      return response.json();
+    },
+    async rememberLyriaJob(input) {
+      const response = await stub.fetch('https://uhm-ledger/lyria-job', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'lyria-job', ...input }),
+      });
+      return response.json();
+    },
+    async refundLyriaJob(input) {
+      const response = await stub.fetch('https://uhm-ledger/lyria-job-refund', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'lyria-job-refund', ...input }),
       });
       return response.json();
     },

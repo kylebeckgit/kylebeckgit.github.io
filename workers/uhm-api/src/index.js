@@ -396,11 +396,12 @@ export async function handle(request, deps = {}) {
       outputFormat,
     }, env, fetchImpl);
     if (!result.ok) {
-      // Refund only when Google did not accept the job. Once accepted, the slot stays used.
+      // Refund when Google did not accept the job. Once accepted, the slot stays used,
+      // except when the accepted reply is too large to deliver: the member never receives audio.
       let remaining = slot.remaining;
       let refunded = false;
       let refundedQuota = null;
-      if (result.accepted !== true && deps.ledger?.refundLyria) {
+      if ((result.accepted !== true || result.error === 'audio_too_large') && deps.ledger?.refundLyria) {
         try {
           const back = await deps.ledger.refundLyria({ ip: cleanIp(ip), day: utcDay(), month: utcDay().slice(0, 7), customerId: member.customerId, limit: memberLimit, monthLimit, ipLimit });
           if (back?.ok) refundedQuota = back;
@@ -410,9 +411,32 @@ export async function handle(request, deps = {}) {
       return json({ error: result.error, detail: result.detail, ...lyriaQuotaFields(refundedQuota || slot, { memberLimit, monthLimit }), remaining, limit: memberLimit, quotaRefunded: refunded }, result.statusCode || 502, origin);
     }
 
-    const quotaFields = lyriaQuotaFields(slot, { memberLimit, monthLimit });
+    let quotaFields = lyriaQuotaFields(slot, { memberLimit, monthLimit });
     if (result.audioBase64 && result.audioBase64.length > MAX_WAV_AUDIO_B64) {
-      return json({ status: 'failed', interactionId: result.interactionId, error: 'audio_too_large', detail: 'The generated audio is too large to deliver safely.', ...quotaFields }, 413, origin);
+      // The size cap is a Worker memory guard (about 94 s of 48 kHz stereo 16-bit WAV). The audio
+      // cannot be delivered, so give the charged slot back.
+      let refunded = false;
+      if (deps.ledger?.refundLyria) {
+        try {
+          const back = await deps.ledger.refundLyria({ ip: cleanIp(ip), day: utcDay(), month: utcDay().slice(0, 7), customerId: member.customerId, limit: memberLimit, monthLimit, ipLimit });
+          if (back?.ok) { refunded = true; quotaFields = lyriaQuotaFields(back, { memberLimit, monthLimit }); }
+        } catch { /* leave quota as charged if the ledger cannot refund */ }
+      }
+      return json({ status: 'failed', interactionId: result.interactionId, error: 'audio_too_large', detail: 'The generated audio is too large to deliver safely.', ...quotaFields, quotaRefunded: refunded }, 413, origin);
+    }
+    if (result.interactionId && deps.ledger?.rememberLyriaJob) {
+      try {
+        await deps.ledger.rememberLyriaJob({
+          interactionId: result.interactionId,
+          ip: cleanIp(ip),
+          day: utcDay(),
+          month: utcDay().slice(0, 7),
+          customerId: member.customerId,
+          limit: memberLimit,
+          monthLimit,
+          ipLimit,
+        });
+      } catch { /* a missing job record only means a later oversized poll cannot refund */ }
     }
     if (wantRaw && result.status === 'completed' && result.audioBase64) {
       return rawWavResponse(result, { remaining: slot.remaining, limit: memberLimit, daily: slot.daily, monthly: slot.monthly }, origin);
@@ -476,10 +500,15 @@ export async function handle(request, deps = {}) {
 
     const result = await pollLyriaInteraction(interactionId, env, fetchImpl);
     if (!result.ok) {
+      if (result.error === 'audio_too_large') {
+        const refund = await refundUndeliverableLyriaJob(deps.ledger, interactionId);
+        return json({ error: result.error, detail: result.detail, ...refund.fields, quotaRefunded: refund.refunded }, result.statusCode || 502, origin);
+      }
       return json({ error: result.error, detail: result.detail }, result.statusCode || 502, origin);
     }
     if (result.audioBase64 && result.audioBase64.length > MAX_WAV_AUDIO_B64) {
-      return json({ status: 'failed', interactionId: result.interactionId || interactionId, error: 'audio_too_large', detail: 'The generated audio is too large to deliver safely.', audioBytes: base64DecodedLength(result.audioBase64) }, 413, origin);
+      const refund = await refundUndeliverableLyriaJob(deps.ledger, result.interactionId || interactionId);
+      return json({ status: 'failed', interactionId: result.interactionId || interactionId, error: 'audio_too_large', detail: 'The generated audio is too large to deliver safely.', audioBytes: base64DecodedLength(result.audioBase64), ...refund.fields, quotaRefunded: refund.refunded }, 413, origin);
     }
     if (String(url.searchParams.get('delivery') || '').toLowerCase() === 'raw' && result.status === 'completed' && result.audioBase64) {
       return rawWavResponse(result, null, origin);
@@ -497,6 +526,17 @@ export async function handle(request, deps = {}) {
   return json({ error: 'not_found' }, 404, origin);
 }
 
+
+// Give back the slot charged for a job whose audio cannot be delivered. Refunds at most once per job.
+async function refundUndeliverableLyriaJob(ledger, interactionId) {
+  if (!ledger?.refundLyriaJob || !interactionId) return { refunded: false, fields: {} };
+  try {
+    const back = await ledger.refundLyriaJob({ interactionId });
+    if (back?.ok && back.refunded) return { refunded: true, fields: lyriaQuotaFields(back, { memberLimit: back.limit, monthLimit: back.monthly?.limit }) };
+    if (back?.ok) return { refunded: false, fields: lyriaQuotaFields(back, { memberLimit: back.limit, monthLimit: back.monthly?.limit }) };
+  } catch { /* leave quota as charged if the ledger cannot refund */ }
+  return { refunded: false, fields: {} };
+}
 
 // Priority 1: describe WAV results without altering the bytes.
 function wavMeta(result) {
