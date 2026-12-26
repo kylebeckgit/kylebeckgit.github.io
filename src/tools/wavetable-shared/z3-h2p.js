@@ -724,12 +724,14 @@ export function curveSetNativeRecords(set) {
   }));
 }
 
-function pickKeyframes(frames, count) {
+function pickKeyframes(frames, count, activeFrameIndex = 0) {
   const total = frames.length;
   const k = Math.max(1, Math.min(OSC_SLOTS, Math.min(total, Math.round(count) || 1)));
   const out = [];
   for (let i = 0; i < k; i += 1) {
-    const frameIndex = k === 1 ? 0 : Math.round((i / (k - 1)) * (total - 1));
+    const frameIndex = k === 1
+      ? Math.max(0, Math.min(total - 1, Math.round(activeFrameIndex) || 0))
+      : Math.round((i / (k - 1)) * (total - 1));
     out.push(frames[frameIndex]);
   }
   return out;
@@ -744,12 +746,12 @@ export function initOscTemplateBytes() {
   return decodeBase64(INIT_OSC_H2P_B64);
 }
 
-export function buildOscH2pFromFrames(frames, { keyframeCount = 4, maxPoints = MAX_SYNTH_POINTS } = {}) {
+export function buildOscH2pFromFrames(frames, { keyframeCount = 4, maxPoints = MAX_SYNTH_POINTS, activeFrameIndex = 0 } = {}) {
   if (!frames?.length) fail('No wavetable frames to write as a Zebra 3 Osc .h2p.');
   const doc = parseH2p(initOscTemplateBytes());
   const set = listCurveSets(doc).find((s) => s.kind === 'osc');
   if (!set) fail('The INIT Osc template is missing OGeo1.');
-  const keys = pickKeyframes(frames, keyframeCount);
+  const keys = pickKeyframes(frames, keyframeCount, activeFrameIndex);
   const positions = evenPositions(keys.length);
   const section = doc.sections.find((s) => s.name === set.label);
   for (let i = 0; i < keys.length; i += 1) {
@@ -798,6 +800,9 @@ export function h2pExportHelp(kind) {
   }
   if (kind === 'osc-preset' || kind === 'generated-osc') {
     return 'Drop into Modules/Oscillator/User/ and load from the Osc preset menu.';
+  }
+  if (kind === 'mseg-preset') {
+    return 'Drop into Modules/MSEG/User/ and load from the MSEG preset menu.';
   }
   return '';
 }

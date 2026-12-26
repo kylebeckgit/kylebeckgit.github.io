@@ -358,7 +358,14 @@ export function mountWavetableBridge(app) {
       mini.width = 140;
       mini.height = 54;
       mini.className = 'sp-kf-canvas';
-      drawMiniWave(mini, sampleSegments(c.segments, 512, { mode: c.kind === 'mseg' ? 'mseg' : 'osc' }));
+      if (c.kind === 'mseg') {
+        const env = sampleSegments(c.segments, 512, { mode: 'mseg' });
+        const bipolar = new Float32Array(env.length);
+        for (let s = 0; s < env.length; s += 1) bipolar[s] = env[s] * 2 - 1;
+        drawMiniWave(mini, bipolar);
+      } else {
+        drawMiniWave(mini, sampleSegments(c.segments, 512, { mode: 'osc' }));
+      }
       mini.addEventListener('click', () => setActiveFrame(i));
       const meta = document.createElement('div');
       meta.className = 'sp-kf-meta';
@@ -448,18 +455,21 @@ export function mountWavetableBridge(app) {
           renderZebraKeyStrip();
         }
       });
-      card.draggable = list.length > 1;
-      card.dataset.wtKfIndex = String(kf.keyIndex);
+      const canDragFrames = list.length > 1 && list.length === wtState.loadedFrames.length;
+      card.draggable = canDragFrames;
+      card.dataset.wtKfIndex = String(kf.frameIndex);
       card.addEventListener('dragstart', (ev) => {
-        ev.dataTransfer?.setData('text/plain', String(kf.keyIndex));
+        if (!canDragFrames) return;
+        ev.dataTransfer?.setData('text/plain', String(kf.frameIndex));
         card.classList.add('is-dragging');
       });
       card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
       card.addEventListener('dragover', (ev) => { ev.preventDefault(); });
       card.addEventListener('drop', (ev) => {
         ev.preventDefault();
+        if (!canDragFrames) return;
         const from = Number(ev.dataTransfer?.getData('text/plain'));
-        reorderByDrag(from, kf.keyIndex);
+        reorderByDrag(from, kf.frameIndex);
       });
       card.append(mini, meta, btn);
       return card;
@@ -746,7 +756,7 @@ export function mountWavetableBridge(app) {
       if (wtH2pHelp) wtH2pHelp.textContent = h2pExportHelp('full-patch');
     } else if (kind === 'osc-preset' || kind === 'mseg-preset') {
       wtH2pBtn.textContent = kind === 'mseg-preset' ? 'Download Zebra 3 MSEG .h2p' : 'Download Zebra 3 Osc .h2p';
-      if (wtH2pHelp) wtH2pHelp.textContent = h2pExportHelp('osc-preset');
+      if (wtH2pHelp) wtH2pHelp.textContent = h2pExportHelp(kind);
     } else {
       wtH2pBtn.textContent = 'Download Zebra 3 Osc .h2p';
       if (wtH2pHelp) wtH2pHelp.textContent = h2pExportHelp('generated-osc');
@@ -1357,9 +1367,13 @@ export function mountWavetableBridge(app) {
         const filename = wtState.h2pKind === 'full-patch' ? `${base}-patch.h2p` : `${base}.h2p`;
         downloadBytes(filename, bytes, 'application/octet-stream');
         if (wtStatus) {
-          wtStatus.textContent = wtState.h2pKind === 'full-patch'
-            ? "Downloaded the updated Zebra 3 patch .h2p. Drag onto Zebra 3's Data Display (top preset bar) to load all curves in one step."
-            : 'Downloaded the updated Zebra 3 Osc .h2p. Drop into Modules/Oscillator/User/ and load from the Osc preset menu.';
+          if (wtState.h2pKind === 'full-patch') {
+            wtStatus.textContent = "Downloaded the updated Zebra 3 patch .h2p. Drag onto Zebra 3's Data Display (top preset bar) to load all curves in one step.";
+          } else if (wtState.h2pKind === 'mseg-preset') {
+            wtStatus.textContent = 'Downloaded the updated Zebra 3 MSEG .h2p. Drop into Modules/MSEG/User/ and load from the MSEG preset menu.';
+          } else {
+            wtStatus.textContent = 'Downloaded the updated Zebra 3 Osc .h2p. Drop into Modules/Oscillator/User/ and load from the Osc preset menu.';
+          }
         }
         return;
       }
@@ -1370,7 +1384,11 @@ export function mountWavetableBridge(app) {
       const sourceFrames = wtState.nativeCurves
         ? curvesToFrames(orderedNativeCurves(), FRAME_SIZE)
         : wtState.frames;
-      const bytes = buildOscH2pFromFrames(sourceFrames, { keyframeCount: count, maxPoints: 128 });
+      const bytes = buildOscH2pFromFrames(sourceFrames, {
+        keyframeCount: count,
+        maxPoints: 128,
+        activeFrameIndex: wtState.frameIdx,
+      });
       downloadBytes(`${base}-osc.h2p`, bytes, 'application/octet-stream');
       if (wtStatus) {
         wtStatus.textContent = 'Downloaded Zebra 3 Osc .h2p. Drop into Modules/Oscillator/User/ and load from the Osc preset menu.';

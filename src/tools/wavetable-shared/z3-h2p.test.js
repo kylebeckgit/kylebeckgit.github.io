@@ -4,7 +4,7 @@ import {
   parseH2p, encodeH2p, initOscTemplateBytes, listCurveSets,
   exportReorderedH2p, buildOscH2pFromFrames, parseAuCurve, parseCrvPos,
   writeCrvPos, looksLikeBinaryH2p, h2pKind, AU_PAYLOAD,
-  OSC_CRVPOS_BYTES, MSEG_CRVPOS_BYTES, MAX_SYNTH_POINTS,
+  OSC_CRVPOS_BYTES, MSEG_CRVPOS_BYTES, MAX_SYNTH_POINTS, h2pExportHelp,
 } from './z3-h2p.js';
 import { zebraCurveSetFilename } from '../spline-studio/zebra-curve-set.js';
 import { rotateOrder, reverseOrder } from '../spline-studio/frame-order.js';
@@ -234,6 +234,18 @@ test('plain-text curve-set downloads use .txt rather than .h2p', () => {
   const file = zebraCurveSetFilename('factory-osc', 'h2p', 'uhe');
   assert.equal(file.filename.endsWith('.txt'), true);
   assert.equal(file.filename.endsWith('.h2p'), false);
+});
+
+test('single-keyframe Osc h2p export uses the active wavetable frame', () => {
+  const frames = [sineFrame(1), sineFrame(3), sineFrame(7)];
+  const first = buildOscH2pFromFrames(frames, { keyframeCount: 1, activeFrameIndex: 0 });
+  const active = buildOscH2pFromFrames(frames, { keyframeCount: 1, activeFrameIndex: 2 });
+  const firstCurve = listCurveSets(parseH2p(first))[0].curves[0].curve;
+  const activeCurve = listCurveSets(parseH2p(active))[0].curves[0].curve;
+  const mid = Math.floor(firstCurve.npoints / 4);
+  assert.notEqual(firstCurve.points[mid].y, activeCurve.points[mid].y);
+  assert.equal(h2pExportHelp('mseg-preset').includes('MSEG'), true);
+  assert.equal(h2pExportHelp('mseg-preset').includes('Oscillator'), false);
 });
 
 test('identity export returns the original h2p bytes', () => {
