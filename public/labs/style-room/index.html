@@ -705,7 +705,8 @@ function newTrack(at){let p=prep;if(!p||p.failed){p=prepare(pickStyle());}if(!p.
   if(tr.bpm)A.dly.delayTime.setTargetAtTime(Math.min(1.9,60/tr.bpm*0.75),c.currentTime,0.3);
   A.levG=lev0(tr);A.lev.gain.setTargetAtTime(A.levG,c.currentTime,0.3);A.levMs=null;A.levN=0;
   cur=tr;if(onTrack)onTrack(tr);return tr;}
-function fadeOut(tr,sec,at){if(!tr)return;const c=A.c,t=Math.max(c.currentTime,at||0);[tr.out.bus,tr.dg].forEach(n=>{n.gain.cancelScheduledValues(c.currentTime);n.gain.setValueAtTime(n.gain.value,c.currentTime);n.gain.setValueAtTime(n.gain.value,t);n.gain.linearRampToValueAtTime(0,t+sec);});
+const fadingTracks=[];
+function fadeOut(tr,sec,at){if(!tr)return;const c=A.c,t=Math.max(c.currentTime,at||0);tr.fadeEnd=t+sec;if(!fadingTracks.includes(tr))fadingTracks.push(tr);[tr.out.bus,tr.dg].forEach(n=>{n.gain.cancelScheduledValues(c.currentTime);n.gain.setValueAtTime(n.gain.value,c.currentTime);n.gain.setValueAtTime(n.gain.value,t);n.gain.linearRampToValueAtTime(0,t+sec);});
   tr.phase='gone';setTimeout(()=>{try{tr.out.bus.disconnect();tr.dg.disconnect();tr.out.send.disconnect();}catch(e){}},(sec+8)*1000);}
 let gapUntil=0;
 function tick(){if(!A||!playing)return;const c=A.c,now=c.currentTime,look=document.hidden?1.5:0.35;
@@ -735,6 +736,8 @@ function state(){const t=A?A.c.currentTime:0,tr=cur;return {playing,blend,weight
     A:tr.A.src,B:tr.B.src,melody:tr.Mo.src,kit:tr.D.kit,lead:tr.D.lead,comp:tr.D.comp,bass:tr.D.bass,swing:tr.D.swing,rubato:tr.D.rubato},fx:A&&A.fx,lev:A&&A.lev.gain.value,levL:A&&A.levL};}
 return {LE,IDS,BY,DER,FX,fxAt,weights,quietShare,QUIET,start,pause,resume,next,setBlend,state,get A(){return A;},get cur(){return cur;},get blend(){return blend;},
   get playing(){return playing;},set onTrack(f){onTrack=f;},set onSection(f){onSection=f;},NOTE,
+  // Latest AudioContext time at which a track other than the current one is still fading out on A.out (0 if none).
+  get outgoingFadeEnd(){if(!A)return 0;const now=A.c.currentTime;let end=0;for(let j=fadingTracks.length-1;j>=0;j--){const o=fadingTracks[j];if(!(o.fadeEnd>now)){fadingTracks.splice(j,1);continue;}if(o!==cur&&o.fadeEnd>end)end=o.fadeEnd;}return end;},
   tap(){const d=A.c.createMediaStreamDestination();A.vol.connect(d);return d.stream;}};
 })();
 
@@ -893,9 +896,14 @@ function showQuota(){
 }
 function noteQuota(body){
   if(body&&(typeof body.remaining==='number'||(body.daily&&typeof body.daily.remaining==='number')||(body.monthly&&typeof body.monthly.remaining==='number'))){
-    if(typeof body.remaining==='number')st.remaining=body.remaining;
+    // Today's count is the tightest active cap: the top-level remaining (which already includes the
+    // per-network daily cap), the member daily cap, and ip.remaining when the worker sends it.
+    const today=[];
+    if(typeof body.remaining==='number')today.push(body.remaining);
     if(typeof body.limit==='number')st.limit=body.limit;
-    if(body.daily&&typeof body.daily.remaining==='number'){st.remaining=body.daily.remaining;if(typeof body.daily.limit==='number')st.limit=body.daily.limit;}
+    if(body.daily&&typeof body.daily.remaining==='number'){today.push(body.daily.remaining);if(typeof body.daily.limit==='number')st.limit=body.daily.limit;}
+    if(body.ip&&typeof body.ip.remaining==='number')today.push(body.ip.remaining);
+    if(today.length)st.remaining=Math.min(...today);
     if(body.monthly&&typeof body.monthly.remaining==='number'){st.monthRemaining=body.monthly.remaining;if(typeof body.monthly.limit==='number')st.monthLimit=body.monthly.limit;}
     showQuota();
   }
@@ -941,8 +949,12 @@ function firstOnset(buf){
   for(let f=0;f<frames;f++)if(e[f]>peak*0.1)return Math.max(0,f*win-Math.round(sr*0.002));
   return 0;
 }
-function encodeStereoWav16(buf,start,len){
-  const ch=Math.min(2,buf.numberOfChannels),sr=buf.sampleRate,frames=Math.max(1,Math.min(len,buf.length-start));
+function encodeStereoWav16(buf,start,len,padTo){
+  const ch=Math.min(2,buf.numberOfChannels),sr=buf.sampleRate,availFrames=Math.max(0,buf.length-start);
+  // Write the requested length. When padTo is set and the source ends within padTo samples of len,
+  // samples past the end of the source are silence, so the file duration matches the requested length.
+  const short=len-availFrames;
+  const frames=Math.max(1,padTo>0&&short>0&&short<=padTo?len:Math.min(len,availFrames));
   const out=new Uint8Array(44+frames*ch*2),v=new DataView(out.buffer);
   const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
   ws(0,'RIFF');v.setUint32(4,36+frames*ch*2,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);
@@ -952,7 +964,7 @@ function encodeStereoWav16(buf,start,len){
   let o=44;
   for(let i=0;i<frames;i++){
     let g=1;if(i<fadeIn)g=i/fadeIn;if(i>=frames-fadeOut)g=Math.min(g,(frames-1-i)/fadeOut);
-    for(let c=0;c<ch;c++){const s=Math.max(-1,Math.min(1,buf.getChannelData(c)[start+i]*g));v.setInt16(o,s<0?Math.round(s*0x8000):Math.round(s*0x7fff),true);o+=2;}
+    for(let c=0;c<ch;c++){const src=buf.getChannelData(c),raw=start+i<buf.length?src[start+i]:0;const s=Math.max(-1,Math.min(1,raw*g));v.setInt16(o,s<0?Math.round(s*0x8000):Math.round(s*0x7fff),true);o+=2;}
   }
   return out;
 }
@@ -1031,9 +1043,9 @@ async function runCompanion({isolate=false}={}){
       const hdrs=tok?{authorization:'Bearer '+tok}:{};
       const pr=await fetch(API_BASE+'/lyria/'+encodeURIComponent(iid),{headers:hdrs});
       const pb=await pr.json().catch(()=>null);
-      if(!pr.ok){say(pb&&pb.detail||'Polling failed.');return;}
+      if(!pr.ok){noteQuota(pb);say((pb&&pb.detail||'Polling failed.')+(pb&&pb.quotaRefunded?' This did not use a generation.':''));return;}
       if(pb&&pb.status==='completed'&&pb.audioBase64){audioB64=pb.audioBase64;mime=pb.mimeType||mime;iid=pb.interactionId||iid;break;}
-      if(pb&&pb.status==='failed'){say(pb.detail||'AI audio failed for that prompt.');return;}
+      if(pb&&pb.status==='failed'){noteQuota(pb);say((pb.detail||'AI audio failed for that prompt.')+(pb.quotaRefunded?' This did not use a generation.':''));return;}
     }
     if(!audioB64){say('Timed out waiting for AI audio.');return;}
     say('Decoding 48 kHz companion stem...');
@@ -1075,17 +1087,21 @@ dlBtn.addEventListener('click',()=>{
 
 if(alignBtn)alignBtn.addEventListener('click',()=>{
   if(!st.outBuffer)return;
-  const bpm=st.outBpm||(SR.state().track&&SR.state().track.bpm);
+  // Use only the tempo recorded when this stem was generated. A free-time stem has none, and must not
+  // borrow the tempo of whatever track happens to be playing now.
+  const bpm=st.outBpm;
   if(!bpm){say('No tempo is known for this Style room track, so the stem cannot be trimmed to bars. Use Download WAV instead.');return;}
   const buf=st.outBuffer,sr=buf.sampleRate;
   const det=detectPeriod(buf,bpm);
   const barSec=det?det.barSec:240/bpm;
   const start=firstOnset(buf);
   const avail=(buf.length-start)/sr;
+  // Allow 0.02 bar of tolerance for a stem that ends a hair short of a boundary, but never claim more
+  // whole bars than the stem can fill unless the missing tail is within that tolerance (then pad silence).
   const bars=Math.floor(avail/barSec+0.02);
   if(bars<1){say('The stem is shorter than one bar at '+Math.round(bpm)+' BPM, so it was not trimmed.');return;}
   const len=Math.round(bars*barSec*sr);
-  const wav=encodeStereoWav16(buf,start,len);
+  const wav=encodeStereoWav16(buf,start,len,Math.ceil(0.02*barSec*sr)+1);
   saveBlob(new Blob([wav],{type:'audio/wav'}),alignedStemName(bars,bpm));
   const detected=det?(60*4/det.barSec):bpm;
   say('Saved an offline copy trimmed to '+bars+' bars ('+(len/sr).toFixed(2)+'s) at about '+detected.toFixed(1)+' BPM'+(det?' (detected from the stem)':' (Style room tempo)')+'. This copy is re-encoded, so it does not carry the original provenance data, and it does not sync live with the stream.');
@@ -1270,7 +1286,11 @@ const P3=(()=>{
     const c=SR.A.c;if(c.state!=='running'){try{await c.resume();}catch(e){}}
     // Warm and await the AudioWorklet before planning the next bar line so first-time addModule never misses p.start.
     await ensureWorklet(c);
-    const tr=SR.cur,p=plan(tr,c.currentTime);
+    const tr=SR.cur;
+    // A.out still carries the previous track while it fades out (4 s after a switch, 3 s after a natural end).
+    // Start on the first grid line at or after that fade ends so the loop holds only the current track.
+    const fadeEnd=typeof SR.outgoingFadeEnd==='number'?SR.outgoingFadeEnd:0;
+    const p=plan(tr,Math.max(c.currentTime,fadeEnd-LEAD));
     if(!p){say('No bar grid is available yet. Try again in a moment.');return null;}
     const cap=await captureRange(c,SR.A.out,p.start,p.end);
     if(!cap){say('Lossless capture is not supported in this browser.');return null;}
@@ -1334,10 +1354,11 @@ const P3=(()=>{
   const loopIdleLabel=loopDlBtn?(loopDlBtn.textContent||'Download current loop'):'Download current loop';
   if(loopDlBtn)loopDlBtn.addEventListener('click',async()=>{
     if(busy){if(cancelWait)cancelWait();return;}
-    const tok=await getMemberToken();
-    if(!tok){say('Download current loop is for members. Sign in on the',true);return;}
+    // Claim busy before any await so a second click during the member check cannot start another capture.
     busy=true;loopDlBtn.disabled=true;if(capBtn)capBtn.disabled=true;
     try{
+    const tok=await getMemberToken();
+    if(!tok){say('Download current loop is for members. Sign in on the',true);return;}
       const r=await captureAligned('Download current loop',loopDlBtn,loopIdleLabel);
       if(!r)return;
       const bytes=encodeStereo(r.L,r.R,r.sr);
