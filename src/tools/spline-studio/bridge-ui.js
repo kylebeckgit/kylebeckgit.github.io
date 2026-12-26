@@ -13,7 +13,7 @@ import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/
 import { applyOrder, createOrderHistory, describeOrder } from './frame-order.js';
 import {
   curvesToFrames, looksLikeZebraCurveFile, parseZebraCurveSet, serializeNativeCurveSet, renumberCurveId,
-  formatSingleCurveCopy, formatLoadFailures,
+  formatSingleCurveCopy, formatLoadFailures, zebraCurveSetFilename, zebraCopyStatus,
 } from './zebra-curve-set.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
 import { pageUhmExportLimit, UHM_LIMIT_TEXT } from '../uhm-generator/export-gate.js';
@@ -367,7 +367,7 @@ export function mountWavetableBridge(app) {
         const ok = await copyText(
           text,
           wtStatus,
-          `Copied native Zebra 3 curve ${i + 1} of ${curves.length}. Right-click Zebra 3's OSC curve and choose Paste.`,
+          zebraCopyStatus({ kind: 'copy', format, index: i + 1, total: curves.length }),
         );
         if (ok) {
           wtState.copiedKeys.add(i);
@@ -418,7 +418,9 @@ export function mountWavetableBridge(app) {
         const ok = await copyText(
           text,
           wtStatus,
-          `Copied Zebra 3 Curve ${kf.keyIndex + 1} (${kf.positionPct}%). Right-click Zebra 3’s OSC curve and choose Paste.`,
+          wtState.zebraFormat === 'svg'
+            ? `Copied Zebra 3 SVG curve #${kf.keyIndex + 1} (${kf.positionPct}%). Right-click Zebra 3's OSC curve and choose Paste.`
+            : `Copied Zebra 3 Curve ${kf.keyIndex + 1} (${kf.positionPct}%). Right-click Zebra 3’s OSC curve and choose Paste.`,
         );
         if (ok) {
           wtState.copiedKeys.add(kf.keyIndex);
@@ -740,7 +742,9 @@ export function mountWavetableBridge(app) {
     wtState.lastOrderAction = null;
     if (item.orderSnapshot && item.orderSnapshot.order?.length === wtState.loadedFrames.length) {
       wtState.orderHistory.restore(item.orderSnapshot);
-      wtState.lastOrderAction = item.lastOrderAction || null;
+      wtState.lastOrderAction = item.orderSnapshot.action !== undefined
+        ? item.orderSnapshot.action
+        : (item.lastOrderAction || null);
     } else if (Array.isArray(item.order) && item.order.length === wtState.loadedFrames.length) {
       wtState.orderHistory.apply(item.order);
     }
@@ -1118,7 +1122,7 @@ export function mountWavetableBridge(app) {
 
   wtReverseBtn?.addEventListener('click', () => {
     if (wtState.orderHistory.reverse()) {
-      wtState.lastOrderAction = 'reverse';
+      wtState.lastOrderAction = wtState.orderHistory.lastAction;
       afterOrderChange('Reversed frame order. Preview and exports use the new order.');
     }
   });
@@ -1128,16 +1132,19 @@ export function mountWavetableBridge(app) {
       signature: (i) => frameSignature(frames[i]),
     });
     if (changed) {
-      wtState.lastOrderAction = 'shuffle';
+      wtState.lastOrderAction = wtState.orderHistory.lastAction;
       afterOrderChange('');
     }
   });
   wtUndoBtn?.addEventListener('click', () => {
-    if (wtState.orderHistory.undo()) afterOrderChange('Undid the last order change.');
+    if (wtState.orderHistory.undo()) {
+      wtState.lastOrderAction = wtState.orderHistory.lastAction;
+      afterOrderChange('Undid the last order change.');
+    }
   });
   wtResetOrderBtn?.addEventListener('click', () => {
     if (wtState.orderHistory.resetOrder()) {
-      wtState.lastOrderAction = 'reset';
+      wtState.lastOrderAction = wtState.orderHistory.lastAction;
       afterOrderChange('Reset to the original loaded order.');
     }
   });
@@ -1179,10 +1186,7 @@ export function mountWavetableBridge(app) {
   });
 
   function zebraSetFilename() {
-    const ext = wtState.curveSourceExt && /^(h2p|z3[a-z0-9]*|svg|txt)$/i.test(wtState.curveSourceExt)
-      ? wtState.curveSourceExt.toLowerCase()
-      : (wtState.zebraFormat === 'svg' ? 'svg' : 'txt');
-    return `${slug(wtState.sourceName, 'zebra3-curves')}-curves.${ext}`;
+    return zebraCurveSetFilename(wtState.sourceName, wtState.curveSourceExt, wtState.zebraFormat);
   }
 
   const dlZebraSetBtn = q('[data-wt-dl-zebra-set]');
@@ -1190,7 +1194,8 @@ export function mountWavetableBridge(app) {
     const text = curveSetExportText();
     if (!text) return;
     gatedBridgeExport(dlZebraSetBtn, 'zebra', () => {
-      downloadText(zebraSetFilename(), text, 'text/plain;charset=utf-8');
+      const file = zebraSetFilename();
+      downloadText(file.filename, text, file.mime);
       if (wtStatus) {
         wtStatus.textContent = wtState.nativeCurves
           ? 'Downloaded Zebra 3 curves in the current order, with the original Bezier points and handles.'
@@ -1203,9 +1208,11 @@ export function mountWavetableBridge(app) {
     const text = curveSetExportText();
     if (!text) return;
     gatedBridgeExport(copyZebraSetBtn, 'zebra', () => {
-      copyText(text, wtStatus, wtState.nativeCurves
-        ? 'Copied Zebra 3 curves in the current order, with the original Bezier points and handles.'
-        : 'Copied Zebra 3 curves for the current keyframes, in the current frame order.');
+      copyText(text, wtStatus, zebraCopyStatus({
+        kind: 'set',
+        format: wtState.zebraFormat === 'svg' ? 'svg' : 'uhe',
+        nativeCurves: !!wtState.nativeCurves,
+      }));
     });
   });
 
@@ -1272,7 +1279,12 @@ export function mountWavetableBridge(app) {
         const format = wtState.zebraFormat === 'svg' ? 'svg' : 'uhe';
         const pos = Math.min(curves.length - 1, wtState.frameIdx) + 1;
         const text = formatSingleCurveCopy(c, pos, format, { morphType: c.morphType || wtState.morphType });
-        copyText(text, wtStatus, `Copied native Zebra 3 curve ${wtState.frameIdx + 1} of ${curves.length}.`);
+        copyText(text, wtStatus, zebraCopyStatus({
+          kind: 'active',
+          format,
+          index: Math.min(curves.length - 1, wtState.frameIdx) + 1,
+          total: curves.length,
+        }));
         return;
       }
     }

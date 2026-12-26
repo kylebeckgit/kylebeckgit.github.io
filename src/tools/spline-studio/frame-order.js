@@ -74,51 +74,67 @@ export function shuffleOrder(order, { rng = Math.random, randomInt = null, signa
  * Order history: tracks the current permutation plus an undo stack.
  * Every reorder (shuffle, reverse, reset) pushes the previous order, so Undo steps back one reorder.
  */
+function cloneStackEntry(entry) {
+  if (Array.isArray(entry)) return { order: entry.slice(), action: null };
+  return { order: (entry?.order || []).slice(), action: entry?.action ?? null };
+}
+
 export function createOrderHistory(n = 0) {
   let current = identityOrder(n);
+  let currentAction = null;
   let stack = [];
   return {
     get size() { return current.length; },
     get order() { return current.slice(); },
+    get lastAction() { return currentAction; },
     get undoDepth() { return stack.length; },
     get canUndo() { return stack.length > 0; },
     get isOriginal() { return isIdentityOrder(current); },
     reset(newSize = 0) {
       current = identityOrder(newSize);
+      currentAction = null;
       stack = [];
     },
-    apply(next) {
+    apply(next, action = null) {
       if (!Array.isArray(next) || next.length !== current.length) return false;
       if (sameOrder(next, current)) return false;
-      stack.push(current);
+      stack.push({ order: current, action: currentAction });
       current = next.slice();
+      currentAction = action;
       return true;
     },
     shuffle(opts = {}) {
       if (current.length < 2) return false;
-      return this.apply(shuffleOrder(current, opts));
+      return this.apply(shuffleOrder(current, opts), 'shuffle');
     },
     reverse() {
       if (current.length < 2) return false;
-      return this.apply(reverseOrder(current));
+      return this.apply(reverseOrder(current), 'reverse');
     },
     resetOrder() {
       if (isIdentityOrder(current)) return false;
-      return this.apply(identityOrder(current.length));
+      return this.apply(identityOrder(current.length), 'reset');
     },
     undo() {
       if (!stack.length) return false;
-      current = stack.pop();
+      const prev = cloneStackEntry(stack.pop());
+      current = prev.order;
+      currentAction = prev.action;
       return true;
     },
-    /** Full state (current order + undo stack) so a batch item can keep its own history. */
+    /** Full state (current order + undo stack + last action) so a batch item can keep its own history. */
     snapshot() {
-      return { order: current.slice(), stack: stack.map((o) => o.slice()) };
+      return {
+        order: current.slice(),
+        action: currentAction,
+        stack: stack.map((entry) => cloneStackEntry(entry)),
+      };
     },
     restore(snap) {
       if (!snap || !Array.isArray(snap.order)) return false;
       current = snap.order.slice();
-      stack = (snap.stack || []).map((o) => o.slice());
+      currentAction = snap.action ?? null;
+      stack = (snap.stack || []).map((entry) => cloneStackEntry(entry));
       return true;
     },
   };
@@ -137,7 +153,7 @@ export function describeOrder(order, { kind = null, lastAction = null, smallLimi
   const ord = Array.isArray(order) ? order : [];
   const n = ord.length;
   const unit = kind === 'curves' ? (n === 1 ? 'curve' : 'curves') : (n === 1 ? 'frame' : 'frames');
-  if (n < 2) return 'Needs at least 2 frames';
+  if (n < 2) return kind === 'curves' ? 'Needs at least 2 curves' : 'Needs at least 2 frames';
   const identity = ord.every((v, i) => v === i);
   if (identity) return n <= smallLimit ? 'Original order' : `Original order (${n} ${unit})`;
   const reversed = isReverseOfIdentity(ord);

@@ -493,3 +493,73 @@ test('Copy #N and Copy active frame honor native and SVG paste formats on native
     }
   }
 });
+
+import { zebraCurveSetFilename, zebraCopyStatus } from './zebra-curve-set.js';
+
+test('curve-set download extension and MIME follow the active paste format', () => {
+  const cases = [
+    ['lead', 'h2p', 'svg', 'lead-curves.svg', 'image/svg+xml'],
+    ['lead', 'z3c', 'svg', 'lead-curves.svg', 'image/svg+xml'],
+    ['lead', 'svg', 'svg', 'lead-curves.svg', 'image/svg+xml'],
+    ['lead', 'txt', 'svg', 'lead-curves.svg', 'image/svg+xml'],
+    ['lead', '', 'svg', 'lead-curves.svg', 'image/svg+xml'],
+    ['lead', 'h2p', 'uhe', 'lead-curves.h2p', 'text/plain;charset=utf-8'],
+    ['lead', 'z3c', 'uhe', 'lead-curves.z3c', 'text/plain;charset=utf-8'],
+    ['lead', 'txt', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],
+    ['lead', 'svg', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],
+    ['lead', '', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],
+    ['lead', 'wav', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],
+  ];
+  for (const [name, ext, format, filename, mime] of cases) {
+    const out = zebraCurveSetFilename(name, ext, format);
+    assert.equal(out.filename, filename, `${ext} ${format}`);
+    assert.equal(out.mime, mime, `${ext} ${format} mime`);
+  }
+});
+
+test('undo restores lastOrderAction for large sets, including snapshot restore', () => {
+  const h = createOrderHistory(101);
+  h.shuffle({ rng: seeded(4) });
+  assert.equal(h.lastAction, 'shuffle');
+  const shuffled = h.order;
+  h.reverse();
+  assert.equal(h.lastAction, 'reverse');
+  h.undo();
+  assert.deepEqual(h.order, shuffled);
+  assert.equal(h.lastAction, 'shuffle');
+  assert.match(describeOrder(h.order, { lastAction: h.lastAction }), /^Shuffled \(101 frames/);
+
+  const h2 = createOrderHistory(101);
+  h2.reverse();
+  assert.equal(h2.lastAction, 'reverse');
+  h2.shuffle({ rng: seeded(8) });
+  assert.equal(h2.lastAction, 'shuffle');
+  h2.undo();
+  assert.equal(h2.lastAction, 'reverse');
+  assert.equal(describeOrder(h2.order, { lastAction: h2.lastAction }), 'Reversed (101 frames)');
+
+  const snap = h.snapshot();
+  const other = createOrderHistory(101);
+  other.restore(snap);
+  assert.equal(other.lastAction, 'shuffle');
+  other.reverse();
+  other.undo();
+  assert.equal(other.lastAction, 'shuffle');
+  assert.deepEqual(other.order, shuffled);
+});
+
+test('describeOrder names curves when fewer than 2 curves are loaded', () => {
+  assert.equal(describeOrder([0], { kind: 'curves' }), 'Needs at least 2 curves');
+  assert.equal(describeOrder([], { kind: 'curves' }), 'Needs at least 2 curves');
+  assert.equal(describeOrder([0], { kind: 'frames' }), 'Needs at least 2 frames');
+  assert.equal(describeOrder([0]), 'Needs at least 2 frames');
+});
+
+test('copy status wording says SVG only when SVG is copied', () => {
+  assert.match(zebraCopyStatus({ kind: 'copy', format: 'svg', index: 1, total: 4 }), /^Copied Zebra 3 SVG curve #1 of 4/);
+  assert.match(zebraCopyStatus({ kind: 'copy', format: 'uhe', index: 1, total: 4 }), /^Copied native Zebra 3 curve 1 of 4/);
+  assert.equal(zebraCopyStatus({ kind: 'active', format: 'svg', index: 4, total: 4 }), 'Copied Zebra 3 SVG curve for active frame 4 of 4.');
+  assert.equal(zebraCopyStatus({ kind: 'active', format: 'uhe', index: 4, total: 4 }), 'Copied native Zebra 3 curve 4 of 4.');
+  assert.match(zebraCopyStatus({ kind: 'set', format: 'svg', nativeCurves: true }), /^Copied Zebra 3 SVG curves/);
+  assert.match(zebraCopyStatus({ kind: 'set', format: 'uhe', nativeCurves: true }), /^Copied Zebra 3 curves in the current order/);
+});
