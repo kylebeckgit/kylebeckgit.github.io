@@ -231,7 +231,7 @@ test('compressed or curveless h2p presets fail with a friendly error', () => {
   const compressed = '#AM=Zebra3\n#cm=Osc1\n// Section for ugly compressed binary Data\n$$$$99\nabc\n';
   const a = parseZebraCurveSet(compressed, { filename: 'full.h2p' });
   assert.equal(a.ok, false);
-  assert.match(a.error, /compressed preset data/);
+  assert.match(a.error, /binary Zebra 3 \.h2p preset/);
   const empty = '#AM=Zebra3\n#cm=Osc1\nVol=1\n';
   const b = parseZebraCurveSet(empty, { filename: 'empty.h2p' });
   assert.equal(b.ok, false);
@@ -369,13 +369,12 @@ test('MSEG sections are sampled as unipolar envelopes, oscillator sections as bi
   for (let i = 0; i < 256; i += 8) assert.ok(Math.abs(oscFrame[i] - direct[i]) < 1e-6);
 });
 
-test('binary h2p presets report that binary presets are not supported', () => {
+test('plain-text parser asks to drop binary h2p files instead of rejecting the format', () => {
   const compressed = '#AM=Zebra3\n#cm=Osc1\n// Section for ugly compressed binary Data\n$$$$99\nabc\n';
   const a = parseZebraCurveSet(compressed, { filename: 'full.h2p' });
   assert.equal(a.ok, false);
   assert.match(a.error, /binary Zebra 3 \.h2p preset/);
-  assert.match(a.error, /not supported/);
-  assert.match(a.error, /Export Wavetable/);
+  assert.match(a.error, /Drop the \.h2p file/);
 });
 
 import { formatNativeCurveBlock, formatLoadFailures } from './zebra-curve-set.js';
@@ -426,15 +425,14 @@ test('single-curve copy of an SVG curve writes native header and position Curve 
 });
 
 test('multiple binary h2p failures are grouped into one explanation', () => {
-  const reason = (name) => `${'a '}binary Zebra 3 .h2p preset. Its curves are stored in u-he's compressed preset data, which Wavetable Bridge cannot read. Binary .h2p presets are not supported.`;
+  const reason = (name) => `${'a '}binary Zebra 3 .h2p preset. Drop the .h2p file onto Wavetable Bridge to load its oscillator curves.`;
   const msg = formatLoadFailures([
     { name: 'one.h2p', reason: reason('one.h2p') },
     { name: 'two.h2p', reason: reason('two.h2p') },
     { name: 'three.h2p', reason: reason('three.h2p') },
   ]);
   assert.match(msg, /^Could not load 3 binary \.h2p presets: "one\.h2p", "two\.h2p", "three\.h2p"\./);
-  assert.equal((msg.match(/Binary \.h2p presets are not supported/g) || []).length, 1);
-  assert.equal((msg.match(/Export Wavetable/g) || []).length, 1);
+  assert.equal((msg.match(/Drop each \.h2p file/g) || []).length, 1);
   const mixed = formatLoadFailures([
     { name: 'one.h2p', reason: reason('one.h2p') },
     { name: 'two.h2p', reason: reason('two.h2p') },
@@ -496,6 +494,14 @@ test('Copy #N and Copy active frame honor native and SVG paste formats on native
 
 import { zebraCurveSetFilename, zebraCopyStatus } from './zebra-curve-set.js';
 
+test('plain-text curve downloads never use the .h2p preset extension', () => {
+  const native = zebraCurveSetFilename('lead', 'h2p', 'uhe');
+  assert.equal(native.filename, 'lead-curves.txt');
+  assert.equal(native.ext, 'txt');
+  const svg = zebraCurveSetFilename('lead', 'h2p', 'svg');
+  assert.equal(svg.filename, 'lead-curves.svg');
+});
+
 test('curve-set download extension and MIME follow the active paste format', () => {
   const cases = [
     ['lead', 'h2p', 'svg', 'lead-curves.svg', 'image/svg+xml'],
@@ -503,7 +509,7 @@ test('curve-set download extension and MIME follow the active paste format', () 
     ['lead', 'svg', 'svg', 'lead-curves.svg', 'image/svg+xml'],
     ['lead', 'txt', 'svg', 'lead-curves.svg', 'image/svg+xml'],
     ['lead', '', 'svg', 'lead-curves.svg', 'image/svg+xml'],
-    ['lead', 'h2p', 'uhe', 'lead-curves.h2p', 'text/plain;charset=utf-8'],
+    ['lead', 'h2p', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],
     ['lead', 'z3c', 'uhe', 'lead-curves.z3c', 'text/plain;charset=utf-8'],
     ['lead', 'txt', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],
     ['lead', 'svg', 'uhe', 'lead-curves.txt', 'text/plain;charset=utf-8'],

@@ -20,6 +20,16 @@ export function reverseOrder(order) {
   return [...(order || [])].reverse();
 }
 
+/** Rotate an order left by one step. Mirror uses reverseOrder. */
+export function rotateOrder(order, steps = 1) {
+  const base = [...(order || [])];
+  const n = base.length;
+  if (n < 2) return base;
+  const k = ((Math.round(steps) % n) + n) % n;
+  if (!k) return base;
+  return [...base.slice(k), ...base.slice(0, k)];
+}
+
 export function applyOrder(items, order) {
   if (!Array.isArray(items)) return [];
   if (!Array.isArray(order) || order.length !== items.length) return items.slice();
@@ -110,6 +120,10 @@ export function createOrderHistory(n = 0) {
     reverse() {
       if (current.length < 2) return false;
       return this.apply(reverseOrder(current), 'reverse');
+    },
+    rotate(steps = 1) {
+      if (current.length < 2) return false;
+      return this.apply(rotateOrder(current, steps), 'rotate');
     },
     resetOrder() {
       if (isIdentityOrder(current)) return false;
