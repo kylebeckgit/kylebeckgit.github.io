@@ -1,0 +1,98 @@
+---
+import Base from '../../layouts/Base.astro';
+
+const contactEmail = 'kyle@kyle-beck.com';
+const description =
+  'Privacy policy for Moments: Field Sampler. Audio stays on your iPhone and Apple Watch. No account, analytics, tracking, or location access.';
+---
+<Base
+  title="Moments privacy policy"
+  path="/moments/privacy/"
+  description={description}
+>
+  <p class="crumb"><a href="/moments/">Moments: Field Sampler</a></p>
+  <h1>Privacy policy</h1>
+  <p class="effective">Effective date: December 26, 2026</p>
+  <p class="lede">
+    This policy describes how Moments: Field Sampler, an iPhone and Apple Watch app by Kyle Beck, handles information.
+  </p>
+
+  <section class="block" aria-labelledby="h-summary">
+    <h2 id="h-summary">Summary</h2>
+    <p>
+      Moments processes all audio 100% on-device, collects zero personal data, uses no analytics or third-party tracking, requires no user account, uploads nothing to external servers, and does not access location or GPS.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-mic">
+    <h2 id="h-mic">Microphone and recordings</h2>
+    <p>
+      Moments uses the microphone only when you start Listen recording. While listening, the rolling buffer stays in memory only and is continuously overwritten. Audio is saved to device storage only when you tap Sample. Saved recordings, slices, and exports stay on your device, accessible in the Files app, and can be deleted in the app.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-on-device">
+    <h2 id="h-on-device">On-device processing</h2>
+    <p>
+      Slicing, Sound Map analysis, groove rendering, and Apple's Sound Analysis framework run locally on your device.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-watch">
+    <h2 id="h-watch">Apple Watch companion</h2>
+    <p>
+      Watch recordings are sent only to your paired iPhone over Apple Watch Connectivity. Optional Wrist Flick gesture detection evaluates motion data in real time on the Watch and never stores, logs, or transmits it.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-icloud">
+    <h2 id="h-icloud">Optional iCloud Drive sync</h2>
+    <p>
+      iCloud Drive sync is off by default. If you choose an iCloud Drive folder in Settings, Moments mirrors your saved recordings, slices, exports, and library index through your own Apple iCloud account under Apple's privacy policy.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-logs">
+    <h2 id="h-logs">Diagnostic logs</h2>
+    <p>
+      Local diagnostic logs stay on your device and are never uploaded automatically.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-no-collect">
+    <h2 id="h-no-collect">No accounts, analytics, tracking, or location</h2>
+    <p>
+      Moments has no user accounts, no analytics, no advertising, no crash reporting, no third-party tracking SDKs, no network uploads to Kyle Beck's servers, and no location or GPS access.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-email">
+    <h2 id="h-email">Support email</h2>
+    <p>
+      If you email <a href={`mailto:${contactEmail}`}>{contactEmail}</a>, including via the optional Send feedback draft in Settings, Kyle receives only what you choose to send.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-changes">
+    <h2 id="h-changes">Changes and contact</h2>
+    <p>
+      Policy updates will be posted on this page. Contact <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.
+    </p>
+    <p>
+      <a href="/moments/">Back to Moments: Field Sampler</a>
+    </p>
+  </section>
+</Base>
+
+<style>
+  h1 {
+    max-width: none;
+  }
+  .effective {
+    margin: 0.85rem 0 0;
+    color: var(--muted);
+  }
+  .block p {
+    max-width: 62ch;
+  }
+</style>

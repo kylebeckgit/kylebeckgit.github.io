@@ -2,45 +2,149 @@
 import Base from '../../layouts/Base.astro';
 
 const contactEmail = 'kyle@kyle-beck.com';
-const waitlistHref =
-  'mailto:kyle@kyle-beck.com?subject=Moments%20TestFlight%20waitlist&body=Hi%20Kyle%2C%0A%0AI%27d%20love%20to%20join%20the%20TestFlight%20beta%20for%20Moments%20when%20spots%20open%20up.';
+const description =
+  'Moments: Field Sampler is an iPhone and Apple Watch pocket field sampler by Kyle Beck. Record everyday sound, tap Sample, and play a 4-lane groove.';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Moments: Field Sampler',
+  operatingSystem: 'iOS 18.0, watchOS 11.0',
+  applicationCategory: 'MusicApplication',
+  description,
+  url: 'https://kyle-beck.com/moments/',
+  author: {
+    '@type': 'Person',
+    name: 'Kyle Beck',
+    url: 'https://kyle-beck.com',
+  },
+};
+
+const features = [
+  {
+    title: 'Rolling Listen buffer',
+    body: 'Keep 15, 30, or 60 seconds of recent sound on iPhone, or 15 seconds on Apple Watch. Lock Screen and Dynamic Island controls stay available while Listen is running.',
+  },
+  {
+    title: 'Automatic slicing and 4-lane grooves',
+    body: 'Moments slices a sample into Kick, Snare, Hat, and Tonal lanes. Built-in public-domain stock kits let you jam before you record anything of your own.',
+  },
+  {
+    title: '2D Sound Map',
+    body: 'Explore, audition, and swap slices by sonic character. You can also index a folder of your own samples.',
+  },
+  {
+    title: 'Step sequencer with P-Locks',
+    body: 'Lock parameters per step, set bar conditions, and shape groove feel on the sequencer.',
+  },
+  {
+    title: 'Stereo export',
+    body: 'Share audio loops, stems, kits, MIDI, and video clips through the share sheet.',
+  },
+  {
+    title: '100% on-device',
+    body: 'Audio processing stays on your iPhone and Apple Watch. There is no account, no analytics, and no tracking.',
+  },
+];
 ---
 <Base
-  title="Moments — Private TestFlight Beta"
+  title="Moments: Field Sampler"
   path="/moments/"
-  description="Moments is currently in private TestFlight testing. Email Kyle Beck to request early access."
-  robots="noindex, nofollow"
+  description={description}
+  jsonLd={jsonLd}
 >
-  <section class="m-stealth" aria-labelledby="h-moments">
-    <p class="eyebrow">Private TestFlight</p>
-    <h1 id="h-moments">Moments</h1>
+  <section class="m-hero" aria-labelledby="h-moments">
+    <p class="eyebrow">iPhone and Apple Watch app</p>
+    <h1 id="h-moments">Moments: Field Sampler</h1>
+    <p class="tagline">Every moment has a beat.</p>
     <p class="lede">
-      An upcoming app currently in quiet development and private testing. If you'd like to try it early on TestFlight, send a quick note and I'll follow up when spots open up.
+      Record everyday sound on iPhone or Apple Watch with a rolling Listen buffer, tap Sample to keep what you just heard, and let Moments auto-slice it into a playable 4-lane groove (Kick, Snare, Hat, Tonal).
     </p>
+  </section>
 
+  <section class="block" aria-labelledby="h-features">
+    <h2 id="h-features">Features</h2>
+    <div class="grid feature-grid">
+      {features.map((feature) => (
+        <article class="card">
+          <h3>{feature.title}</h3>
+          <p>{feature.body}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-requirements">
+    <h2 id="h-requirements">Requirements</h2>
+    <table class="spec">
+      <tbody>
+        <tr>
+          <th>iPhone</th>
+          <td>iOS 18.0 or later. The Apple Watch companion is bundled with the iPhone app.</td>
+        </tr>
+        <tr>
+          <th>Apple Watch</th>
+          <td>watchOS 11.0 or later for Watch capture.</td>
+        </tr>
+        <tr>
+          <th>Microphone</th>
+          <td>Microphone access is required for Listen recording.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="block" id="support" aria-labelledby="h-support">
+    <h2 id="h-support">Support</h2>
+    <p>
+      For help, bug reports, or questions, email
+      <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.
+    </p>
     <div class="email-box">
-      <span class="email-text" id="waitlist-email">{contactEmail}</span>
+      <span class="email-text" id="support-email">{contactEmail}</span>
       <div class="email-actions">
-        <a class="btn solid" href={waitlistHref}>Request TestFlight invite</a>
+        <a class="btn solid" href={`mailto:${contactEmail}`}>Send email</a>
         <button type="button" class="btn" id="copy-email-btn" data-copy-email={contactEmail}>Copy email</button>
       </div>
       <span class="copy-status" id="copy-email-status" role="status" aria-live="polite"></span>
     </div>
 
-    <p class="fine">More details will be shared closer to launch.</p>
+    <h3 class="faq-heading">Troubleshooting</h3>
+    <dl class="faq">
+      <dt>Listen cannot use the microphone</dt>
+      <dd>Open iOS Settings, find Moments, and turn Microphone on. Listen recording needs that permission.</dd>
+      <dt>Apple Watch companion is missing or not capturing</dt>
+      <dd>Install Moments on iPhone, then confirm the Watch app is installed and the Watch is paired in the Watch app. Watch capture needs watchOS 11.0 or later.</dd>
+      <dt>Saved files or optional iCloud Drive sync</dt>
+      <dd>Recordings, slices, and exports stay on the device and are available in the Files app. iCloud Drive folder sync is optional and off until you choose a folder in Settings.</dd>
+    </dl>
+
+    <p class="privacy-link">
+      Read the <a href="/moments/privacy/">Privacy policy</a>.
+    </p>
+    <p class="seller">Seller: Kyle Beck.</p>
   </section>
 </Base>
 
 <style>
-  .m-stealth {
-    max-width: 42rem;
+  .m-hero h1 {
+    max-width: none;
+  }
+  .tagline {
+    margin: 0.85rem 0 0;
+    font-family: var(--head);
+    font-stretch: var(--head-stretch);
+    font-weight: 600;
+    font-size: 1.25rem;
+  }
+  .feature-grid {
+    margin-top: 1.25rem;
   }
   .email-box {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: .75rem 1rem;
-    margin-top: 1.5rem;
+    margin-top: 1.25rem;
     padding: 1rem 1.25rem;
     background: var(--card);
     border: 1px solid var(--line);
@@ -79,10 +183,15 @@ const waitlistHref =
   .copy-status:empty {
     display: none;
   }
-  .fine {
+  .faq-heading {
+    margin-top: 2rem;
+  }
+  .privacy-link,
+  .seller {
     margin-top: 1.25rem;
+  }
+  .seller {
     color: var(--muted);
-    font-size: .92rem;
   }
 </style>
 
@@ -99,7 +208,7 @@ const waitlistHref =
         status.textContent = `Copied ${email} to clipboard.`;
       } catch {
         const range = document.createRange();
-        const el = document.getElementById('waitlist-email');
+        const el = document.getElementById('support-email');
         if (el) {
           range.selectNodeContents(el);
           const sel = window.getSelection();

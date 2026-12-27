@@ -71,7 +71,7 @@ test('built sitemap.xml includes /labs/style-room/, keeps the expected pages, an
   const { readFile } = await import('node:fs/promises');
   const xml = await readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
   assert.match(xml, /\/labs\/style-room\//);
-  for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/tools/modal-resonator-suite/', '/tools/', '/library/', '/tonverk/', '/contact/']) {
+  for (const p of ['/', '/packs/', '/packs/zebra3-themes-vol1/', '/packs/chordspeak-tonverk/', '/labs/', '/tools/modal-resonator-suite/', '/tools/', '/library/', '/tonverk/', '/contact/', '/moments/', '/moments/privacy/']) {
     assert.match(xml, new RegExp(`<url><loc>https://kyle-beck\\.com${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</loc><lastmod>\\d{4}-\\d{2}-\\d{2}</lastmod></url>`), p);
   }
 });
@@ -85,6 +85,28 @@ test('sitemap lists /about/ when it exists and is indexable, even though nothing
     await writeFile(path.join(root, 'about', 'index.html'), page({}));
     assert.deepEqual(await writeSitemap(root), ['https://kyle-beck.com/', 'https://kyle-beck.com/about/']);
     await writeFile(path.join(root, 'about', 'index.html'), page({ robots: 'noindex' }));
+    assert.deepEqual(await writeSitemap(root), ['https://kyle-beck.com/']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('sitemap lists unlisted Moments App Store pages when they exist and are indexable', async () => {
+  assert.ok(EXTRA_URLS.has('https://kyle-beck.com/moments/'));
+  assert.ok(EXTRA_URLS.has('https://kyle-beck.com/moments/privacy/'));
+  const root = await mkdtemp(path.join(tmpdir(), 'sitemap-moments-'));
+  try {
+    await mkdir(path.join(root, 'moments', 'privacy'), { recursive: true });
+    await writeFile(path.join(root, 'index.html'), page({}));
+    await writeFile(path.join(root, 'moments', 'index.html'), page({ links: ['/moments/privacy/'] }));
+    await writeFile(path.join(root, 'moments', 'privacy', 'index.html'), page({ links: ['/moments/'] }));
+    assert.deepEqual(await writeSitemap(root), [
+      'https://kyle-beck.com/',
+      'https://kyle-beck.com/moments/',
+      'https://kyle-beck.com/moments/privacy/',
+    ]);
+    await writeFile(path.join(root, 'moments', 'index.html'), page({ robots: 'noindex', links: ['/moments/privacy/'] }));
+    await writeFile(path.join(root, 'moments', 'privacy', 'index.html'), page({ robots: 'noindex', links: ['/moments/'] }));
     assert.deepEqual(await writeSitemap(root), ['https://kyle-beck.com/']);
   } finally {
     await rm(root, { recursive: true, force: true });
