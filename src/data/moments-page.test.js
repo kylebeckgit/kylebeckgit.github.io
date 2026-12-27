@@ -47,6 +47,11 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
   assert.match(text, /const facts = \[\s*'iPhone \+ Apple Watch',\s*\];/);
   assert.doesNotMatch(text, /class="eyebrow"/);
   assert.match(text, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(text, /Replay with sound/);
+  assert.match(text, /data-hero-handoff/);
+  assert.match(text, /prefers-reduced-motion: reduce/);
+  assert.match(text, /data-watch-wave/);
+  assert.match(text, /data-phone-grid/);
   const sourceShots = [...text.matchAll(/src: '\/moments\/screenshots\/([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(sourceShots.slice(-7), SHOTS);
   for (const title of ['Watch Listen', 'Watch Recent', 'Watch Settings']) {
@@ -94,6 +99,8 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
     assert.equal((showcase[0].match(/class="shot-callout"/g) || []).length, 7);
     assert.match(html, /watch-recent\.webp/);
     assert.match(html, /watch-settings\.webp/);
+    assert.match(html, /Replay with sound/);
+    assert.match(html, /data-hero-handoff/);
     assert.doesNotMatch(html, /moments\/audio\//);
     const facts = html.match(/<ul class="m-facts"[\s\S]*?<\/ul>/);
     assert.ok(facts, 'hero facts list is present');

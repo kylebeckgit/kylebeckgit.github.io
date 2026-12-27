@@ -167,8 +167,8 @@ const watchShots = [
         body: 'Watch recordings stay saved in this list.',
       },
       {
-        x: 50.0,
-        y: 53.7,
+        x: 59.24,
+        y: 47.86,
         title: 'Replay or delete',
         body: 'Replay or delete a saved Watch recording from Recent.',
       },
@@ -187,8 +187,8 @@ const watchShots = [
         body: 'Choose Ask or Moment after Listen stops.',
       },
       {
-        x: 46.21,
-        y: 63.81,
+        x: 49.76,
+        y: 61.87,
         title: 'Check-In Timer',
         body: 'Set the timer to 15m, 30m, 60m, or Off.',
       },
@@ -274,25 +274,67 @@ const concepts = [
         <a class="btn" href="#support">Support</a>
       </div>
     </div>
-    <div class="m-hero-devices">
-      <figure class="device watch">
-        <img
-          src="/moments/screenshots/watch-listen.webp"
-          alt="Moments on Apple Watch showing the Listen screen"
-          width="422"
-          height="514"
-          loading="eager"
-        >
-      </figure>
-      <figure class="device phone">
-        <img
-          src="/moments/screenshots/iphone-moment.webp"
-          alt="Moments on iPhone showing the waveform and 4-lane sequencer"
-          width="660"
-          height="1434"
-          loading="eager"
-        >
-      </figure>
+    <div class="m-hero-stage">
+      <div class="m-hero-devices" data-hero-handoff>
+        <figure class="device watch">
+          <div class="hero-screen">
+            <img
+              src="/moments/screenshots/watch-listen.webp"
+              alt="Moments on Apple Watch showing the Listen screen"
+              width="422"
+              height="514"
+              loading="eager"
+            >
+            <div
+              class="watch-wave"
+              data-watch-wave
+              style="left:3.79%;top:27.24%;width:92.89%;height:26.65%"
+              aria-hidden="true"
+            >
+              {Array.from({ length: 28 }, (_, i) => <span style={`--i:${i}`}></span>)}
+            </div>
+            <div
+              class="watch-listen-pulse"
+              data-watch-listen
+              style="left:3.79%;top:57.98%;width:92.18%;height:21.6%"
+              aria-hidden="true"
+            ></div>
+          </div>
+        </figure>
+        <figure class="device phone">
+          <div class="hero-screen">
+            <img
+              src="/moments/screenshots/iphone-moment.webp"
+              alt="Moments on iPhone showing the waveform and 4-lane sequencer"
+              width="660"
+              height="1434"
+              loading="eager"
+            >
+            <div
+              class="phone-grid"
+              data-phone-grid
+              style="left:3.48%;top:37.24%;width:92.58%;height:42.75%"
+              aria-hidden="true"
+            >
+              <div class="phone-playhead" data-phone-playhead></div>
+              {['kick', 'snare', 'hat', 'tonal'].map((lane) => (
+                <div class={`phone-lane lane-${lane}`}>
+                  {Array.from({ length: 16 }, (_, step) => (
+                    <span class="phone-step" data-lane={lane} data-step={step}></span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div
+              class="phone-play-glow"
+              data-phone-play
+              style="left:85.3%;top:82.85%;width:10.15%;height:4.67%"
+              aria-hidden="true"
+            ></div>
+          </div>
+        </figure>
+      </div>
+      <button type="button" class="hero-replay" data-hero-replay>Replay with sound</button>
     </div>
   </section>
 
@@ -547,6 +589,11 @@ const concepts = [
     gap: 0.7rem;
     margin-top: 1.2rem;
   }
+  .m-hero-stage {
+    display: grid;
+    justify-items: center;
+    gap: 0.55rem;
+  }
   .m-hero-devices {
     display: flex;
     justify-content: center;
@@ -554,6 +601,114 @@ const concepts = [
     gap: 0.85rem;
     min-height: 22rem;
     padding: 0.5rem 0 0.4rem;
+  }
+  .hero-screen {
+    position: relative;
+  }
+  .hero-replay {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.88rem;
+    padding: 0.2rem 0.35rem;
+    cursor: pointer;
+  }
+  .hero-replay:hover,
+  .hero-replay:focus-visible {
+    color: var(--fg);
+  }
+  .watch-wave,
+  .watch-listen-pulse,
+  .phone-grid,
+  .phone-play-glow {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .watch-wave {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1px;
+    padding: 0 4%;
+  }
+  .watch-wave span {
+    flex: 1;
+    height: 18%;
+    border-radius: 99px;
+    background: #f07a59;
+    transform-origin: center;
+  }
+  .m-hero-devices.is-listening .watch-wave {
+    opacity: 1;
+  }
+  .m-hero-devices.is-listening .watch-wave span {
+    animation: watch-ripple 0.7s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.045s);
+  }
+  .m-hero-devices.is-handoff .watch-listen-pulse {
+    opacity: 1;
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px rgba(240, 122, 89, 0.85);
+    animation: listen-pulse 0.45s ease-out 1;
+  }
+  .phone-grid {
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    gap: 18%;
+  }
+  .phone-lane {
+    display: grid;
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+    gap: 4%;
+    align-items: center;
+  }
+  .phone-step {
+    height: 72%;
+    border-radius: 999px;
+    background: transparent;
+  }
+  .phone-step.is-hit {
+    background: color-mix(in srgb, currentColor 55%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 70%, transparent);
+  }
+  .lane-kick { color: #c23a19; }
+  .lane-snare { color: #ba762a; }
+  .lane-hat { color: #45777f; }
+  .lane-tonal { color: #775882; }
+  .phone-playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(26, 25, 22, 0.55);
+    left: 0;
+    transform: translateX(-50%);
+  }
+  .m-hero-devices.is-playing .phone-grid,
+  .m-hero-devices.is-playing .phone-play-glow {
+    opacity: 1;
+  }
+  .phone-play-glow {
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(242, 237, 227, 0.9), 0 0 10px rgba(240, 122, 89, 0.55);
+  }
+  .m-hero-devices.is-settling .watch-wave,
+  .m-hero-devices.is-settling .watch-listen-pulse,
+  .m-hero-devices.is-settling .phone-grid,
+  .m-hero-devices.is-settling .phone-play-glow {
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  @keyframes watch-ripple {
+    0%, 100% { transform: scaleY(0.45); }
+    50% { transform: scaleY(1.7); }
+  }
+  @keyframes listen-pulse {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.035); }
+    100% { transform: scale(1); }
   }
   .device {
     margin: 0;
@@ -758,6 +913,9 @@ const concepts = [
       grid-template-columns: minmax(0, 1.02fr) minmax(18.5rem, 0.98fr);
       gap: 2.4rem;
     }
+    .m-hero-stage {
+      justify-items: end;
+    }
     .m-hero-devices {
       justify-content: flex-end;
       padding-right: 0.2rem;
@@ -772,6 +930,18 @@ const concepts = [
     }
     .m-inside {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .watch-wave,
+    .watch-listen-pulse,
+    .phone-grid,
+    .phone-play-glow,
+    .watch-wave span,
+    .watch-listen-pulse {
+      animation: none !important;
+      opacity: 0 !important;
+      transition: none !important;
     }
   }
   @media (max-width: 640px) {
@@ -830,6 +1000,140 @@ const concepts = [
 </style>
 
 <script>
+  const PATTERN = {
+    kick: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+    hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+    tonal: [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+  };
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const hero = document.querySelector('[data-hero-handoff]');
+  const replayBtn = document.querySelector('[data-hero-replay]');
+  let heroTimers = [];
+  let audioCtx = null;
+
+  const clearHeroTimers = () => {
+    heroTimers.forEach((id) => clearTimeout(id));
+    heroTimers = [];
+  };
+
+  const setHeroPhase = (phase) => {
+    if (!hero) return;
+    hero.classList.remove('is-listening', 'is-handoff', 'is-playing', 'is-settling');
+    if (phase) hero.classList.add(phase);
+    hero.dataset.phase = phase || 'rest';
+  };
+
+  const hitStep = (step) => {
+    if (!hero) return;
+    const playhead = hero.querySelector('[data-phone-playhead]');
+    if (playhead) playhead.style.left = `${((step + 0.5) / 16) * 100}%`;
+    hero.querySelectorAll('.phone-step').forEach((el) => {
+      const lane = el.dataset.lane;
+      const on = Number(el.dataset.step) === step && PATTERN[lane]?.[step];
+      el.classList.toggle('is-hit', Boolean(on));
+    });
+  };
+
+  const playVoice = (lane, when) => {
+    if (!audioCtx) return;
+    try {
+      const now = when ?? audioCtx.currentTime;
+      if (lane === 'kick') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      } else if (lane === 'tonal') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      } else {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const duration = lane === 'hat' ? 0.05 : 0.12;
+        osc.type = lane === 'hat' ? 'square' : 'triangle';
+        osc.frequency.setValueAtTime(lane === 'hat' ? 6200 : 1900, now);
+        osc.frequency.exponentialRampToValueAtTime(lane === 'hat' ? 2400 : 420, now + duration);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(lane === 'hat' ? 0.04 : 0.1, now + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+    } catch {
+      // Audio is optional; keep the visual sequence going if playback fails.
+    }
+  };
+
+  const playHeroSequence = async ({ withSound = false } = {}) => {
+    if (!hero) return;
+    clearHeroTimers();
+    if (reduceMotion.matches) {
+      setHeroPhase('rest');
+      if (replayBtn) replayBtn.textContent = 'Replay with sound';
+      if (!withSound) return;
+    }
+    if (withSound) {
+      try {
+        audioCtx = audioCtx || new AudioContext();
+        if (audioCtx.state !== 'running') await audioCtx.resume();
+      } catch {
+        audioCtx = null;
+      }
+    }
+    if (replayBtn) replayBtn.textContent = withSound ? 'Playing...' : 'Replay with sound';
+    if (!reduceMotion.matches) setHeroPhase('is-listening');
+    heroTimers.push(setTimeout(() => {
+      if (!reduceMotion.matches) setHeroPhase('is-handoff');
+    }, 2000));
+    heroTimers.push(setTimeout(() => {
+      if (!reduceMotion.matches) setHeroPhase('is-playing');
+      const stepMs = 2200 / 16;
+      for (let step = 0; step < 16; step += 1) {
+        heroTimers.push(setTimeout(() => {
+          if (!reduceMotion.matches) hitStep(step);
+          if (withSound && audioCtx) {
+            const when = audioCtx.currentTime;
+            for (const lane of Object.keys(PATTERN)) {
+              if (PATTERN[lane][step]) playVoice(lane, when);
+            }
+          }
+        }, step * stepMs));
+      }
+    }, 2200));
+    heroTimers.push(setTimeout(() => {
+      if (!reduceMotion.matches) setHeroPhase('is-settling');
+    }, 4400));
+    heroTimers.push(setTimeout(() => {
+      setHeroPhase('rest');
+      hero?.querySelectorAll('.phone-step').forEach((el) => el.classList.remove('is-hit'));
+      if (replayBtn) replayBtn.textContent = 'Replay with sound';
+    }, 4800));
+  };
+
+  if (hero) {
+    setHeroPhase('rest');
+    if (!reduceMotion.matches) playHeroSequence({ withSound: false });
+    replayBtn?.addEventListener('click', () => {
+      playHeroSequence({ withSound: true });
+    });
+  }
+
   const showHotspot = (card, hotspot) => {
     const title = card.querySelector('[data-callout-title]');
     const body = card.querySelector('[data-callout-body]');
