@@ -45,6 +45,8 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
   assert.match(text, /100% on-device privacy/);
   assert.match(text, /\$4\.99 launch sale/);
   assert.match(text, /const facts = \[\s*'iPhone \+ Apple Watch',\s*\];/);
+  assert.doesNotMatch(text, /class="eyebrow"/);
+  assert.match(text, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   const sourceShots = [...text.matchAll(/src: '\/moments\/screenshots\/([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(sourceShots.slice(-7), SHOTS);
   for (const title of ['Watch Listen', 'Watch Recent', 'Watch Settings']) {
