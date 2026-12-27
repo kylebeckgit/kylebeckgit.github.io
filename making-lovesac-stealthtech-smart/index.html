@@ -3,7 +3,8 @@
   var stored=null;
   try{stored=localStorage.getItem('theme')}catch(e){}
   if(stored==='light'||stored==='dark')document.documentElement.setAttribute('data-theme',stored);
-  var dark=stored==='dark'||(stored!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var zebra=location.pathname.indexOf('/design-zebra-theme')===0;
+  var dark=!zebra&&(stored==='dark'||(stored!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches));
   var meta=document.querySelector('meta[name="theme-color"]');
   if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
 })();
@@ -219,14 +220,17 @@
     try{var v=localStorage.getItem(KEY);return v==='light'||v==='dark'?v:null}catch(e){return null}
   }
   function resolved(){
-    var s=stored();
-    if(s)return s;
     var attr=root.getAttribute('data-theme');
     if(attr==='light'||attr==='dark')return attr;
+    var s=stored();
+    if(s)return s;
     return mq.matches?'dark':'light';
   }
+  function pageTheme(theme){
+    return document.querySelector('.zebra-theme')?'light':theme;
+  }
   function applyChrome(theme){
-    var dark=theme==='dark';
+    var dark=pageTheme(theme)==='dark';
     var label=dark?'Switch to light theme':'Switch to dark theme';
     if(btn){
       btn.setAttribute('aria-pressed',dark?'true':'false');
@@ -244,7 +248,7 @@
   applyChrome(resolved());
   if(btn)btn.addEventListener('click',function(){setTheme(resolved()==='dark'?'light':'dark',true)});
   function onScheme(){
-    if(stored())return;
+    if(stored()||root.getAttribute('data-theme'))return;
     applyChrome(mq.matches?'dark':'light');
     window.dispatchEvent(new Event('themechange'));
   }
