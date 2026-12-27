@@ -229,7 +229,7 @@ const seqLanes = [
     overflow: hidden;
   }
   @media (prefers-color-scheme: dark) {
-    .mp-shell {
+    :global(:root:not([data-theme="light"])) .mp-shell {
       --role-kick: #F07B59;
       --role-snare: #E2A453;
       --role-hat: #73B2BD;
@@ -237,6 +237,22 @@ const seqLanes = [
       --role-tonal: #B38FC2;
       --role-texture: #85B391;
     }
+  }
+  :global(:root[data-theme="dark"]) .mp-shell {
+    --role-kick: #F07B59;
+    --role-snare: #E2A453;
+    --role-hat: #73B2BD;
+    --role-perc: #A8B568;
+    --role-tonal: #B38FC2;
+    --role-texture: #85B391;
+  }
+  :global(:root[data-theme="light"]) .mp-shell {
+    --role-kick: #C13816;
+    --role-snare: #B87325;
+    --role-hat: #3A6F78;
+    --role-perc: #6E7838;
+    --role-tonal: #6F4E7C;
+    --role-texture: #4E7358;
   }
   .mp-header {
     display: flex;

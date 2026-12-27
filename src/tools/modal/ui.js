@@ -591,6 +591,7 @@ export function mount(root) {
   const onScheme = () => draw(canvas, state.partials, state);
   if (typeof scheme.addEventListener === 'function') scheme.addEventListener('change', onScheme);
   else scheme.addListener(onScheme);
+  window.addEventListener('themechange', onScheme);
 }
 
 function canvasPoint(canvas, event) {

@@ -1595,6 +1595,7 @@ export function mount(root) {
   };
   if (typeof scheme.addEventListener === 'function') scheme.addEventListener('change', onScheme);
   else scheme.addListener(onScheme);
+  window.addEventListener('themechange', onScheme);
 
   function setShareStatus(text) {
     const el = root.querySelector('[data-share-status]');
