@@ -1,5 +1,14 @@
 import { AUDIO_PATHS, LANE_META, LANES } from './engine.js';
 
+function preparePlaybackSession() {
+  try {
+    const session = globalThis.navigator?.audioSession;
+    if (session && typeof session === 'object' && 'type' in session) session.type = 'playback';
+  } catch {
+    // Safari ignores this on browsers without the audio session API.
+  }
+}
+
 function apiName(codes) {
   return String.fromCharCode(...codes);
 }
@@ -13,7 +22,6 @@ export function createAudioEngine() {
   const clips = {};
   let loading = null;
   let ready = false;
-  let failed = false;
 
   function context() {
     if (!ctx) {
@@ -25,14 +33,14 @@ export function createAudioEngine() {
   }
 
   async function unlock() {
+    preparePlaybackSession();
     const audio = context();
-    if (audio.state === 'suspended') await audio.resume();
+    if (audio.state !== 'running') await audio.resume();
     return audio;
   }
 
   async function load() {
     if (ready) return true;
-    if (failed) return false;
     if (loading) return loading;
     loading = (async () => {
       try {
@@ -46,7 +54,7 @@ export function createAudioEngine() {
         ready = true;
         return true;
       } catch {
-        failed = true;
+        loading = null;
         return false;
       }
     })();
@@ -78,7 +86,7 @@ export function createAudioEngine() {
     load,
     playLane,
     isReady: () => ready,
-    isFailed: () => failed,
+    isFailed: () => !ready && !loading,
     paths: AUDIO_PATHS,
   };
 }

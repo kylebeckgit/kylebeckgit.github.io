@@ -15,6 +15,7 @@ import {
   mapDotToVoice,
   neighborDots,
   randomizePattern,
+  resyncTransport,
   selectDot,
   setBpm,
   stepIntervalMs,
@@ -144,7 +145,11 @@ export function mountWalkthrough(root = document.querySelector('[data-moments-wa
   function tick() {
     const interval = stepIntervalMs(state.bpm) / 1000;
     const audioReady = audio.isReady();
-    while (nextStepAt <= (performance.now() / 1000) + 0.12) {
+    const now = performance.now() / 1000;
+    const synced = resyncTransport(state.step, nextStepAt, now, interval);
+    state.step = synced.step;
+    nextStepAt = synced.nextStepAt;
+    while (nextStepAt <= now + 0.12) {
       const step = state.step;
       state.playhead = step;
       if (audioReady) {
