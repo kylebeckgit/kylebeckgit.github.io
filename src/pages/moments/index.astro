@@ -1,17 +1,32 @@
 ---
 import Base from '../../layouts/Base.astro';
+import {
+  LANES,
+  LANE_META,
+  PRESET_LIST,
+  SLICE_MARKERS,
+  SOUND_MAP_DOTS,
+  STEP_COUNT,
+  WAVEFORM_BARS,
+  createState,
+} from '../../tools/moments-walkthrough/engine.js';
 
 const contactEmail = 'kyle@kyle-beck.com';
 const description =
-  'Moments: Field Sampler is an iPhone and Apple Watch pocket field sampler by Kyle Beck. Record everyday sound, tap Sample, and play a 4-lane groove.';
+  'Moments is an iPhone and Apple Watch pocket field sampler. Keep Listen running, tap Moment, and play a 4-lane groove from everyday sound.';
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
-  name: 'Moments: Field Sampler',
+  name: 'Moments',
   operatingSystem: 'iOS 18.0, watchOS 11.0',
   applicationCategory: 'MusicApplication',
   description,
   url: 'https://kyle-beck.com/moments/',
+  offers: {
+    '@type': 'Offer',
+    price: '4.99',
+    priceCurrency: 'USD',
+  },
   author: {
     '@type': 'Person',
     name: 'Kyle Beck',
@@ -19,78 +34,302 @@ const jsonLd = {
   },
 };
 
-const features = [
+const initial = createState();
+const facts = [
+  'iPhone + Apple Watch',
+  '13 built-in kits',
+  '100% on-device',
+  '$4.99 launch · $9.99 one-time · No subscription',
+];
+const shots = [
   {
-    title: 'Rolling Listen buffer',
-    body: 'Keep 15, 30, or 60 seconds of recent sound on iPhone, or 15 seconds on Apple Watch. Lock Screen and Dynamic Island controls stay available while Listen is running.',
+    src: '/moments/screenshots/iphone-moment.webp',
+    width: 660,
+    height: 1434,
+    title: 'Moment',
+    caption: 'Waveform slicing and 4-lane step sequencer.',
+    kind: 'phone',
   },
   {
-    title: 'Automatic slicing and 4-lane grooves',
-    body: 'Moments slices a sample into Kick, Snare, Hat, and Tonal lanes. Built-in public-domain stock kits let you jam before you record anything of your own.',
+    src: '/moments/screenshots/iphone-sound-map.webp',
+    width: 660,
+    height: 1434,
+    title: 'Sound Map',
+    caption: 'Browse every slice by tone and brightness with constellation neighbors.',
+    kind: 'phone',
   },
   {
-    title: '2D Sound Map',
-    body: 'Explore, audition, and swap slices by sonic character. You can also index a folder of your own samples.',
+    src: '/moments/screenshots/iphone-listen.webp',
+    width: 660,
+    height: 1434,
+    title: 'Listen',
+    caption: 'Continuously records the last 15 seconds of room audio on iPhone.',
+    kind: 'phone',
   },
   {
-    title: 'Step sequencer with P-Locks',
-    body: 'Lock parameters per step, set bar conditions, and shape groove feel on the sequencer.',
+    src: '/moments/screenshots/iphone-library.webp',
+    width: 660,
+    height: 1434,
+    title: 'Library',
+    caption: '13 built-in real-world CC0 kits ready to play and save.',
+    kind: 'phone',
   },
   {
-    title: 'Stereo export',
-    body: 'Share audio loops, stems, kits, MIDI, and video clips through the share sheet.',
+    src: '/moments/screenshots/watch-listen.webp',
+    width: 422,
+    height: 514,
+    title: 'Apple Watch',
+    caption: 'Trigger Listen from your wrist without pulling out your phone.',
+    kind: 'watch',
+  },
+];
+const details = [
+  {
+    title: '13 real-world CC0 kits',
+    body: 'Desk & Keys, Pocket & Steps, Kitchen Counter, and 10 more kits are ready out of the box.',
   },
   {
-    title: '100% on-device',
-    body: 'Audio processing stays on your iPhone and Apple Watch. There is no account, no analytics, and no tracking.',
+    title: 'WAV loops and stems',
+    body: 'Export WAV loops or stems to Files, or turn on optional iCloud Drive sync.',
+  },
+  {
+    title: '100% on-device privacy',
+    body: 'No account, no analytics, no tracking. Audio stays on your iPhone and Apple Watch.',
+  },
+  {
+    title: 'One-time purchase',
+    body: '$4.99 launch sale, regularly $9.99. No subscription.',
   },
 ];
 ---
 <Base
-  title="Moments: Field Sampler"
+  title="Moments"
   path="/moments/"
   description={description}
   jsonLd={jsonLd}
+  ogImage="https://kyle-beck.com/moments/moments-icon.png"
+  ogImageAlt="Moments app icon"
 >
   <section class="m-hero" aria-labelledby="h-moments">
-    <p class="eyebrow">iPhone and Apple Watch app</p>
-    <h1 id="h-moments">Moments: Field Sampler</h1>
-    <p class="tagline">Every moment has a beat.</p>
-    <p class="lede">
-      Record everyday sound on iPhone or Apple Watch with a rolling Listen buffer, tap Sample to keep what you just heard, and let Moments auto-slice it into a playable 4-lane groove (Kick, Snare, Hat, Tonal).
-    </p>
+    <div class="m-hero-copy">
+      <div class="m-brand">
+        <img
+          class="m-icon"
+          src="/moments/moments-icon.png"
+          alt="Moments app icon"
+          width="1024"
+          height="1024"
+          loading="eager"
+        >
+        <div>
+          <p class="eyebrow">iPhone + Apple Watch</p>
+          <h1 id="h-moments">Moments</h1>
+        </div>
+      </div>
+      <p class="tagline">Every moment has a beat.</p>
+      <p class="lede">
+        Keep Listen running to continuously record the last 15 seconds of room audio. Tap Moment when something interesting happens, and Moments slices the recording into Kick, Snare, Hat, and Tonal.
+      </p>
+      <ul class="m-facts">
+        {facts.map((fact) => <li>{fact}</li>)}
+      </ul>
+      <p class="m-store">Coming soon to the App Store for iPhone and Apple Watch. Requires iOS 18 or later and watchOS 11 or later.</p>
+      <div class="m-actions">
+        <a class="btn solid" href="#walkthrough">Try the interactive walkthrough</a>
+        <a class="btn" href="#support">Support</a>
+      </div>
+    </div>
+    <div class="m-hero-devices">
+      <figure class="device phone">
+        <img
+          src="/moments/screenshots/iphone-moment.webp"
+          alt="Moments on iPhone showing the waveform and 4-lane sequencer"
+          width="660"
+          height="1434"
+          loading="eager"
+        >
+      </figure>
+      <figure class="device watch">
+        <img
+          src="/moments/screenshots/watch-listen.webp"
+          alt="Moments on Apple Watch showing the Listen screen"
+          width="422"
+          height="514"
+          loading="eager"
+        >
+      </figure>
+    </div>
   </section>
 
-  <section class="block" aria-labelledby="h-features">
-    <h2 id="h-features">Features</h2>
-    <div class="grid feature-grid">
-      {features.map((feature) => (
-        <article class="card">
-          <h3>{feature.title}</h3>
-          <p>{feature.body}</p>
-        </article>
+  <section class="block" id="walkthrough" aria-labelledby="h-walkthrough">
+    <h2 id="h-walkthrough">Interactive walkthrough</h2>
+    <p class="note">Catch a Moment, play the 4-lane groove, then browse the Sound Map. These four sounds come from the built-in CC0 kits.</p>
+
+    <div class="mw" data-moments-walkthrough data-kick="/moments/audio/kick.mp3" data-snare="/moments/audio/snare.mp3" data-hat="/moments/audio/hat.mp3" data-tonal="/moments/audio/tonal.mp3">
+      <div class="mw-tabs" role="tablist" aria-label="Walkthrough steps">
+        <button type="button" class="mw-tab is-active" role="tab" aria-selected="true" data-step-tab="listen">1. Listen and catch a Moment</button>
+        <button type="button" class="mw-tab" role="tab" aria-selected="false" data-step-tab="groove">2. Play and edit the groove</button>
+        <button type="button" class="mw-tab" role="tab" aria-selected="false" data-step-tab="map">3. Explore the Sound Map</button>
+      </div>
+      <p class="mw-status" data-audio-status role="status">Tap Moment, Play, or a Sound Map dot to start sound.</p>
+
+      <div class="mw-panel" data-step-panel="listen">
+        <div class="mw-panel-head">
+          <h3>Listen and catch a Moment</h3>
+          <p>The bar keeps the last 15 seconds of room audio. Tap Moment to freeze it and drop Kick, Snare, Hat, and Tonal onto the recording.</p>
+        </div>
+        <button type="button" class="mw-moment" data-tap-moment>Tap Moment</button>
+        <div class="mw-wave" data-wave>
+          <div class="mw-wave-meta">
+            <span>0:00</span>
+            <span>Last 15 seconds</span>
+            <span>0:15</span>
+          </div>
+          <div class="mw-bars" data-wave-bars aria-hidden="true">
+            {WAVEFORM_BARS.map((height) => <span style={`height:${height}%`}></span>)}
+          </div>
+          {SLICE_MARKERS.map((marker) => (
+            <button
+              type="button"
+              class={`mw-slice lane-${marker.lane}`}
+              style={`left:${marker.at * 100}%`}
+              data-slice={marker.lane}
+              hidden
+              aria-label={`Play ${LANE_META[marker.lane].sound}`}
+            >
+              <span>{LANE_META[marker.lane].label}</span>
+            </button>
+          ))}
+        </div>
+        <ul class="mw-slice-legend">
+          {LANES.map((lane) => (
+            <li>
+              <span class={`dot lane-${lane}`}></span>
+              {LANE_META[lane].sound} · {LANE_META[lane].kit}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="mw-panel" data-step-panel="groove">
+        <div class="mw-panel-head">
+          <h3>Play and edit the 4-lane groove</h3>
+          <p>Desk Groove is loaded with the four real-world sounds. Tap a step to turn it on or off. Use M and S to mute or solo a lane.</p>
+        </div>
+        <div class="mw-transport">
+          <button type="button" class="mw-play" data-seq-play>Play</button>
+          <div class="mw-bpm">
+            <button type="button" class="mw-mini" data-bpm-down aria-label="Slower">-</button>
+            <label>
+              <span class="visually-hidden">Tempo</span>
+              <input data-bpm type="range" min="85" max="140" value={initial.bpm}>
+            </label>
+            <button type="button" class="mw-mini" data-bpm-up aria-label="Faster">+</button>
+            <span data-bpm-value>{initial.bpm} BPM</span>
+          </div>
+        </div>
+        <div class="mw-presets">
+          {PRESET_LIST.map((preset) => (
+            <button type="button" class:list={['mw-chip', { 'is-active': preset.id === initial.presetId }]} data-preset={preset.id}>{preset.name}</button>
+          ))}
+          <button type="button" class="mw-chip" data-randomize>Randomize</button>
+          <button type="button" class="mw-chip" data-clear>Clear</button>
+        </div>
+        <div class="mw-seq">
+          {LANES.map((lane) => (
+            <div class={`mw-lane lane-${lane}`} data-lane={lane}>
+              <div class="mw-lane-head">
+                <button type="button" class="mw-lane-name" data-audition-lane={lane}>
+                  <span class={`dot lane-${lane}`}></span>
+                  {LANE_META[lane].label}
+                </button>
+                <div class="mw-ms">
+                  <button type="button" data-mute aria-pressed="false" aria-label={`Mute ${LANE_META[lane].label}`}>M</button>
+                  <button type="button" data-solo aria-pressed="false" aria-label={`Solo ${LANE_META[lane].label}`}>S</button>
+                </div>
+              </div>
+              <div class="mw-steps">
+                {Array.from({ length: STEP_COUNT }, (_, step) => (
+                  <button
+                    type="button"
+                    class:list={['mw-step', { 'is-on': initial.pattern[lane][step] }]}
+                    data-step={step}
+                    aria-pressed={initial.pattern[lane][step] ? 'true' : 'false'}
+                    aria-label={`${LANE_META[lane].label} step ${step + 1}`}
+                  ></button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="mw-panel" data-step-panel="map">
+        <div class="mw-panel-head">
+          <h3>Explore the 2D Sound Map</h3>
+          <p>Each dot is a kit sound. Dark and low sit to the left, bright and high to the right, and longer tones rise toward the top.</p>
+        </div>
+        <div class="mw-map">
+          <p class="mw-map-top">Tonal / sustained</p>
+          <div class="mw-map-stage">
+            <svg class="mw-map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-constellation></svg>
+            {SOUND_MAP_DOTS.map((dot) => (
+              <button
+                type="button"
+                class:list={['mw-dot', `lane-${dot.lane}`, { 'is-selected': dot.id === initial.selectedDotId }]}
+                style={`left:${dot.x}%;top:${dot.y}%`}
+                data-map-dot={dot.id}
+                aria-pressed={dot.id === initial.selectedDotId ? 'true' : 'false'}
+                aria-label={`${LANE_META[dot.lane].label} from ${dot.kit}: ${dot.sound}`}
+              ></button>
+            ))}
+          </div>
+          <div class="mw-map-foot">
+            <span>Dark / low</span>
+            <span>Bright / high</span>
+          </div>
+        </div>
+        <div class="mw-map-bar">
+          <p class="mw-pill" data-map-pill>Snare · Pocket & Steps</p>
+          <button type="button" class="mw-use" data-use-groove>Use in Groove</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="screens" aria-labelledby="h-screens">
+    <h2 id="h-screens">The app</h2>
+    <div class="m-shots">
+      {shots.map((shot) => (
+        <figure class:list={['m-shot', shot.kind]}>
+          <div class="device">
+            <img
+              src={shot.src}
+              alt={`${shot.title} screen in Moments`}
+              width={shot.width}
+              height={shot.height}
+              loading="lazy"
+            >
+          </div>
+          <figcaption>
+            <strong>{shot.title}</strong>
+            <span>{shot.caption}</span>
+          </figcaption>
+        </figure>
       ))}
     </div>
   </section>
 
-  <section class="block" aria-labelledby="h-requirements">
-    <h2 id="h-requirements">Requirements</h2>
-    <table class="spec">
-      <tbody>
-        <tr>
-          <th>iPhone</th>
-          <td>iOS 18.0 or later. The Apple Watch companion is bundled with the iPhone app.</td>
-        </tr>
-        <tr>
-          <th>Apple Watch</th>
-          <td>watchOS 11.0 or later for Watch capture.</td>
-        </tr>
-        <tr>
-          <th>Microphone</th>
-          <td>Microphone access is required for Listen recording.</td>
-        </tr>
-      </tbody>
-    </table>
+  <section class="block" id="inside" aria-labelledby="h-inside">
+    <h2 id="h-inside">What's inside</h2>
+    <div class="grid m-inside">
+      {details.map((item) => (
+        <article class="card">
+          <h3>{item.title}</h3>
+          <p>{item.body}</p>
+        </article>
+      ))}
+    </div>
   </section>
 
   <section class="block" id="support" aria-labelledby="h-support">
@@ -107,7 +346,6 @@ const features = [
       </div>
       <span class="copy-status" id="copy-email-status" role="status" aria-live="polite"></span>
     </div>
-
     <p class="privacy-link">
       Read the <a href="/moments/privacy/">Privacy policy</a>.
     </p>
@@ -115,18 +353,489 @@ const features = [
 </Base>
 
 <style>
+  .m-hero {
+    display: grid;
+    gap: 2rem;
+    margin-top: 0;
+    align-items: center;
+  }
+  .m-brand {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .m-icon {
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 22%;
+    border: 1px solid var(--line);
+    box-shadow: 0 10px 24px rgba(26, 25, 22, 0.12);
+    background: #f2ede3;
+  }
   .m-hero h1 {
     max-width: none;
+    margin: 0;
   }
   .tagline {
-    margin: 0.85rem 0 0;
+    margin: 0.9rem 0 0;
     font-family: var(--head);
     font-stretch: var(--head-stretch);
     font-weight: 600;
-    font-size: 1.25rem;
+    font-size: 1.3rem;
   }
-  .feature-grid {
+  .m-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    list-style: none;
+    padding: 0;
+    margin: 1.15rem 0 0;
+  }
+  .m-facts li {
+    border: 1px solid var(--line);
+    background: var(--card);
+    border-radius: 999px;
+    padding: 0.28rem 0.75rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .m-store {
+    margin: 0.9rem 0 0;
+    color: var(--muted);
+    max-width: 42ch;
+  }
+  .m-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    margin-top: 1.2rem;
+  }
+  .m-hero-devices {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    min-height: 22rem;
+    padding: 0.5rem 1.5rem 1.25rem 0;
+  }
+  .device {
+    margin: 0;
+    background: #1c1b19;
+    border: 1px solid #2c2a26;
+    box-shadow: 0 18px 40px rgba(26, 25, 22, 0.18);
+  }
+  .device img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .device.phone,
+  .m-shot.phone .device {
+    width: min(100%, 17.5rem);
+    border-radius: 1.7rem;
+    padding: 0.42rem;
+  }
+  .device.phone img,
+  .m-shot.phone .device img {
+    border-radius: 1.35rem;
+  }
+  .device.watch {
+    position: absolute;
+    right: 0;
+    bottom: 0.4rem;
+    width: 7.4rem;
+    border-radius: 1.35rem;
+    padding: 0.28rem;
+  }
+  .device.watch img {
+    border-radius: 1.1rem;
+  }
+  .note {
+    color: var(--muted);
+    max-width: 58ch;
+  }
+  .mw {
     margin-top: 1.25rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 1rem;
+  }
+  .mw-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .mw-tab,
+  .mw-chip,
+  .mw-mini,
+  .mw-lane-name,
+  .mw-ms button,
+  .mw-play,
+  .mw-moment,
+  .mw-use {
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .mw-tab {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    min-height: 44px;
+    padding: 0.4rem 0.85rem;
+  }
+  .mw-tab.is-active {
+    background: var(--fg);
+    border-color: var(--fg);
+    color: var(--bg);
+  }
+  .mw-status {
+    margin: 0.85rem 0 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+  .mw-panel {
+    margin-top: 1.25rem;
+    padding-top: 1.15rem;
+    border-top: 1px solid var(--line);
+  }
+  .mw-panel-head h3 {
+    margin-bottom: 0.3rem;
+  }
+  .mw-panel-head p {
+    margin: 0;
+    color: var(--muted);
+  }
+  .mw-moment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 1rem 0;
+    min-height: 48px;
+    padding: 0.7rem 1.4rem;
+    border: 0;
+    border-radius: 999px;
+    background: #c13816;
+    color: #fff;
+    font-weight: 650;
+    font-size: 1.05rem;
+  }
+  .mw-wave {
+    position: relative;
+    background: color-mix(in srgb, var(--bg) 70%, var(--card));
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 0.8rem 0.7rem 1.85rem;
+    overflow: hidden;
+  }
+  .mw-wave-meta {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.82rem;
+    margin-bottom: 0.45rem;
+  }
+  .mw-bars {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 5.5rem;
+  }
+  .mw-bars span {
+    flex: 1;
+    min-width: 2px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--fg) 28%, transparent);
+    transform-origin: center;
+    animation: mw-pulse 1.6s ease-in-out infinite;
+  }
+  .mw-bars span:nth-child(3n) { animation-delay: 0.12s; }
+  .mw-bars span:nth-child(3n+1) { animation-delay: 0.28s; }
+  .mw-wave.is-caught .mw-bars span {
+    animation: none;
+    background: color-mix(in srgb, var(--fg) 42%, transparent);
+  }
+  @keyframes mw-pulse {
+    0%, 100% { transform: scaleY(0.72); }
+    50% { transform: scaleY(1); }
+  }
+  .mw-slice {
+    position: absolute;
+    top: 1.85rem;
+    bottom: 1.35rem;
+    width: 2px;
+    border: 0;
+    padding: 0;
+    background: currentColor;
+    transform: translateX(-50%);
+  }
+  .mw-slice span {
+    position: absolute;
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    transform: translate(-50%, 1.15rem);
+    font-size: 0.72rem;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .mw-slice-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 1rem;
+    list-style: none;
+    padding: 0;
+    margin: 0.85rem 0 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .mw-slice-legend li,
+  .mw-lane-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .lane-kick { color: #c23a19; }
+  .lane-snare { color: #ba762a; }
+  .lane-hat { color: #45777f; }
+  .lane-tonal { color: #775882; }
+  .dot.lane-kick, .mw-step.lane-kick, .mw-lane.lane-kick .mw-step.is-on { background: #c44323; }
+  .dot.lane-snare, .mw-lane.lane-snare .mw-step.is-on { background: #bc7b31; }
+  .dot.lane-hat, .mw-lane.lane-hat .mw-step.is-on { background: #46777f; }
+  .dot.lane-tonal, .mw-lane.lane-tonal .mw-step.is-on { background: #6f4e7c; }
+  .mw-transport {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 1rem;
+    margin-top: 1rem;
+  }
+  .mw-play {
+    min-width: 5.5rem;
+    min-height: 44px;
+    border: 0;
+    border-radius: 999px;
+    background: #1a1916;
+    color: #f2ede3;
+    font-weight: 650;
+  }
+  .mw-bpm {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--muted);
+  }
+  .mw-bpm input {
+    width: 8.5rem;
+  }
+  .mw-mini {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .mw-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0.9rem 0 1rem;
+  }
+  .mw-chip {
+    min-height: 40px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+    padding: 0.3rem 0.8rem;
+  }
+  .mw-chip.is-active {
+    border-color: var(--fg);
+  }
+  .mw-seq {
+    display: grid;
+    gap: 0.9rem;
+  }
+  .mw-lane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.4rem;
+  }
+  .mw-lane-name {
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font-weight: 650;
+    min-height: 44px;
+    padding: 0;
+  }
+  .mw-ms {
+    display: flex;
+    gap: 0.35rem;
+  }
+  .mw-ms button {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .mw-ms button[aria-pressed="true"] {
+    background: var(--fg);
+    color: var(--bg);
+    border-color: var(--fg);
+  }
+  .mw-steps {
+    display: grid;
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+    gap: 0.28rem;
+  }
+  .mw-step {
+    height: 2.7rem;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fg) 8%, var(--card));
+    box-shadow: inset 0 0 0 1px var(--line);
+    padding: 0;
+  }
+  .mw-step.is-playhead {
+    outline: 2px solid var(--fg);
+    outline-offset: 1px;
+  }
+  .mw-lane.is-muted {
+    opacity: 0.55;
+  }
+  .mw-map {
+    margin-top: 1rem;
+    background: #fbf8f2;
+    color: #1a1916;
+    border: 1px solid #d8d0c1;
+    border-radius: 16px;
+    padding: 0.85rem 0.8rem 0.7rem;
+  }
+  .mw-map-top,
+  .mw-map-foot {
+    margin: 0;
+    color: #6a655c;
+    font-size: 0.82rem;
+  }
+  .mw-map-top {
+    text-align: center;
+    margin-bottom: 0.4rem;
+  }
+  .mw-map-stage {
+    position: relative;
+    height: min(68vw, 26rem);
+    background-image:
+      linear-gradient(to right, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%),
+      linear-gradient(to bottom, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%);
+    border: 1px dashed #d8d0c1;
+    border-radius: 10px;
+  }
+  .mw-map-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .mw-map-lines :global(line) {
+    stroke: #1a1916;
+    stroke-width: 1.4;
+    vector-effect: non-scaling-stroke;
+  }
+  .mw-dot {
+    position: absolute;
+    width: 0.72rem;
+    height: 0.72rem;
+    border: 0;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    padding: 0;
+    opacity: 0.82;
+  }
+  .mw-dot.lane-kick { background: #e08a78; }
+  .mw-dot.lane-snare { background: #e0b57a; }
+  .mw-dot.lane-hat { background: #8fb4b8; }
+  .mw-dot.lane-tonal { background: #c3a8cc; }
+  .mw-dot.is-selected {
+    width: 1.05rem;
+    height: 1.05rem;
+    opacity: 1;
+    box-shadow: 0 0 0 3px #fbf8f2, 0 0 0 5px #1a1916;
+  }
+  .mw-map-foot {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.45rem;
+  }
+  .mw-map-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7rem;
+    margin-top: 0.85rem;
+  }
+  .mw-pill {
+    margin: 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.45rem 0.85rem;
+    font-weight: 650;
+  }
+  .mw-use {
+    min-height: 44px;
+    border: 0;
+    border-radius: 999px;
+    background: #1a1916;
+    color: #f2ede3;
+    padding: 0.45rem 0.95rem;
+    font-weight: 650;
+  }
+  .m-shots {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+    margin-top: 1.2rem;
+  }
+  .m-shot {
+    margin: 0;
+  }
+  .m-shot .device {
+    width: 100%;
+  }
+  .m-shot.watch .device {
+    width: min(100%, 11rem);
+    margin: 0 auto;
+    border-radius: 1.4rem;
+    padding: 0.32rem;
+  }
+  .m-shot.watch .device img {
+    border-radius: 1.1rem;
+  }
+  .m-shot figcaption {
+    display: grid;
+    gap: 0.2rem;
+    margin-top: 0.7rem;
+  }
+  .m-shot figcaption span {
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+  .m-inside {
+    margin-top: 1.2rem;
   }
   .email-box {
     display: flex;
@@ -175,9 +884,76 @@ const features = [
   .privacy-link {
     margin-top: 1.25rem;
   }
+  @media (min-width: 860px) {
+    .m-hero {
+      grid-template-columns: minmax(0, 1.05fr) minmax(16rem, 0.95fr);
+      gap: 2.5rem;
+    }
+    .mw {
+      padding: 1.25rem 1.35rem 1.4rem;
+    }
+  }
+  @media (max-width: 640px) {
+    .m-hero-devices {
+      min-height: 0;
+      padding-right: 2.4rem;
+    }
+    .device.phone {
+      width: min(100%, 15.5rem);
+    }
+    .mw-steps {
+      gap: 0.16rem;
+    }
+    .mw-step {
+      height: 2.15rem;
+    }
+    .mw-slice span {
+      font-size: 0.64rem;
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    .m-icon {
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+    }
+    .mw-play,
+    .mw-use {
+      background: #f2ede3;
+      color: #1a1916;
+    }
+    .mw-map {
+      background: #24211d;
+      color: #f2ede3;
+      border-color: #3a362f;
+    }
+    .mw-map-top,
+    .mw-map-foot {
+      color: #c4bdb2;
+    }
+    .mw-map-stage {
+      border-color: #3a362f;
+      background-image:
+        linear-gradient(to right, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%),
+        linear-gradient(to bottom, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%);
+    }
+    .mw-map-lines :global(line) {
+      stroke: #f2ede3;
+    }
+    .mw-dot.is-selected {
+      box-shadow: 0 0 0 3px #24211d, 0 0 0 5px #f2ede3;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mw-bars span {
+      animation: none;
+    }
+  }
 </style>
 
 <script>
+  import { mountWalkthrough } from '../../tools/moments-walkthrough/ui.js';
+
+  mountWalkthrough();
+
   const btn = document.getElementById('copy-email-btn');
   const status = document.getElementById('copy-email-status');
   if (btn && status) {

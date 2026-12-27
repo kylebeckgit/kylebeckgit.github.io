@@ -34,6 +34,7 @@ astro/design-zebra-theme.astro_astro_type_script_index_0_lang.QtADc6EO.js
 astro/esm.BRsBttbU.js
 astro/export-gate.CPk_oNQJ.js
 astro/export-limit.CGIEOdej.js
+astro/index.B4ifxGdX.css
 astro/index.CBQ-PLZK.css
 astro/index.DLe7yDLP.css
 astro/index.DOBJ8nX6.css
@@ -48,6 +49,7 @@ astro/index.astro_astro_type_script_index_0_lang.Bs0V_GSv.js
 astro/index.astro_astro_type_script_index_0_lang.D1ItPJxn.js
 astro/index.astro_astro_type_script_index_0_lang.DaXxQzK5.js
 astro/index.astro_astro_type_script_index_0_lang.DyFEd1Tg.js
+astro/index.astro_astro_type_script_index_0_lang.aqJ65a-F.js
 astro/jam-room-preview.astro_astro_type_script_index_0_lang.CuXPPXza.js
 astro/modal-stream-preview.astro_astro_type_script_index_0_lang.D6ZnzK4r.js
 astro/mode-solve-worker-B-VFC4jz.js
@@ -106,8 +108,18 @@ modal-resonator.worklet.js
 modal-stream-preview.html
 models/basic-pitch/group1-shard1of1.bin
 models/basic-pitch/model.json
+moments/audio/hat.mp3
+moments/audio/kick.mp3
+moments/audio/snare.mp3
+moments/audio/tonal.mp3
 moments/index.html
+moments/moments-icon.png
 moments/privacy/index.html
+moments/screenshots/iphone-library.webp
+moments/screenshots/iphone-listen.webp
+moments/screenshots/iphone-moment.webp
+moments/screenshots/iphone-sound-map.webp
+moments/screenshots/watch-listen.webp
 packs/chordspeak-tonverk/cover-1056.webp
 packs/chordspeak-tonverk/cover-176.webp
 packs/chordspeak-tonverk/cover-224.webp
