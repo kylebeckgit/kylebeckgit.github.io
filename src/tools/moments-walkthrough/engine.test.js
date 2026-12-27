@@ -21,8 +21,10 @@ import {
   mapDotToVoice,
   neighborDots,
   randomizePattern,
+  resyncTransport,
   selectDot,
   setBpm,
+  stepIntervalMs,
   toggleMute,
   toggleSolo,
   toggleStep,
@@ -119,6 +121,25 @@ test('Sound Map dots map to lanes, neighbors, and groove voices', () => {
     '/moments/audio/hat.mp3',
     '/moments/audio/tonal.mp3',
   ]);
+});
+
+test('backgrounded transport skips missed steps instead of dumping them at once', () => {
+  const interval = stepIntervalMs(108) / 1000;
+  const synced = resyncTransport(2, 10, 10 + interval * 5.2, interval);
+  assert.equal(synced.skipped, 5);
+  assert.equal(synced.step, 7);
+  assert.ok(Math.abs(synced.nextStepAt - (10 + interval * 5)) < 1e-9);
+  const onTime = resyncTransport(2, 10, 10.01, interval);
+  assert.equal(onTime.skipped, 0);
+  assert.equal(onTime.step, 2);
+});
+
+test('walkthrough audio unlock resumes interrupted contexts and retries failed loads', async () => {
+  const audioSrc = await readFile(new URL('./audio.js', import.meta.url), 'utf8');
+  assert.match(audioSrc, /session\.type = 'playback'/);
+  assert.match(audioSrc, /audio\.state !== 'running'/);
+  assert.match(audioSrc, /loading = null/);
+  assert.doesNotMatch(audioSrc, /if \(failed\) return false/);
 });
 
 test('Moments launch source and built page avoid forbidden words and keep support links', async () => {

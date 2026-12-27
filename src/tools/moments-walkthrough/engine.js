@@ -206,6 +206,19 @@ export function stepIntervalMs(bpm) {
   return 60000 / clampBpm(bpm) / 4;
 }
 
+export function resyncTransport(step, nextStepAt, now, interval) {
+  if (!(interval > 0) || nextStepAt >= now - 0.05) {
+    return { step, nextStepAt, skipped: 0 };
+  }
+  const skipped = Math.floor((now - nextStepAt) / interval);
+  if (skipped < 1) return { step, nextStepAt, skipped: 0 };
+  return {
+    step: (step + skipped) % STEP_COUNT,
+    nextStepAt: nextStepAt + skipped * interval,
+    skipped,
+  };
+}
+
 export function hitsAtStep(state, step) {
   return LANES.filter((lane) => state.pattern[lane][step] && laneAudible(state, lane));
 }
