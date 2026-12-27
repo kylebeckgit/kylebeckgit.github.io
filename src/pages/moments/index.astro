@@ -43,20 +43,20 @@ const phoneShots = [
     title: 'Listen',
     hotspots: [
       {
-        x: 91.67,
-        y: 46.3,
+        x: 50.0,
+        y: 42.0,
         title: 'Live recording',
         body: 'Listen keeps the last 15 seconds of room audio on screen.',
       },
       {
-        x: 89.39,
-        y: 78.1,
+        x: 78.0,
+        y: 71.0,
         title: 'Start Listening',
         body: 'Starts Listen so Moments can keep the latest room recording ready.',
       },
       {
-        x: 93.18,
-        y: 15.34,
+        x: 82.0,
+        y: 22.4,
         title: 'Recording length',
         body: 'Choose a 15, 30, or 60 second Listen window.',
       },
@@ -69,20 +69,20 @@ const phoneShots = [
     title: 'Moment',
     hotspots: [
       {
-        x: 75.76,
-        y: 45.82,
+        x: 17.5,
+        y: 39.4,
         title: '4-lane beat',
         body: 'Kick, Snare, Hat, and Tonal steps sit on a 16-step grid.',
       },
       {
-        x: 94.24,
-        y: 85.22,
+        x: 42.0,
+        y: 85.2,
         title: 'Play',
         body: 'Starts or stops the current groove.',
       },
       {
-        x: 86.5,
-        y: 9.6,
+        x: 76.0,
+        y: 15.4,
         title: 'Share',
         body: 'Export loops, stems, and other files from the share control.',
       },
@@ -101,14 +101,14 @@ const phoneShots = [
         body: 'Dots run from dark and low to bright and high, with tonal sounds toward the top.',
       },
       {
-        x: 4.24,
-        y: 15.06,
+        x: 88.0,
+        y: 20.4,
         title: 'Lane filters',
         body: 'Filter the map by Kick, Snare, Hat, Perc, Tonal, Texture, or All.',
       },
       {
-        x: 81.82,
-        y: 85.22,
+        x: 46.0,
+        y: 85.2,
         title: 'Use in Groove',
         body: 'Audition the selected sound and send it into the current groove.',
       },
@@ -121,20 +121,20 @@ const phoneShots = [
     title: 'Library',
     hotspots: [
       {
-        x: 89.39,
-        y: 59.97,
+        x: 90.0,
+        y: 61.1,
         title: 'Search',
         body: 'Find saved Moments, kits, and folders.',
       },
       {
-        x: 89.39,
-        y: 72.52,
+        x: 62.0,
+        y: 73.2,
         title: 'Built-in kits',
         body: '13 real-world CC0 kits sit beside your recorded Moments.',
       },
       {
-        x: 31.82,
-        y: 56.35,
+        x: 65.0,
+        y: 56.9,
         title: 'Library tabs',
         body: 'Switch between Moments, Folders, and Saved.',
       },
@@ -149,14 +149,14 @@ const watchShots = [
     title: 'Watch Listen',
     hotspots: [
       {
-        x: 49.84,
-        y: 38.15,
+        x: 50.0,
+        y: 42.4,
         title: 'Level strip',
         body: 'Shows the live input level while Listen is ready.',
       },
       {
-        x: 91.23,
-        y: 68.68,
+        x: 93.6,
+        y: 68.7,
         title: 'Listen',
         body: 'Starts Listen from your wrist.',
       },
@@ -169,16 +169,10 @@ const watchShots = [
     title: 'Watch Recent',
     hotspots: [
       {
-        x: 30.81,
-        y: 26.85,
+        x: 49.8,
+        y: 47.7,
         title: 'Recent recordings',
         body: 'Watch recordings stay saved in this list.',
-      },
-      {
-        x: 59.24,
-        y: 47.86,
-        title: 'Replay or delete',
-        body: 'Replay or delete a saved Watch recording from Recent.',
       },
     ],
   },
@@ -189,20 +183,20 @@ const watchShots = [
     title: 'Watch Settings',
     hotspots: [
       {
-        x: 92.42,
-        y: 40.08,
+        x: 76.0,
+        y: 27.4,
         title: 'After Listen',
         body: 'Choose Ask or Moment after Listen stops.',
       },
       {
-        x: 49.76,
-        y: 61.87,
+        x: 80.0,
+        y: 54.6,
         title: 'Check-In Timer',
         body: 'Set the timer to 15m, 30m, 60m, or Off.',
       },
       {
-        x: 87.3,
-        y: 86.67,
+        x: 66.0,
+        y: 86.8,
         title: 'Wrist Flick to Roll',
         body: 'Turn on wrist flick to roll a new variation.',
       },
@@ -349,7 +343,12 @@ const concepts = [
           </div>
         </figure>
       </div>
-      <button type="button" class="hero-replay" data-hero-replay>Replay with sound</button>
+      <button type="button" class="hero-replay" data-hero-replay>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3.1 2.3v11.4L13.4 8 3.1 2.3z" fill="currentColor"/>
+        </svg>
+        <span data-hero-replay-label>Replay with sound</span>
+      </button>
     </div>
   </section>
 
@@ -621,17 +620,28 @@ const concepts = [
     position: relative;
   }
   .hero-replay {
-    border: 0;
-    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
     color: var(--muted);
     font: inherit;
     font-size: 0.88rem;
-    padding: 0.2rem 0.35rem;
     cursor: pointer;
+  }
+  .hero-replay svg {
+    display: block;
+    flex: 0 0 auto;
   }
   .hero-replay:hover,
   .hero-replay:focus-visible {
     color: var(--fg);
+    border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
   }
   .watch-wave,
   .watch-listen-pulse,
@@ -819,8 +829,8 @@ const concepts = [
   }
   .hotspot {
     position: absolute;
-    width: 2rem;
-    height: 2rem;
+    width: 34px;
+    height: 34px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -833,20 +843,28 @@ const concepts = [
     position: absolute;
     left: 50%;
     top: 50%;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%;
+    background: transparent;
+    border: 1.5px solid rgba(193, 56, 22, 0.42);
+    box-shadow: 0 0 0 2px rgba(251, 248, 242, 0.72);
+    opacity: 0.72;
+  }
+  .hotspot:hover::after,
+  .hotspot:focus-visible::after {
+    opacity: 0.95;
+    border-color: rgba(193, 56, 22, 0.7);
+  }
+  .hotspot[aria-pressed="true"]::after {
     width: 13px;
     height: 13px;
     margin: -6.5px 0 0 -6.5px;
-    border-radius: 50%;
     background: #c13816;
-    box-shadow: 0 0 0 2px #fbf8f2, 0 1px 3px rgba(26, 25, 22, 0.28);
-  }
-  .hotspot:hover::after,
-  .hotspot:focus-visible::after,
-  .hotspot[aria-pressed="true"]::after {
-    width: 16px;
-    height: 16px;
-    margin: -8px 0 0 -8px;
-    box-shadow: 0 0 0 2px #fbf8f2, 0 0 0 4px rgba(193, 56, 22, 0.32), 0 1px 3px rgba(26, 25, 22, 0.28);
+    border-color: #c13816;
+    opacity: 1;
+    box-shadow: 0 0 0 2px #fbf8f2, 0 1px 2px rgba(26, 25, 22, 0.28);
   }
   .m-shot figcaption {
     display: grid;
@@ -973,20 +991,24 @@ const concepts = [
       grid-template-columns: 1fr;
     }
     .m-shots.watches {
-      gap: 0.85rem;
+      grid-template-columns: 1fr;
+      max-width: 18.5rem;
+      margin-left: auto;
+      margin-right: auto;
+      gap: 1.45rem;
     }
     .m-shot.watch .device {
-      width: min(100%, 7.1rem);
+      width: min(100%, 11rem);
     }
     .m-shot.watch figcaption > strong {
-      font-size: 0.82rem;
+      font-size: 0.95rem;
     }
     .m-inside {
       grid-template-columns: 1fr;
     }
     .hotspot {
-      width: 2rem;
-      height: 2rem;
+      width: 36px;
+      height: 36px;
     }
     .shot-callout {
       min-height: 5.6rem;
@@ -1008,6 +1030,12 @@ const concepts = [
     :global(:root:not([data-theme="light"])) .m-concept-icon .pulse-ring {
       fill: none;
     }
+    :global(:root:not([data-theme="light"])) .hotspot::after {
+      box-shadow: 0 0 0 2px rgba(28, 27, 25, 0.72);
+    }
+    :global(:root:not([data-theme="light"])) .hotspot[aria-pressed="true"]::after {
+      box-shadow: 0 0 0 2px #1c1b19, 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
   }
   :global(:root[data-theme="dark"]) .m-icon {
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
@@ -1020,6 +1048,12 @@ const concepts = [
   :global(:root[data-theme="dark"]) .m-concept-icon .pulse-ring {
     fill: none;
   }
+  :global(:root[data-theme="dark"]) .hotspot::after {
+    box-shadow: 0 0 0 2px rgba(28, 27, 25, 0.72);
+  }
+  :global(:root[data-theme="dark"]) .hotspot[aria-pressed="true"]::after {
+    box-shadow: 0 0 0 2px #1c1b19, 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
   :global(:root[data-theme="light"]) .m-icon {
     box-shadow: 0 10px 24px rgba(26, 25, 22, 0.12);
   }
@@ -1030,6 +1064,12 @@ const concepts = [
   }
   :global(:root[data-theme="light"]) .m-concept-icon .pulse-ring {
     fill: none;
+  }
+  :global(:root[data-theme="light"]) .hotspot::after {
+    box-shadow: 0 0 0 2px rgba(251, 248, 242, 0.72);
+  }
+  :global(:root[data-theme="light"]) .hotspot[aria-pressed="true"]::after {
+    box-shadow: 0 0 0 2px #fbf8f2, 0 1px 2px rgba(26, 25, 22, 0.28);
   }
 </style>
 
@@ -1044,10 +1084,20 @@ const concepts = [
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const hero = document.querySelector('[data-hero-handoff]');
   const replayBtn = document.querySelector('[data-hero-replay]');
+  const KIT_AUDIO = {
+    kick: '/moments/audio/kick.mp3',
+    snare: '/moments/audio/snare.mp3',
+    hat: '/moments/audio/hat.mp3',
+    tonal: '/moments/audio/tonal.mp3',
+  };
   let heroTimers = [];
   let heroRun = 0;
-  let audioCtx = null;
-  let liveVoices = [];
+  let liveClips = [];
+
+  const setReplayLabel = (text) => {
+    const label = replayBtn?.querySelector('[data-hero-replay-label]');
+    if (label) label.textContent = text;
+  };
 
   const clearHeroTimers = () => {
     heroTimers.forEach((id) => clearTimeout(id));
@@ -1073,49 +1123,26 @@ const concepts = [
   };
 
   const stopVoices = () => {
-    liveVoices.forEach((osc) => {
-      try { osc.stop(); } catch { /* already stopped */ }
+    liveClips.forEach((clip) => {
+      try {
+        clip.pause();
+        clip.currentTime = 0;
+      } catch {
+        // Clip may already be gone.
+      }
     });
-    liveVoices = [];
+    liveClips = [];
   };
 
-  const playVoice = (lane, when) => {
-    if (!audioCtx) return;
+  const playVoice = (lane) => {
+    const src = KIT_AUDIO[lane];
+    if (!src) return;
     try {
-      const now = when ?? audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      if (lane === 'kick') {
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.18);
-      } else if (lane === 'tonal') {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(523.25, now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.24);
-      } else {
-        const duration = lane === 'hat' ? 0.05 : 0.12;
-        osc.type = lane === 'hat' ? 'square' : 'triangle';
-        osc.frequency.setValueAtTime(lane === 'hat' ? 6200 : 1900, now);
-        osc.frequency.exponentialRampToValueAtTime(lane === 'hat' ? 2400 : 420, now + duration);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(lane === 'hat' ? 0.04 : 0.1, now + 0.005);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + duration + 0.02);
-      }
-      liveVoices.push(osc);
+      const clip = new Audio(src);
+      clip.preload = 'auto';
+      const pending = clip.play();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+      liveClips.push(clip);
     } catch {
       // Audio is optional; keep the visual sequence going if playback fails.
     }
@@ -1130,6 +1157,22 @@ const concepts = [
     }
   };
 
+  const unlockKitAudio = async () => {
+    preparePlaybackSession();
+    if (typeof Audio !== 'function') return false;
+    try {
+      const probe = new Audio(KIT_AUDIO.kick);
+      probe.muted = true;
+      probe.preload = 'auto';
+      await probe.play();
+      probe.pause();
+      probe.currentTime = 0;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const playHeroSequence = async ({ withSound = false } = {}) => {
     if (!hero) return;
     const run = ++heroRun;
@@ -1137,26 +1180,13 @@ const concepts = [
     stopVoices();
     if (reduceMotion.matches) {
       setHeroPhase('rest');
-      if (replayBtn) replayBtn.textContent = 'Replay with sound';
+      setReplayLabel('Replay with sound');
       if (!withSound) return;
     }
     let soundReady = false;
-    if (withSound) {
-      try {
-        preparePlaybackSession();
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          audioCtx = audioCtx || new AudioCtx();
-          if (audioCtx.state !== 'running') await audioCtx.resume();
-          soundReady = audioCtx.state === 'running';
-        }
-      } catch {
-        audioCtx = null;
-        soundReady = false;
-      }
-    }
+    if (withSound) soundReady = await unlockKitAudio();
     if (run !== heroRun) return;
-    if (replayBtn) replayBtn.textContent = soundReady ? 'Playing...' : 'Replay with sound';
+    setReplayLabel(soundReady ? 'Playing...' : 'Replay with sound');
     if (!reduceMotion.matches) setHeroPhase('is-listening');
     heroTimers.push(setTimeout(() => {
       if (run !== heroRun) return;
@@ -1166,17 +1196,15 @@ const concepts = [
       if (run !== heroRun) return;
       if (!reduceMotion.matches) setHeroPhase('is-playing');
       const stepMs = 2200 / 16;
-      const startAt = soundReady && audioCtx ? audioCtx.currentTime : 0;
       for (let step = 0; step < 16; step += 1) {
-        if (soundReady && audioCtx) {
-          const when = startAt + (step * stepMs) / 1000;
-          for (const lane of Object.keys(PATTERN)) {
-            if (PATTERN[lane][step]) playVoice(lane, when);
-          }
-        }
         heroTimers.push(setTimeout(() => {
           if (run !== heroRun) return;
           if (!reduceMotion.matches) hitStep(step);
+          if (soundReady) {
+            for (const lane of Object.keys(PATTERN)) {
+              if (PATTERN[lane][step]) playVoice(lane);
+            }
+          }
         }, step * stepMs));
       }
     }, 2200));
@@ -1188,7 +1216,7 @@ const concepts = [
       if (run !== heroRun) return;
       setHeroPhase('rest');
       hero?.querySelectorAll('.phone-step').forEach((el) => el.classList.remove('is-hit'));
-      if (replayBtn) replayBtn.textContent = 'Replay with sound';
+      setReplayLabel('Replay with sound');
     }, 4800));
   };
 
