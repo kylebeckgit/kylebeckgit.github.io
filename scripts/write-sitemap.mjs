@@ -17,6 +17,8 @@ export const EXCLUDED_URLS = new Set([]);
 // still have to exist in dist and must not be noindex.
 export const EXTRA_URLS = new Set([
   `${site}/about/`,
+  `${site}/moments/`,
+  `${site}/moments/privacy/`,
 ]);
 const root = path.resolve(process.argv[2] || 'dist');
 
