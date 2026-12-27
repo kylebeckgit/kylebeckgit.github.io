@@ -1,15 +1,5 @@
 ---
 import Base from '../../layouts/Base.astro';
-import {
-  LANES,
-  LANE_META,
-  PRESET_LIST,
-  SLICE_MARKERS,
-  SOUND_MAP_DOTS,
-  STEP_COUNT,
-  WAVEFORM_BARS,
-  createState,
-} from '../../tools/moments-walkthrough/engine.js';
 
 const contactEmail = 'kyle@kyle-beck.com';
 const description =
@@ -34,53 +24,183 @@ const jsonLd = {
   },
 };
 
-const initial = createState();
 const facts = [
   'iPhone + Apple Watch',
-  '13 built-in kits',
-  '100% on-device',
-  '$4.99 launch · $9.99 one-time · No subscription',
 ];
-const shots = [
+const stepCenters = [6.136, 11.818, 17.5, 23.182, 29.621, 35.303, 40.985, 46.667, 53.182, 58.864, 64.545, 70.227, 76.667, 82.348, 88.03, 93.788];
+const stepWidth = 4.85;
+const phoneLanes = [
+  { id: 'kick', top: 37.238, height: 4.533 },
+  { id: 'snare', top: 49.93, height: 4.672 },
+  { id: 'hat', top: 62.901, height: 4.324 },
+  { id: 'tonal', top: 75.732, height: 4.254 },
+];
+const phoneShots = [
+  {
+    src: '/moments/screenshots/iphone-listen.webp',
+    width: 660,
+    height: 1434,
+    title: 'Listen',
+    hotspots: [
+      {
+        x: 50.0,
+        y: 42.0,
+        title: 'Live recording',
+        body: 'Listen keeps the last 15 seconds of room audio on screen.',
+      },
+      {
+        x: 78.0,
+        y: 71.0,
+        title: 'Start Listening',
+        body: 'Starts Listen so Moments can keep the latest room recording ready.',
+      },
+      {
+        x: 82.0,
+        y: 22.4,
+        title: 'Recording length',
+        body: 'Choose a 15, 30, or 60 second Listen window.',
+      },
+    ],
+  },
   {
     src: '/moments/screenshots/iphone-moment.webp',
     width: 660,
     height: 1434,
     title: 'Moment',
-    caption: 'Waveform slicing and 4-lane step sequencer.',
-    kind: 'phone',
+    hotspots: [
+      {
+        x: 17.5,
+        y: 39.4,
+        title: '4-lane beat',
+        body: 'Kick, Snare, Hat, and Tonal steps sit on a 16-step grid.',
+      },
+      {
+        x: 42.0,
+        y: 85.2,
+        title: 'Play',
+        body: 'Starts or stops the current groove.',
+      },
+      {
+        x: 76.0,
+        y: 15.4,
+        title: 'Share',
+        body: 'Export loops, stems, and other files from the share control.',
+      },
+    ],
   },
   {
     src: '/moments/screenshots/iphone-sound-map.webp',
     width: 660,
     height: 1434,
     title: 'Sound Map',
-    caption: 'Browse every slice by tone and brightness with constellation neighbors.',
-    kind: 'phone',
-  },
-  {
-    src: '/moments/screenshots/iphone-listen.webp',
-    width: 660,
-    height: 1434,
-    title: 'Listen',
-    caption: 'Continuously records the last 15 seconds of room audio on iPhone.',
-    kind: 'phone',
+    hotspots: [
+      {
+        x: 60.85,
+        y: 62.41,
+        title: 'Sound Map',
+        body: 'Dots run from dark and low to bright and high, with tonal sounds toward the top.',
+      },
+      {
+        x: 88.0,
+        y: 20.4,
+        title: 'Lane filters',
+        body: 'Filter the map by Kick, Snare, Hat, Perc, Tonal, Texture, or All.',
+      },
+      {
+        x: 46.0,
+        y: 85.2,
+        title: 'Use in Groove',
+        body: 'Audition the selected sound and send it into the current groove.',
+      },
+    ],
   },
   {
     src: '/moments/screenshots/iphone-library.webp',
     width: 660,
     height: 1434,
     title: 'Library',
-    caption: '13 built-in real-world CC0 kits ready to play and save.',
-    kind: 'phone',
+    hotspots: [
+      {
+        x: 90.0,
+        y: 61.1,
+        title: 'Search',
+        body: 'Find saved Moments, kits, and folders.',
+      },
+      {
+        x: 62.0,
+        y: 73.2,
+        title: 'Built-in kits',
+        body: '13 real-world CC0 kits sit beside your recorded Moments.',
+      },
+      {
+        x: 65.0,
+        y: 56.9,
+        title: 'Library tabs',
+        body: 'Switch between Moments, Folders, and Saved.',
+      },
+    ],
   },
+];
+const watchShots = [
   {
     src: '/moments/screenshots/watch-listen.webp',
     width: 422,
     height: 514,
-    title: 'Apple Watch',
-    caption: 'Trigger Listen from your wrist without pulling out your phone.',
-    kind: 'watch',
+    title: 'Watch Listen',
+    hotspots: [
+      {
+        x: 50.0,
+        y: 42.4,
+        title: 'Level strip',
+        body: 'Shows the live input level while Listen is ready.',
+      },
+      {
+        x: 93.6,
+        y: 68.7,
+        title: 'Listen',
+        body: 'Starts Listen from your wrist.',
+      },
+    ],
+  },
+  {
+    src: '/moments/screenshots/watch-recent.webp',
+    width: 422,
+    height: 514,
+    title: 'Watch Recent',
+    hotspots: [
+      {
+        x: 49.8,
+        y: 47.7,
+        title: 'Recent recordings',
+        body: 'Watch recordings stay saved in this list.',
+      },
+    ],
+  },
+  {
+    src: '/moments/screenshots/watch-settings.webp',
+    width: 422,
+    height: 514,
+    title: 'Watch Settings',
+    hotspots: [
+      {
+        x: 76.0,
+        y: 27.4,
+        title: 'After Listen',
+        body: 'Choose Ask or Moment after Listen stops.',
+      },
+      {
+        x: 80.0,
+        y: 54.6,
+        title: 'Check-In Timer',
+        body: 'Set the timer to 15m, 30m, 60m, or Off.',
+      },
+      {
+        x: 66.0,
+        y: 86.8,
+        title: 'Wrist Flick to Roll',
+        body: 'Turn on wrist flick to roll a new variation.',
+      },
+    ],
   },
 ];
 const details = [
@@ -101,6 +221,28 @@ const details = [
     body: '$4.99 launch sale, regularly $9.99. No subscription.',
   },
 ];
+const concepts = [
+  {
+    id: 'listen',
+    title: 'Listen',
+    body: 'Continuous 15-second room recording on iPhone or Apple Watch. Tap Moment whenever something catches your ear.',
+  },
+  {
+    id: 'slice',
+    title: 'Slice',
+    body: 'Automatically splits the recording into four playable roles: Kick, Snare, Hat, and Tonal.',
+  },
+  {
+    id: 'groove',
+    title: 'Groove',
+    body: 'Arrange slices into a 16-step 4-lane beat with mute, solo, and saved variations.',
+  },
+  {
+    id: 'map',
+    title: 'Sound Map',
+    body: 'Explore every recorded sound and all 13 built-in kits on a 2D map from dark and low to bright and high, and from short hits to tonal, sustained sounds.',
+  },
+];
 ---
 <Base
   title="Moments"
@@ -119,10 +261,7 @@ const details = [
           height="1024"
           loading="eager"
         >
-        <div>
-          <p class="eyebrow">iPhone + Apple Watch</p>
-          <h1 id="h-moments">Moments</h1>
-        </div>
+        <h1 id="h-moments">Moments</h1>
       </div>
       <p class="tagline">Every moment has a beat.</p>
       <p class="lede">
@@ -133,185 +272,241 @@ const details = [
       </ul>
       <p class="m-store">Coming soon to the App Store for iPhone and Apple Watch. Requires iOS 18 or later and watchOS 11 or later.</p>
       <div class="m-actions">
-        <a class="btn solid" href="#walkthrough">Try the interactive walkthrough</a>
+        <a class="btn solid" href="#concepts">How it works</a>
         <a class="btn" href="#support">Support</a>
       </div>
     </div>
-    <div class="m-hero-devices">
-      <figure class="device phone">
-        <img
-          src="/moments/screenshots/iphone-moment.webp"
-          alt="Moments on iPhone showing the waveform and 4-lane sequencer"
-          width="660"
-          height="1434"
-          loading="eager"
-        >
-      </figure>
-      <figure class="device watch">
-        <img
-          src="/moments/screenshots/watch-listen.webp"
-          alt="Moments on Apple Watch showing the Listen screen"
-          width="422"
-          height="514"
-          loading="eager"
-        >
-      </figure>
+    <div class="m-hero-stage">
+      <div class="m-hero-devices" data-hero-handoff>
+        <figure class="device watch">
+          <div class="hero-screen">
+            <img
+              src="/moments/screenshots/watch-listen.webp"
+              alt="Moments on Apple Watch showing the Listen screen"
+              width="422"
+              height="514"
+              loading="eager"
+            >
+            <div
+              class="watch-wave"
+              data-watch-wave
+              style="left:3.79%;top:31.52%;width:95.26%;height:22.57%"
+              aria-hidden="true"
+            >
+              {Array.from({ length: 28 }, (_, i) => <span style={`--i:${i}`}></span>)}
+            </div>
+            <div
+              class="watch-listen-pulse"
+              data-watch-listen
+              style="left:3.79%;top:57.98%;width:92.42%;height:21.79%"
+              aria-hidden="true"
+            ></div>
+          </div>
+        </figure>
+        <figure class="device phone">
+          <div class="hero-screen">
+            <img
+              src="/moments/screenshots/iphone-moment.webp"
+              alt="Moments on iPhone showing the waveform and 4-lane sequencer"
+              width="660"
+              height="1434"
+              loading="eager"
+            >
+            <div
+              class="phone-grid"
+              data-phone-grid
+              aria-hidden="true"
+            >
+              <div class="phone-playhead" data-phone-playhead style="top:37.24%;height:42.75%"></div>
+              {phoneLanes.map((lane) => (
+                <div
+                  class={`phone-lane lane-${lane.id}`}
+                  style={`top:${lane.top}%;height:${lane.height}%`}
+                >
+                  {stepCenters.map((center, step) => (
+                    <span
+                      class="phone-step"
+                      data-lane={lane.id}
+                      data-step={step}
+                      style={`left:${(center - stepWidth / 2).toFixed(3)}%;width:${stepWidth}%`}
+                    ></span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div
+              class="phone-play-glow"
+              data-phone-play
+              style="left:85.3%;top:82.85%;width:10.3%;height:4.74%"
+              aria-hidden="true"
+            ></div>
+          </div>
+        </figure>
+      </div>
+      <button type="button" class="hero-replay" data-hero-replay>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3.1 2.3v11.4L13.4 8 3.1 2.3z" fill="currentColor"/>
+        </svg>
+        <span data-hero-replay-label>Replay with sound</span>
+      </button>
     </div>
   </section>
 
-  <section class="block" id="walkthrough" aria-labelledby="h-walkthrough">
-    <h2 id="h-walkthrough">Interactive walkthrough</h2>
-    <p class="note">Catch a Moment, play the 4-lane groove, then browse the Sound Map. These four sounds come from the built-in CC0 kits.</p>
-
-    <div class="mw" data-moments-walkthrough data-kick="/moments/audio/kick.mp3" data-snare="/moments/audio/snare.mp3" data-hat="/moments/audio/hat.mp3" data-tonal="/moments/audio/tonal.mp3">
-      <div class="mw-tabs" role="tablist" aria-label="Walkthrough steps">
-        <button type="button" class="mw-tab is-active" role="tab" aria-selected="true" data-step-tab="listen">1. Listen and catch a Moment</button>
-        <button type="button" class="mw-tab" role="tab" aria-selected="false" data-step-tab="groove">2. Play and edit the groove</button>
-        <button type="button" class="mw-tab" role="tab" aria-selected="false" data-step-tab="map">3. Explore the Sound Map</button>
-      </div>
-      <p class="mw-status" data-audio-status role="status">Tap Moment, Play, or a Sound Map dot to start sound.</p>
-
-      <div class="mw-panel" data-step-panel="listen">
-        <div class="mw-panel-head">
-          <h3>Listen and catch a Moment</h3>
-          <p>The bar keeps the last 15 seconds of room audio. Tap Moment to freeze it and drop Kick, Snare, Hat, and Tonal onto the recording.</p>
-        </div>
-        <button type="button" class="mw-moment" data-tap-moment>Tap Moment</button>
-        <div class="mw-wave" data-wave>
-          <div class="mw-wave-meta">
-            <span>0:00</span>
-            <span>Last 15 seconds</span>
-            <span>0:15</span>
+  <section class="block" id="concepts" aria-labelledby="h-concepts">
+    <h2 id="h-concepts">How Moments works</h2>
+    <div class="m-concepts">
+      {concepts.map((concept) => (
+        <article class="m-concept">
+          <div class="m-concept-icon" aria-hidden="true">
+            {concept.id === 'listen' && (
+              <svg viewBox="0 0 80 80" fill="none">
+                <path d="M54.5 17.2A26 26 0 1 0 54.5 62.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                <path d="M24.5 27.5c7.2 6.4 7.2 18.6 0 25" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M17.8 21.2c11.4 10.2 11.4 27.4 0 37.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.42"/>
+                <circle class="pulse-ring" cx="54.5" cy="40" r="11.2" stroke="#c13816" stroke-width="1.6"/>
+                <circle class="pulse" cx="54.5" cy="40" r="5.4" fill="#c13816"/>
+              </svg>
+            )}
+            {concept.id === 'slice' && (
+              <svg viewBox="0 0 80 80" fill="none">
+                <rect x="8" y="34" width="6.2" height="18" rx="3.1" fill="currentColor" opacity="0.38"/>
+                <rect x="16.4" y="26" width="6.2" height="34" rx="3.1" fill="currentColor" opacity="0.55"/>
+                <rect x="24.8" y="18" width="6.2" height="50" rx="3.1" fill="currentColor"/>
+                <rect x="33.2" y="28" width="6.2" height="30" rx="3.1" fill="currentColor" opacity="0.7"/>
+                <rect x="41.6" y="22" width="6.2" height="42" rx="3.1" fill="currentColor"/>
+                <rect x="50" y="30" width="6.2" height="26" rx="3.1" fill="currentColor" opacity="0.62"/>
+                <rect x="58.4" y="20" width="6.2" height="46" rx="3.1" fill="currentColor" opacity="0.82"/>
+                <rect x="66.8" y="32" width="6.2" height="22" rx="3.1" fill="currentColor" opacity="0.4"/>
+                <path d="M21.2 12v56" stroke="#c23a19" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M37.4 12v56" stroke="#ba762a" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M53.6 12v56" stroke="#45777f" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M69.8 12v56" stroke="#775882" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+            )}
+            {concept.id === 'groove' && (
+              <svg viewBox="0 0 80 80" fill="none">
+                <rect x="8" y="14" width="8" height="8" rx="4" fill="#c23a19"/>
+                <rect x="18.4" y="14" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="28.8" y="14" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="39.2" y="14" width="8" height="8" rx="4" fill="#c23a19"/>
+                <rect x="49.6" y="14" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="60" y="14" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="8" y="28" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="18.4" y="28" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="28.8" y="28" width="8" height="8" rx="4" fill="#ba762a"/>
+                <rect x="39.2" y="28" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="49.6" y="28" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="60" y="28" width="8" height="8" rx="4" fill="#ba762a"/>
+                <rect x="8" y="42" width="8" height="8" rx="4" fill="#45777f"/>
+                <rect x="18.4" y="42" width="8" height="8" rx="4" fill="#45777f"/>
+                <rect x="28.8" y="42" width="8" height="8" rx="4" fill="#45777f"/>
+                <rect x="39.2" y="42" width="8" height="8" rx="4" fill="#45777f"/>
+                <rect x="49.6" y="42" width="8" height="8" rx="4" fill="#45777f"/>
+                <rect x="60" y="42" width="8" height="8" rx="4" fill="#45777f"/>
+                <rect x="8" y="56" width="8" height="8" rx="4" fill="#775882"/>
+                <rect x="18.4" y="56" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="28.8" y="56" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="39.2" y="56" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+                <rect x="49.6" y="56" width="8" height="8" rx="4" fill="#775882"/>
+                <rect x="60" y="56" width="8" height="8" rx="4" fill="currentColor" opacity="0.14"/>
+              </svg>
+            )}
+            {concept.id === 'map' && (
+              <svg viewBox="0 0 80 80" fill="none">
+                <path d="M18 52 L40 40 L58 22" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
+                <path d="M40 40 L62 48" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
+                <path d="M40 40 L28 24" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
+                <path d="M40 40 L22 38" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
+                <path d="M40 40 L50 58" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
+                <circle cx="18" cy="52" r="3.4" fill="#c23a19"/>
+                <circle cx="28" cy="24" r="3.1" fill="#775882"/>
+                <circle cx="22" cy="38" r="2.7" fill="#ba762a"/>
+                <circle cx="58" cy="22" r="3.2" fill="#45777f"/>
+                <circle cx="62" cy="48" r="3" fill="#ba762a"/>
+                <circle cx="50" cy="58" r="2.8" fill="#c23a19"/>
+                <circle cx="68" cy="34" r="2.5" fill="#775882"/>
+                <circle class="pulse-ring" cx="40" cy="40" r="8.4" stroke="#c13816" stroke-width="1.7"/>
+                <circle class="pulse" cx="40" cy="40" r="4.2" fill="#c13816"/>
+              </svg>
+            )}
           </div>
-          <div class="mw-bars" data-wave-bars aria-hidden="true">
-            {WAVEFORM_BARS.map((height) => <span style={`height:${height}%`}></span>)}
-          </div>
-          {SLICE_MARKERS.map((marker) => (
-            <button
-              type="button"
-              class={`mw-slice lane-${marker.lane}`}
-              style={`left:${marker.at * 100}%`}
-              data-slice={marker.lane}
-              hidden
-              aria-label={`Play ${LANE_META[marker.lane].sound}`}
-            >
-              <span>{LANE_META[marker.lane].label}</span>
-            </button>
-          ))}
-        </div>
-        <ul class="mw-slice-legend">
-          {LANES.map((lane) => (
-            <li>
-              <span class={`dot lane-${lane}`}></span>
-              {LANE_META[lane].sound} · {LANE_META[lane].kit}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div class="mw-panel" data-step-panel="groove">
-        <div class="mw-panel-head">
-          <h3>Play and edit the 4-lane groove</h3>
-          <p>Desk Groove is loaded with the four real-world sounds. Tap a step to turn it on or off. Use M and S to mute or solo a lane.</p>
-        </div>
-        <div class="mw-transport">
-          <button type="button" class="mw-play" data-seq-play>Play</button>
-          <div class="mw-bpm">
-            <button type="button" class="mw-mini" data-bpm-down aria-label="Slower">-</button>
-            <label>
-              <span class="visually-hidden">Tempo</span>
-              <input data-bpm type="range" min="85" max="140" value={initial.bpm}>
-            </label>
-            <button type="button" class="mw-mini" data-bpm-up aria-label="Faster">+</button>
-            <span data-bpm-value>{initial.bpm} BPM</span>
-          </div>
-        </div>
-        <div class="mw-presets">
-          {PRESET_LIST.map((preset) => (
-            <button type="button" class:list={['mw-chip', { 'is-active': preset.id === initial.presetId }]} data-preset={preset.id}>{preset.name}</button>
-          ))}
-          <button type="button" class="mw-chip" data-randomize>Randomize</button>
-          <button type="button" class="mw-chip" data-clear>Clear</button>
-        </div>
-        <div class="mw-seq">
-          {LANES.map((lane) => (
-            <div class={`mw-lane lane-${lane}`} data-lane={lane}>
-              <div class="mw-lane-head">
-                <button type="button" class="mw-lane-name" data-audition-lane={lane}>
-                  <span class={`dot lane-${lane}`}></span>
-                  {LANE_META[lane].label}
-                </button>
-                <div class="mw-ms">
-                  <button type="button" data-mute aria-pressed="false" aria-label={`Mute ${LANE_META[lane].label}`}>M</button>
-                  <button type="button" data-solo aria-pressed="false" aria-label={`Solo ${LANE_META[lane].label}`}>S</button>
-                </div>
-              </div>
-              <div class="mw-steps">
-                {Array.from({ length: STEP_COUNT }, (_, step) => (
-                  <button
-                    type="button"
-                    class:list={['mw-step', { 'is-on': initial.pattern[lane][step] }]}
-                    data-step={step}
-                    aria-pressed={initial.pattern[lane][step] ? 'true' : 'false'}
-                    aria-label={`${LANE_META[lane].label} step ${step + 1}`}
-                  ></button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div class="mw-panel" data-step-panel="map">
-        <div class="mw-panel-head">
-          <h3>Explore the 2D Sound Map</h3>
-          <p>Each dot is a kit sound. Dark and low sit to the left, bright and high to the right, and longer tones rise toward the top.</p>
-        </div>
-        <div class="mw-map">
-          <p class="mw-map-top">Tonal / sustained</p>
-          <div class="mw-map-stage">
-            <svg class="mw-map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-constellation></svg>
-            {SOUND_MAP_DOTS.map((dot) => (
-              <button
-                type="button"
-                class:list={['mw-dot', `lane-${dot.lane}`, { 'is-selected': dot.id === initial.selectedDotId }]}
-                style={`left:${dot.x}%;top:${dot.y}%`}
-                data-map-dot={dot.id}
-                aria-pressed={dot.id === initial.selectedDotId ? 'true' : 'false'}
-                aria-label={`${LANE_META[dot.lane].label} from ${dot.kit}: ${dot.sound}`}
-              ></button>
-            ))}
-          </div>
-          <div class="mw-map-foot">
-            <span>Dark / low</span>
-            <span>Bright / high</span>
-          </div>
-        </div>
-        <div class="mw-map-bar">
-          <p class="mw-pill" data-map-pill>Snare · Pocket & Steps</p>
-          <button type="button" class="mw-use" data-use-groove>Use in Groove</button>
-        </div>
-      </div>
+          <h3>{concept.title}</h3>
+          <p>{concept.body}</p>
+        </article>
+      ))}
     </div>
   </section>
 
   <section class="block" id="screens" aria-labelledby="h-screens">
     <h2 id="h-screens">The app</h2>
-    <div class="m-shots">
-      {shots.map((shot) => (
-        <figure class:list={['m-shot', shot.kind]}>
+    <div class="m-shots phones">
+      {phoneShots.map((shot) => (
+        <figure class="m-shot phone" data-shot-card>
           <div class="device">
-            <img
-              src={shot.src}
-              alt={`${shot.title} screen in Moments`}
-              width={shot.width}
-              height={shot.height}
-              loading="lazy"
-            >
+            <div class="shot-stage">
+              <img
+                src={shot.src}
+                alt={`${shot.title} screen in Moments`}
+                width={shot.width}
+                height={shot.height}
+                loading="lazy"
+              >
+              {shot.hotspots.map((hotspot, index) => (
+                <button
+                  type="button"
+                  class="hotspot"
+                  style={`left:${hotspot.x}%;top:${hotspot.y}%`}
+                  aria-label={`${hotspot.title}. ${hotspot.body}`}
+                  aria-pressed={index === 0 ? 'true' : 'false'}
+                  data-hotspot
+                  data-title={hotspot.title}
+                  data-body={hotspot.body}
+                ></button>
+              ))}
+            </div>
           </div>
           <figcaption>
             <strong>{shot.title}</strong>
-            <span>{shot.caption}</span>
+            <div class="shot-callout" data-callout>
+              <strong data-callout-title>{shot.hotspots[0].title}</strong>
+              <span data-callout-body>{shot.hotspots[0].body}</span>
+            </div>
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+    <div class="m-shots watches">
+      {watchShots.map((shot) => (
+        <figure class="m-shot watch" data-shot-card>
+          <div class="device">
+            <div class="shot-stage">
+              <img
+                src={shot.src}
+                alt={`${shot.title} screen in Moments`}
+                width={shot.width}
+                height={shot.height}
+                loading="lazy"
+              >
+              {shot.hotspots.map((hotspot, index) => (
+                <button
+                  type="button"
+                  class="hotspot"
+                  style={`left:${hotspot.x}%;top:${hotspot.y}%`}
+                  aria-label={`${hotspot.title}. ${hotspot.body}`}
+                  aria-pressed={index === 0 ? 'true' : 'false'}
+                  data-hotspot
+                  data-title={hotspot.title}
+                  data-body={hotspot.body}
+                ></button>
+              ))}
+            </div>
+          </div>
+          <figcaption>
+            <strong>{shot.title}</strong>
+            <div class="shot-callout" data-callout>
+              <strong data-callout-title>{shot.hotspots[0].title}</strong>
+              <span data-callout-body>{shot.hotspots[0].body}</span>
+            </div>
           </figcaption>
         </figure>
       ))}
@@ -408,13 +603,134 @@ const details = [
     gap: 0.7rem;
     margin-top: 1.2rem;
   }
+  .m-hero-stage {
+    display: grid;
+    justify-items: center;
+    gap: 0.55rem;
+  }
   .m-hero-devices {
-    position: relative;
     display: flex;
     justify-content: center;
     align-items: flex-end;
+    gap: 0.85rem;
     min-height: 22rem;
-    padding: 0.5rem 0 1.25rem 1.5rem;
+    padding: 0.5rem 0 0.4rem;
+  }
+  .hero-screen {
+    position: relative;
+  }
+  .hero-replay {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+  .hero-replay svg {
+    display: block;
+    flex: 0 0 auto;
+  }
+  .hero-replay:hover,
+  .hero-replay:focus-visible {
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
+  }
+  .watch-wave,
+  .watch-listen-pulse,
+  .phone-grid,
+  .phone-play-glow {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .watch-wave {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1px;
+    padding: 0 4%;
+  }
+  .watch-wave span {
+    flex: 1;
+    height: 18%;
+    border-radius: 99px;
+    background: #f07a59;
+    transform-origin: center;
+  }
+  .m-hero-devices.is-listening .watch-wave {
+    opacity: 1;
+  }
+  .m-hero-devices.is-listening .watch-wave span {
+    animation: watch-ripple 0.7s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.045s);
+  }
+  .m-hero-devices.is-handoff .watch-listen-pulse {
+    opacity: 1;
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px rgba(240, 122, 89, 0.85);
+    animation: listen-pulse 0.45s ease-out 1;
+  }
+  .phone-grid {
+    inset: 0;
+  }
+  .phone-lane {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  .phone-step {
+    position: absolute;
+    top: 6%;
+    height: 88%;
+    border-radius: 0.28rem;
+    background: transparent;
+  }
+  .phone-step.is-hit {
+    background: color-mix(in srgb, currentColor 58%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 82%, transparent);
+  }
+  .lane-kick { color: #c23a19; }
+  .lane-snare { color: #ba762a; }
+  .lane-hat { color: #45777f; }
+  .lane-tonal { color: #775882; }
+  .phone-playhead {
+    position: absolute;
+    width: 2px;
+    background: rgba(26, 25, 22, 0.55);
+    left: 6.136%;
+    transform: translateX(-50%);
+  }
+  .m-hero-devices.is-playing .phone-grid,
+  .m-hero-devices.is-playing .phone-play-glow {
+    opacity: 1;
+  }
+  .phone-play-glow {
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(242, 237, 227, 0.9), 0 0 10px rgba(240, 122, 89, 0.55);
+  }
+  .m-hero-devices.is-settling .watch-wave,
+  .m-hero-devices.is-settling .watch-listen-pulse,
+  .m-hero-devices.is-settling .phone-grid,
+  .m-hero-devices.is-settling .phone-play-glow {
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  @keyframes watch-ripple {
+    0%, 100% { transform: scaleY(0.45); }
+    50% { transform: scaleY(1.7); }
+  }
+  @keyframes listen-pulse {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.035); }
+    100% { transform: scale(1); }
   }
   .device {
     margin: 0;
@@ -429,7 +745,7 @@ const details = [
   }
   .device.phone,
   .m-shot.phone .device {
-    width: min(100%, 17.5rem);
+    width: min(100%, 16.6rem);
     border-radius: 1.7rem;
     padding: 0.42rem;
   }
@@ -438,375 +754,60 @@ const details = [
     border-radius: 1.35rem;
   }
   .device.watch {
-    position: absolute;
-    left: 0;
-    bottom: 0.4rem;
-    width: 7.4rem;
+    width: 7.1rem;
     border-radius: 1.35rem;
     padding: 0.28rem;
+    margin-bottom: 1.15rem;
   }
   .device.watch img {
     border-radius: 1.1rem;
   }
-  .note {
-    color: var(--muted);
-    max-width: 58ch;
+  .m-concepts {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+    margin-top: 1.2rem;
   }
-  .mw {
-    margin-top: 1.25rem;
+  .m-concept {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 1rem;
-  }
-  .mw-tabs {
+    border-radius: 6px;
+    padding: 1.25rem 1.2rem 1.3rem;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 0.45rem;
   }
-  .mw-tab,
-  .mw-chip,
-  .mw-mini,
-  .mw-lane-name,
-  .mw-ms button,
-  .mw-play,
-  .mw-moment,
-  .mw-use {
-    font-family: inherit;
-    cursor: pointer;
-  }
-  .mw-tab {
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--muted);
-    border-radius: 999px;
-    min-height: 44px;
-    padding: 0.4rem 0.85rem;
-  }
-  .mw-tab.is-active {
-    background: var(--fg);
-    border-color: var(--fg);
-    color: var(--bg);
-  }
-  .mw-status {
-    margin: 0.85rem 0 0;
-    color: var(--muted);
-    font-size: 0.92rem;
-  }
-  .mw-panel {
-    margin-top: 1.25rem;
-    padding-top: 1.15rem;
-    border-top: 1px solid var(--line);
-  }
-  .mw-panel-head h3 {
-    margin-bottom: 0.3rem;
-  }
-  .mw-panel-head p {
-    margin: 0;
-    color: var(--muted);
-  }
-  .mw-moment {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin: 1rem 0;
-    min-height: 48px;
-    padding: 0.7rem 1.4rem;
-    border: 0;
-    border-radius: 999px;
-    background: #c13816;
-    color: #fff;
-    font-weight: 650;
-    font-size: 1.05rem;
-  }
-  .mw-wave {
-    position: relative;
-    background: color-mix(in srgb, var(--bg) 70%, var(--card));
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 0.8rem 0.7rem 1.85rem;
-    overflow: hidden;
-  }
-  .mw-wave-meta {
-    display: flex;
-    justify-content: space-between;
-    color: var(--muted);
-    font-size: 0.82rem;
-    margin-bottom: 0.45rem;
-  }
-  .mw-bars {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: 5.5rem;
-  }
-  .mw-bars span {
-    flex: 1;
-    min-width: 2px;
-    border-radius: 99px;
-    background: color-mix(in srgb, var(--fg) 28%, transparent);
-    transform-origin: center;
-    animation: mw-pulse 1.6s ease-in-out infinite;
-  }
-  .mw-bars span:nth-child(3n) { animation-delay: 0.12s; }
-  .mw-bars span:nth-child(3n+1) { animation-delay: 0.28s; }
-  .mw-wave.is-caught .mw-bars span {
-    animation: none;
-    background: color-mix(in srgb, var(--fg) 42%, transparent);
-  }
-  @keyframes mw-pulse {
-    0%, 100% { transform: scaleY(0.72); }
-    50% { transform: scaleY(1); }
-  }
-  .mw-slice {
-    position: absolute;
-    top: 1.85rem;
-    bottom: 1.35rem;
-    width: 2px;
-    border: 0;
-    padding: 0;
-    background: currentColor;
-    transform: translateX(-50%);
-  }
-  .mw-slice span {
-    position: absolute;
-    top: auto;
-    bottom: 0;
-    left: 50%;
-    transform: translate(-50%, 1.15rem);
-    font-size: 0.72rem;
-    font-weight: 650;
-    white-space: nowrap;
-  }
-  .mw-slice-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.55rem 1rem;
-    list-style: none;
-    padding: 0;
-    margin: 0.85rem 0 0;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .mw-slice-legend li,
-  .mw-lane-name {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .dot {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 50%;
-    display: inline-block;
-  }
-  .lane-kick { color: #c23a19; }
-  .lane-snare { color: #ba762a; }
-  .lane-hat { color: #45777f; }
-  .lane-tonal { color: #775882; }
-  .dot.lane-kick, .mw-step.lane-kick, .mw-lane.lane-kick .mw-step.is-on { background: #c44323; }
-  .dot.lane-snare, .mw-lane.lane-snare .mw-step.is-on { background: #bc7b31; }
-  .dot.lane-hat, .mw-lane.lane-hat .mw-step.is-on { background: #46777f; }
-  .dot.lane-tonal, .mw-lane.lane-tonal .mw-step.is-on { background: #6f4e7c; }
-  .mw-transport {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.8rem 1rem;
-    margin-top: 1rem;
-  }
-  .mw-play {
-    min-width: 5.5rem;
-    min-height: 44px;
-    border: 0;
-    border-radius: 999px;
-    background: #1a1916;
-    color: #f2ede3;
-    font-weight: 650;
-  }
-  .mw-bpm {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    color: var(--muted);
-  }
-  .mw-bpm input {
-    width: 8.5rem;
-  }
-  .mw-mini {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: var(--bg);
+  .m-concept-icon {
+    width: 4.6rem;
+    height: 4.6rem;
     color: var(--fg);
+    margin-bottom: 0.35rem;
   }
-  .mw-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    margin: 0.9rem 0 1rem;
-  }
-  .mw-chip {
-    min-height: 40px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--fg);
-    padding: 0.3rem 0.8rem;
-  }
-  .mw-chip.is-active {
-    border-color: var(--fg);
-  }
-  .mw-seq {
-    display: grid;
-    gap: 0.9rem;
-  }
-  .mw-lane-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.4rem;
-  }
-  .mw-lane-name {
-    border: 0;
-    background: transparent;
-    color: var(--fg);
-    font-weight: 650;
-    min-height: 44px;
-    padding: 0;
-  }
-  .mw-ms {
-    display: flex;
-    gap: 0.35rem;
-  }
-  .mw-ms button {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--muted);
-    font-weight: 650;
-  }
-  .mw-ms button[aria-pressed="true"] {
-    background: var(--fg);
-    color: var(--bg);
-    border-color: var(--fg);
-  }
-  .mw-steps {
-    display: grid;
-    grid-template-columns: repeat(16, minmax(0, 1fr));
-    gap: 0.28rem;
-  }
-  .mw-step {
-    height: 2.7rem;
-    border: 0;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--fg) 8%, var(--card));
-    box-shadow: inset 0 0 0 1px var(--line);
-    padding: 0;
-  }
-  .mw-step.is-playhead {
-    outline: 2px solid var(--fg);
-    outline-offset: 1px;
-  }
-  .mw-lane.is-muted {
-    opacity: 0.55;
-  }
-  .mw-map {
-    margin-top: 1rem;
-    background: #fbf8f2;
-    color: #1a1916;
-    border: 1px solid #d8d0c1;
-    border-radius: 16px;
-    padding: 0.85rem 0.8rem 0.7rem;
-  }
-  .mw-map-top,
-  .mw-map-foot {
-    margin: 0;
-    color: #6a655c;
-    font-size: 0.82rem;
-  }
-  .mw-map-top {
-    text-align: center;
-    margin-bottom: 0.4rem;
-  }
-  .mw-map-stage {
-    position: relative;
-    height: min(68vw, 26rem);
-    background-image:
-      linear-gradient(to right, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%),
-      linear-gradient(to bottom, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%);
-    border: 1px dashed #d8d0c1;
-    border-radius: 10px;
-  }
-  .mw-map-lines {
-    position: absolute;
-    inset: 0;
+  .m-concept-icon svg {
+    display: block;
     width: 100%;
     height: 100%;
   }
-  .mw-map-lines :global(line) {
-    stroke: #1a1916;
-    stroke-width: 1.4;
-    vector-effect: non-scaling-stroke;
-  }
-  .mw-dot {
-    position: absolute;
-    width: 0.72rem;
-    height: 0.72rem;
-    border: 0;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    padding: 0;
-    opacity: 0.82;
-  }
-  .mw-dot.lane-kick { background: #e08a78; }
-  .mw-dot.lane-snare { background: #e0b57a; }
-  .mw-dot.lane-hat { background: #8fb4b8; }
-  .mw-dot.lane-tonal { background: #c3a8cc; }
-  .mw-dot.is-selected {
-    width: 1.05rem;
-    height: 1.05rem;
-    opacity: 1;
-    box-shadow: 0 0 0 3px #fbf8f2, 0 0 0 5px #1a1916;
-  }
-  .mw-map-foot {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 0.45rem;
-  }
-  .mw-map-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.7rem;
-    margin-top: 0.85rem;
-  }
-  .mw-pill {
+  .m-concept h3 {
     margin: 0;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 0.45rem 0.85rem;
-    font-weight: 650;
   }
-  .mw-use {
-    min-height: 44px;
-    border: 0;
-    border-radius: 999px;
-    background: #1a1916;
-    color: #f2ede3;
-    padding: 0.45rem 0.95rem;
-    font-weight: 650;
+  .m-concept p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.95rem;
   }
   .m-shots {
     display: grid;
     gap: 1.25rem;
-    grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
     margin-top: 1.2rem;
+  }
+  .m-shots.phones {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .m-shots.watches {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 1.6rem auto 0;
+    max-width: 42rem;
   }
   .m-shot {
     margin: 0;
@@ -823,17 +824,72 @@ const details = [
   .m-shot.watch .device img {
     border-radius: 1.1rem;
   }
+  .shot-stage {
+    position: relative;
+  }
+  .hotspot {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+  }
+  .hotspot::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%;
+    background: transparent;
+    border: 1.5px solid rgba(193, 56, 22, 0.42);
+    box-shadow: 0 0 0 2px rgba(251, 248, 242, 0.72);
+    opacity: 0.72;
+  }
+  .hotspot:hover::after,
+  .hotspot:focus-visible::after {
+    opacity: 0.95;
+    border-color: rgba(193, 56, 22, 0.7);
+  }
+  .hotspot[aria-pressed="true"]::after {
+    width: 13px;
+    height: 13px;
+    margin: -6.5px 0 0 -6.5px;
+    background: #c13816;
+    border-color: #c13816;
+    opacity: 1;
+    box-shadow: 0 0 0 2px #fbf8f2, 0 1px 2px rgba(26, 25, 22, 0.28);
+  }
   .m-shot figcaption {
     display: grid;
-    gap: 0.2rem;
+    gap: 0.45rem;
     margin-top: 0.7rem;
   }
-  .m-shot figcaption span {
+  .shot-callout {
+    display: grid;
+    gap: 0.2rem;
+    min-height: 5.1rem;
+    padding: 0.7rem 0.8rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .shot-callout strong {
+    font-size: 0.95rem;
+  }
+  .shot-callout span {
     color: var(--muted);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
   }
   .m-inside {
     margin-top: 1.2rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .email-box {
     display: flex;
@@ -884,131 +940,324 @@ const details = [
   }
   @media (min-width: 860px) {
     .m-hero {
-      grid-template-columns: minmax(0, 1.05fr) minmax(16rem, 0.95fr);
-      gap: 2.5rem;
+      grid-template-columns: minmax(0, 1.02fr) minmax(18.5rem, 0.98fr);
+      gap: 2.4rem;
     }
-    .mw {
-      padding: 1.25rem 1.35rem 1.4rem;
+    .m-hero-stage {
+      justify-items: end;
+    }
+    .m-hero-devices {
+      justify-content: flex-end;
+      padding-right: 0.2rem;
+    }
+  }
+  @media (max-width: 860px) {
+    .m-shots.phones {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .m-shots.watches {
+      max-width: none;
+    }
+    .m-inside {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .watch-wave,
+    .watch-listen-pulse,
+    .phone-grid,
+    .phone-play-glow,
+    .watch-wave span,
+    .watch-listen-pulse {
+      animation: none !important;
+      opacity: 0 !important;
+      transition: none !important;
     }
   }
   @media (max-width: 640px) {
     .m-hero-devices {
       min-height: 0;
-      padding-left: 2.4rem;
+      gap: 0.65rem;
+      padding: 0.15rem 0 0;
     }
     .device.phone {
-      width: min(100%, 15.5rem);
+      width: min(100%, 13.6rem);
     }
-    .mw-steps {
-      gap: 0.16rem;
+    .device.watch {
+      width: 6.15rem;
+      margin-bottom: 0.85rem;
     }
-    .mw-step {
-      height: 2.15rem;
+    .m-concepts {
+      grid-template-columns: 1fr;
     }
-    .mw-slice span {
-      font-size: 0.64rem;
+    .m-shots.watches {
+      grid-template-columns: 1fr;
+      max-width: 18.5rem;
+      margin-left: auto;
+      margin-right: auto;
+      gap: 1.45rem;
+    }
+    .m-shot.watch .device {
+      width: min(100%, 11rem);
+    }
+    .m-shot.watch figcaption > strong {
+      font-size: 0.95rem;
+    }
+    .m-inside {
+      grid-template-columns: 1fr;
+    }
+    .hotspot {
+      width: 36px;
+      height: 36px;
+    }
+    .shot-callout {
+      min-height: 5.6rem;
+      padding: 0.6rem 0.65rem;
+    }
+    .shot-callout span {
+      font-size: 0.84rem;
     }
   }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .m-icon {
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
     }
-    :global(:root:not([data-theme="light"])) .mw-play,
-    :global(:root:not([data-theme="light"])) .mw-use {
-      background: #f2ede3;
-      color: #1a1916;
+    :global(:root:not([data-theme="light"])) .m-concept-icon .pulse,
+    :global(:root:not([data-theme="light"])) .m-concept-icon .pulse-ring {
+      fill: var(--accent-ink);
+      stroke: var(--accent-ink);
     }
-    :global(:root:not([data-theme="light"])) .mw-map {
-      background: #24211d;
-      color: #f2ede3;
-      border-color: #3a362f;
+    :global(:root:not([data-theme="light"])) .m-concept-icon .pulse-ring {
+      fill: none;
     }
-    :global(:root:not([data-theme="light"])) .mw-map-top,
-    :global(:root:not([data-theme="light"])) .mw-map-foot {
-      color: #c4bdb2;
+    :global(:root:not([data-theme="light"])) .hotspot::after {
+      box-shadow: 0 0 0 2px rgba(28, 27, 25, 0.72);
     }
-    :global(:root:not([data-theme="light"])) .mw-map-stage {
-      border-color: #3a362f;
-      background-image:
-        linear-gradient(to right, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%),
-        linear-gradient(to bottom, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%);
-    }
-    :global(:root:not([data-theme="light"])) .mw-map-lines :global(line) {
-      stroke: #f2ede3;
-    }
-    :global(:root:not([data-theme="light"])) .mw-dot.is-selected {
-      box-shadow: 0 0 0 3px #24211d, 0 0 0 5px #f2ede3;
+    :global(:root:not([data-theme="light"])) .hotspot[aria-pressed="true"]::after {
+      box-shadow: 0 0 0 2px #1c1b19, 0 1px 2px rgba(0, 0, 0, 0.4);
     }
   }
   :global(:root[data-theme="dark"]) .m-icon {
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
   }
-  :global(:root[data-theme="dark"]) .mw-play,
-  :global(:root[data-theme="dark"]) .mw-use {
-    background: #f2ede3;
-    color: #1a1916;
+  :global(:root[data-theme="dark"]) .m-concept-icon .pulse,
+  :global(:root[data-theme="dark"]) .m-concept-icon .pulse-ring {
+    fill: var(--accent-ink);
+    stroke: var(--accent-ink);
   }
-  :global(:root[data-theme="dark"]) .mw-map {
-    background: #24211d;
-    color: #f2ede3;
-    border-color: #3a362f;
+  :global(:root[data-theme="dark"]) .m-concept-icon .pulse-ring {
+    fill: none;
   }
-  :global(:root[data-theme="dark"]) .mw-map-top,
-  :global(:root[data-theme="dark"]) .mw-map-foot {
-    color: #c4bdb2;
+  :global(:root[data-theme="dark"]) .hotspot::after {
+    box-shadow: 0 0 0 2px rgba(28, 27, 25, 0.72);
   }
-  :global(:root[data-theme="dark"]) .mw-map-stage {
-    border-color: #3a362f;
-    background-image:
-      linear-gradient(to right, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%),
-      linear-gradient(to bottom, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%);
-  }
-  :global(:root[data-theme="dark"]) .mw-map-lines :global(line) {
-    stroke: #f2ede3;
-  }
-  :global(:root[data-theme="dark"]) .mw-dot.is-selected {
-    box-shadow: 0 0 0 3px #24211d, 0 0 0 5px #f2ede3;
+  :global(:root[data-theme="dark"]) .hotspot[aria-pressed="true"]::after {
+    box-shadow: 0 0 0 2px #1c1b19, 0 1px 2px rgba(0, 0, 0, 0.4);
   }
   :global(:root[data-theme="light"]) .m-icon {
     box-shadow: 0 10px 24px rgba(26, 25, 22, 0.12);
   }
-  :global(:root[data-theme="light"]) .mw-play,
-  :global(:root[data-theme="light"]) .mw-use {
-    background: #1a1916;
-    color: #f2ede3;
+  :global(:root[data-theme="light"]) .m-concept-icon .pulse,
+  :global(:root[data-theme="light"]) .m-concept-icon .pulse-ring {
+    fill: #c13816;
+    stroke: #c13816;
   }
-  :global(:root[data-theme="light"]) .mw-map {
-    background: #fbf8f2;
-    color: #1a1916;
-    border-color: #d8d0c1;
+  :global(:root[data-theme="light"]) .m-concept-icon .pulse-ring {
+    fill: none;
   }
-  :global(:root[data-theme="light"]) .mw-map-top,
-  :global(:root[data-theme="light"]) .mw-map-foot {
-    color: #6a655c;
+  :global(:root[data-theme="light"]) .hotspot::after {
+    box-shadow: 0 0 0 2px rgba(251, 248, 242, 0.72);
   }
-  :global(:root[data-theme="light"]) .mw-map-stage {
-    border-color: #d8d0c1;
-    background-image:
-      linear-gradient(to right, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%),
-      linear-gradient(to bottom, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%);
-  }
-  :global(:root[data-theme="light"]) .mw-map-lines :global(line) {
-    stroke: #1a1916;
-  }
-  :global(:root[data-theme="light"]) .mw-dot.is-selected {
-    box-shadow: 0 0 0 3px #fbf8f2, 0 0 0 5px #1a1916;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .mw-bars span {
-      animation: none;
-    }
+  :global(:root[data-theme="light"]) .hotspot[aria-pressed="true"]::after {
+    box-shadow: 0 0 0 2px #fbf8f2, 0 1px 2px rgba(26, 25, 22, 0.28);
   }
 </style>
 
 <script>
-  import { mountWalkthrough } from '../../tools/moments-walkthrough/ui.js';
+  const PATTERN = {
+    kick: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+    hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+    tonal: [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+  };
+  const STEP_CENTERS = [6.136, 11.818, 17.5, 23.182, 29.621, 35.303, 40.985, 46.667, 53.182, 58.864, 64.545, 70.227, 76.667, 82.348, 88.03, 93.788];
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const hero = document.querySelector('[data-hero-handoff]');
+  const replayBtn = document.querySelector('[data-hero-replay]');
+  const KIT_AUDIO = {
+    kick: '/moments/audio/kick.mp3',
+    snare: '/moments/audio/snare.mp3',
+    hat: '/moments/audio/hat.mp3',
+    tonal: '/moments/audio/tonal.mp3',
+  };
+  let heroTimers = [];
+  let heroRun = 0;
+  let liveClips = [];
 
-  mountWalkthrough();
+  const setReplayLabel = (text) => {
+    const label = replayBtn?.querySelector('[data-hero-replay-label]');
+    if (label) label.textContent = text;
+  };
+
+  const clearHeroTimers = () => {
+    heroTimers.forEach((id) => clearTimeout(id));
+    heroTimers = [];
+  };
+
+  const setHeroPhase = (phase) => {
+    if (!hero) return;
+    hero.classList.remove('is-listening', 'is-handoff', 'is-playing', 'is-settling');
+    if (phase) hero.classList.add(phase);
+    hero.dataset.phase = phase || 'rest';
+  };
+
+  const hitStep = (step) => {
+    if (!hero) return;
+    const playhead = hero.querySelector('[data-phone-playhead]');
+    if (playhead) playhead.style.left = `${STEP_CENTERS[step]}%`;
+    hero.querySelectorAll('.phone-step').forEach((el) => {
+      const lane = el.dataset.lane;
+      const on = Number(el.dataset.step) === step && PATTERN[lane]?.[step];
+      el.classList.toggle('is-hit', Boolean(on));
+    });
+  };
+
+  const stopVoices = () => {
+    liveClips.forEach((clip) => {
+      try {
+        clip.pause();
+        clip.currentTime = 0;
+      } catch {
+        // Clip may already be gone.
+      }
+    });
+    liveClips = [];
+  };
+
+  const playVoice = (lane) => {
+    const src = KIT_AUDIO[lane];
+    if (!src) return;
+    try {
+      const clip = new Audio(src);
+      clip.preload = 'auto';
+      const pending = clip.play();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+      liveClips.push(clip);
+    } catch {
+      // Audio is optional; keep the visual sequence going if playback fails.
+    }
+  };
+
+  const preparePlaybackSession = () => {
+    try {
+      const session = navigator.audioSession;
+      if (session && typeof session === 'object' && 'type' in session) session.type = 'playback';
+    } catch {
+      // Older browsers omit the audio session API.
+    }
+  };
+
+  const unlockKitAudio = async () => {
+    preparePlaybackSession();
+    if (typeof Audio !== 'function') return false;
+    try {
+      const probe = new Audio(KIT_AUDIO.kick);
+      probe.muted = true;
+      probe.preload = 'auto';
+      await probe.play();
+      probe.pause();
+      probe.currentTime = 0;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const playHeroSequence = async ({ withSound = false } = {}) => {
+    if (!hero) return;
+    const run = ++heroRun;
+    clearHeroTimers();
+    stopVoices();
+    if (reduceMotion.matches) {
+      setHeroPhase('rest');
+      setReplayLabel('Replay with sound');
+      if (!withSound) return;
+    }
+    let soundReady = false;
+    if (withSound) soundReady = await unlockKitAudio();
+    if (run !== heroRun) return;
+    setReplayLabel(soundReady ? 'Playing...' : 'Replay with sound');
+    if (!reduceMotion.matches) setHeroPhase('is-listening');
+    heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
+      if (!reduceMotion.matches) setHeroPhase('is-handoff');
+    }, 2000));
+    heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
+      if (!reduceMotion.matches) setHeroPhase('is-playing');
+      const stepMs = 2200 / 16;
+      for (let step = 0; step < 16; step += 1) {
+        heroTimers.push(setTimeout(() => {
+          if (run !== heroRun) return;
+          if (!reduceMotion.matches) hitStep(step);
+          if (soundReady) {
+            for (const lane of Object.keys(PATTERN)) {
+              if (PATTERN[lane][step]) playVoice(lane);
+            }
+          }
+        }, step * stepMs));
+      }
+    }, 2200));
+    heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
+      if (!reduceMotion.matches) setHeroPhase('is-settling');
+    }, 4400));
+    heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
+      setHeroPhase('rest');
+      hero?.querySelectorAll('.phone-step').forEach((el) => el.classList.remove('is-hit'));
+      setReplayLabel('Replay with sound');
+    }, 4800));
+  };
+
+  if (hero) {
+    setHeroPhase('rest');
+    if (!reduceMotion.matches) playHeroSequence({ withSound: false });
+    replayBtn?.addEventListener('click', () => {
+      playHeroSequence({ withSound: true });
+    });
+  }
+
+  const showHotspot = (card, hotspot) => {
+    const title = card.querySelector('[data-callout-title]');
+    const body = card.querySelector('[data-callout-body]');
+    if (title) title.textContent = hotspot.dataset.title || '';
+    if (body) body.textContent = hotspot.dataset.body || '';
+  };
+
+  document.querySelectorAll('[data-shot-card]').forEach((card) => {
+    const hotspots = [...card.querySelectorAll('[data-hotspot]')];
+    const selected = () => hotspots.find((hotspot) => hotspot.getAttribute('aria-pressed') === 'true') || hotspots[0];
+    const select = (hotspot) => {
+      hotspots.forEach((item) => item.setAttribute('aria-pressed', item === hotspot ? 'true' : 'false'));
+      showHotspot(card, hotspot);
+    };
+    hotspots.forEach((hotspot) => {
+      hotspot.addEventListener('pointerenter', () => showHotspot(card, hotspot));
+      hotspot.addEventListener('focus', () => showHotspot(card, hotspot));
+      hotspot.addEventListener('click', () => select(hotspot));
+    });
+    card.addEventListener('pointerleave', () => {
+      const current = selected();
+      if (current) showHotspot(card, current);
+    });
+    card.addEventListener('focusout', (event) => {
+      if (!card.contains(event.relatedTarget)) {
+        const current = selected();
+        if (current) showHotspot(card, current);
+      }
+    });
+  });
 
   const btn = document.getElementById('copy-email-btn');
   const status = document.getElementById('copy-email-status');
