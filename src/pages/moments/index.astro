@@ -997,17 +997,39 @@ const concepts = [
     }
   }
   @media (prefers-color-scheme: dark) {
-    .m-icon {
+    :global(:root:not([data-theme="light"])) .m-icon {
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
     }
-    .m-concept-icon .pulse,
-    .m-concept-icon .pulse-ring {
+    :global(:root:not([data-theme="light"])) .m-concept-icon .pulse,
+    :global(:root:not([data-theme="light"])) .m-concept-icon .pulse-ring {
       fill: var(--accent-ink);
       stroke: var(--accent-ink);
     }
-    .m-concept-icon .pulse-ring {
+    :global(:root:not([data-theme="light"])) .m-concept-icon .pulse-ring {
       fill: none;
     }
+  }
+  :global(:root[data-theme="dark"]) .m-icon {
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+  :global(:root[data-theme="dark"]) .m-concept-icon .pulse,
+  :global(:root[data-theme="dark"]) .m-concept-icon .pulse-ring {
+    fill: var(--accent-ink);
+    stroke: var(--accent-ink);
+  }
+  :global(:root[data-theme="dark"]) .m-concept-icon .pulse-ring {
+    fill: none;
+  }
+  :global(:root[data-theme="light"]) .m-icon {
+    box-shadow: 0 10px 24px rgba(26, 25, 22, 0.12);
+  }
+  :global(:root[data-theme="light"]) .m-concept-icon .pulse,
+  :global(:root[data-theme="light"]) .m-concept-icon .pulse-ring {
+    fill: #c13816;
+    stroke: #c13816;
+  }
+  :global(:root[data-theme="light"]) .m-concept-icon .pulse-ring {
+    fill: none;
   }
 </style>
 

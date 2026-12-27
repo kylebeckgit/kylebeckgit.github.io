@@ -1,12 +1,19 @@
 /* Design your Zebra theme. Matches the approved sketch: cream, Figtree, orange-red. */
-html:has(.zebra-theme) {
+html:root:has(.zebra-theme),
+html:root[data-theme]:has(.zebra-theme) {
   --bg:#f2ede3; --fg:#1a1916; --muted:#6a655c; --line:#d8d0c1; --accent:#c13816; --accent-hover:#a12d10;
   --card:#fbf8f2; --ink:#1f1d1a; color-scheme:light;
 }
 @media (prefers-color-scheme: dark) {
-  html:has(.zebra-theme) .mark-for-light { display:block; }
-  html:has(.zebra-theme) .mark-for-dark { display:none; }
+  html:root:has(.zebra-theme),
+  html:root:not([data-theme="light"]):has(.zebra-theme) {
+    --bg:#f2ede3; --fg:#1a1916; --muted:#6a655c; --line:#d8d0c1; --accent:#c13816; --accent-hover:#a12d10;
+    --card:#fbf8f2; --ink:#1f1d1a; color-scheme:light;
+  }
 }
+html:root:has(.zebra-theme) .mark.mark-for-light { display:block; }
+html:root:has(.zebra-theme) .mark.mark-for-dark { display:none; }
+html:root:has(.zebra-theme) .theme-toggle { display:none; }
 main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme { --amber:#d9a45c; --panel:#17140f; }
 .zebra-theme h1, .zebra-theme h2, .zebra-theme h3 { margin:0; }
