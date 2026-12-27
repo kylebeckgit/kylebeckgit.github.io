@@ -27,6 +27,7 @@ const jsonLd = {
 const facts = [
   'iPhone + Apple Watch',
 ];
+const showAppTour = false;
 const stepCenters = [6.136, 11.818, 17.5, 23.182, 29.621, 35.303, 40.985, 46.667, 53.182, 58.864, 64.545, 70.227, 76.667, 82.348, 88.03, 93.788];
 const stepWidth = 4.85;
 const phoneLanes = [
@@ -46,13 +47,13 @@ const phoneShots = [
         x: 50.0,
         y: 42.0,
         title: 'Live recording',
-        body: 'Listen keeps the last 15 seconds of room audio on screen.',
+        body: 'Listen keeps the last 15 seconds of live audio on screen.',
       },
       {
         x: 78.0,
         y: 71.0,
         title: 'Start Listening',
-        body: 'Starts Listen so Moments can keep the latest room recording ready.',
+        body: 'Starts Listen so Moments can keep the latest live audio ready.',
       },
       {
         x: 82.0,
@@ -203,29 +204,11 @@ const watchShots = [
     ],
   },
 ];
-const details = [
-  {
-    title: '13 real-world CC0 kits',
-    body: 'Desk & Keys, Pocket & Steps, Kitchen Counter, and 10 more kits are ready out of the box.',
-  },
-  {
-    title: 'WAV loops and stems',
-    body: 'Export WAV loops or stems to Files, or turn on optional iCloud Drive sync.',
-  },
-  {
-    title: '100% on-device privacy',
-    body: 'No account, no analytics, no tracking. Audio stays on your iPhone and Apple Watch.',
-  },
-  {
-    title: 'One-time purchase',
-    body: '$4.99 launch sale, regularly $9.99. No subscription.',
-  },
-];
 const concepts = [
   {
     id: 'listen',
     title: 'Listen',
-    body: 'Continuous 15-second room recording on iPhone or Apple Watch. Tap Moment whenever something catches your ear.',
+    body: 'Continuous 15-second capture of sounds around you on iPhone or Apple Watch. Tap Moment whenever something catches your ear.',
   },
   {
     id: 'slice',
@@ -265,7 +248,7 @@ const concepts = [
       </div>
       <p class="tagline">Every moment has a beat.</p>
       <p class="lede">
-        Keep Listen running to continuously record the last 15 seconds of room audio. Tap Moment when something interesting happens, and Moments slices the recording into Kick, Snare, Hat, and Tonal.
+        Keep Listen running to continuously record the last 15 seconds of live audio. Tap Moment when something interesting happens, and Moments slices the recording into Kick, Snare, Hat, and Tonal.
       </p>
       <ul class="m-facts">
         {facts.map((fact) => <li>{fact}</li>)}
@@ -437,6 +420,7 @@ const concepts = [
     </div>
   </section>
 
+  {showAppTour && (
   <section class="block" id="screens" aria-labelledby="h-screens">
     <h2 id="h-screens">The app</h2>
     <div class="m-shots phones">
@@ -512,18 +496,7 @@ const concepts = [
       ))}
     </div>
   </section>
-
-  <section class="block" id="inside" aria-labelledby="h-inside">
-    <h2 id="h-inside">What's inside</h2>
-    <div class="grid m-inside">
-      {details.map((item) => (
-        <article class="card">
-          <h3>{item.title}</h3>
-          <p>{item.body}</p>
-        </article>
-      ))}
-    </div>
-  </section>
+  )}
 
   <section class="block" id="support" aria-labelledby="h-support">
     <h2 id="h-support">Support</h2>
@@ -607,6 +580,9 @@ const concepts = [
     display: grid;
     justify-items: center;
     gap: 0.55rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
   .m-hero-devices {
     display: flex;
@@ -615,6 +591,9 @@ const concepts = [
     gap: 0.85rem;
     min-height: 22rem;
     padding: 0.5rem 0 0.4rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
   .hero-screen {
     position: relative;
@@ -887,10 +866,6 @@ const concepts = [
     color: var(--muted);
     font-size: 0.9rem;
   }
-  .m-inside {
-    margin-top: 1.2rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .email-box {
     display: flex;
     flex-wrap: wrap;
@@ -958,9 +933,6 @@ const concepts = [
     .m-shots.watches {
       max-width: none;
     }
-    .m-inside {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .watch-wave,
@@ -975,17 +947,28 @@ const concepts = [
     }
   }
   @media (max-width: 640px) {
+    .m-hero-stage,
+    .m-hero-devices {
+      width: 100%;
+      max-width: 100%;
+    }
     .m-hero-devices {
       min-height: 0;
-      gap: 0.65rem;
+      gap: clamp(0.35rem, 2vw, 0.65rem);
       padding: 0.15rem 0 0;
     }
-    .device.phone {
-      width: min(100%, 13.6rem);
-    }
-    .device.watch {
-      width: 6.15rem;
+    .m-hero-devices .device.watch {
+      flex: 0 1 auto;
+      width: clamp(4.35rem, 27vw, 6.15rem);
+      max-width: 34%;
+      min-width: 0;
       margin-bottom: 0.85rem;
+    }
+    .m-hero-devices .device.phone {
+      flex: 1 1 auto;
+      width: min(13.6rem, calc(100% - clamp(4.35rem, 27vw, 6.15rem) - clamp(0.35rem, 2vw, 0.65rem)));
+      max-width: min(13.6rem, 68%);
+      min-width: 0;
     }
     .m-concepts {
       grid-template-columns: 1fr;
@@ -1002,9 +985,6 @@ const concepts = [
     }
     .m-shot.watch figcaption > strong {
       font-size: 0.95rem;
-    }
-    .m-inside {
-      grid-template-columns: 1fr;
     }
     .hotspot {
       width: 36px;
@@ -1074,12 +1054,44 @@ const concepts = [
 </style>
 
 <script>
-  const PATTERN = {
-    kick: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-    snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-    hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
-    tonal: [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
-  };
+  const BPM = 108;
+  const STEPS_PER_BAR = 16;
+  const BAR_COUNT = 2;
+  const SWING = 0.55;
+  const STEP_SEC = 60 / BPM / 4;
+  const LOOKAHEAD_SEC = 0.12;
+  const GROOVE = [
+    {
+      kick: [{ step: 0, vel: 1 }, { step: 6, vel: 0.7 }, { step: 10, vel: 0.92 }],
+      snare: [{ step: 4, vel: 0.96 }, { step: 7, vel: 0.26 }, { step: 12, vel: 1 }, { step: 15, vel: 0.22 }],
+      hat: [
+        { step: 0, vel: 0.78 }, { step: 1, vel: 0.28 }, { step: 2, vel: 0.7 }, { step: 3, vel: 0.24 },
+        { step: 4, vel: 0.82 }, { step: 5, vel: 0.26 }, { step: 6, vel: 0.68 }, { step: 7, vel: 0.3 },
+        { step: 8, vel: 0.8 }, { step: 9, vel: 0.25 }, { step: 10, vel: 0.72 }, { step: 11, vel: 0.27 },
+        { step: 12, vel: 0.84 }, { step: 13, vel: 0.29 }, { step: 14, vel: 0.66 }, { step: 15, vel: 0.32 },
+      ],
+      tonal: [
+        { step: 0, vel: 0.74, semi: 0 }, { step: 3, vel: 0.52, semi: 3 },
+        { step: 6, vel: 0.64, semi: 7 }, { step: 10, vel: 0.58, semi: 5 },
+        { step: 14, vel: 0.5, semi: 10 },
+      ],
+    },
+    {
+      kick: [{ step: 0, vel: 1 }, { step: 6, vel: 0.68 }, { step: 10, vel: 0.9 }, { step: 14, vel: 0.54 }],
+      snare: [{ step: 4, vel: 0.98 }, { step: 7, vel: 0.24 }, { step: 11, vel: 0.3 }, { step: 12, vel: 1 }, { step: 15, vel: 0.28 }],
+      hat: [
+        { step: 0, vel: 0.8 }, { step: 1, vel: 0.26 }, { step: 2, vel: 0.72 }, { step: 3, vel: 0.22 },
+        { step: 4, vel: 0.84 }, { step: 5, vel: 0.28 }, { step: 6, vel: 0.7 }, { step: 7, vel: 0.31 },
+        { step: 8, vel: 0.78 }, { step: 9, vel: 0.24 }, { step: 10, vel: 0.74 }, { step: 11, vel: 0.27 },
+        { step: 12, vel: 0.86 }, { step: 13, vel: 0.3 }, { step: 14, vel: 0.64 }, { step: 15, vel: 0.34 },
+      ],
+      tonal: [
+        { step: 0, vel: 0.7, semi: 7 }, { step: 3, vel: 0.56, semi: 10 },
+        { step: 6, vel: 0.66, semi: 5 }, { step: 8, vel: 0.6, semi: 3 },
+        { step: 11, vel: 0.54, semi: 7 }, { step: 14, vel: 0.72, semi: 0 },
+      ],
+    },
+  ];
   const STEP_CENTERS = [6.136, 11.818, 17.5, 23.182, 29.621, 35.303, 40.985, 46.667, 53.182, 58.864, 64.545, 70.227, 76.667, 82.348, 88.03, 93.788];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const hero = document.querySelector('[data-hero-handoff]');
@@ -1093,6 +1105,13 @@ const concepts = [
   let heroTimers = [];
   let heroRun = 0;
   let liveClips = [];
+  let liveSources = [];
+  let audioCtx = null;
+  let kitClips = {};
+  let kitLoad = null;
+  let masterBus = null;
+  let visualFrame = 0;
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
 
   const setReplayLabel = (text) => {
     const label = replayBtn?.querySelector('[data-hero-replay-label]');
@@ -1102,7 +1121,19 @@ const concepts = [
   const clearHeroTimers = () => {
     heroTimers.forEach((id) => clearTimeout(id));
     heroTimers = [];
+    if (visualFrame) {
+      cancelAnimationFrame(visualFrame);
+      visualFrame = 0;
+    }
   };
+
+  const swingOffset = (step) => (step % 2 === 1 ? (SWING - 0.5) * 2 * STEP_SEC : 0);
+
+  const stepStartSec = (bar, step) => (bar * STEPS_PER_BAR + step) * STEP_SEC + swingOffset(step);
+
+  const grooveDurationSec = () => BAR_COUNT * STEPS_PER_BAR * STEP_SEC;
+
+  const laneHits = (bar, lane) => GROOVE[bar]?.[lane] || [];
 
   const setHeroPhase = (phase) => {
     if (!hero) return;
@@ -1111,18 +1142,31 @@ const concepts = [
     hero.dataset.phase = phase || 'rest';
   };
 
-  const hitStep = (step) => {
+  const hitStep = (bar, step) => {
     if (!hero) return;
     const playhead = hero.querySelector('[data-phone-playhead]');
     if (playhead) playhead.style.left = `${STEP_CENTERS[step]}%`;
     hero.querySelectorAll('.phone-step').forEach((el) => {
       const lane = el.dataset.lane;
-      const on = Number(el.dataset.step) === step && PATTERN[lane]?.[step];
+      const on = Number(el.dataset.step) === step && laneHits(bar, lane).some((hit) => hit.step === step);
       el.classList.toggle('is-hit', Boolean(on));
     });
   };
 
   const stopVoices = () => {
+    liveSources.forEach((node) => {
+      try {
+        node.stop();
+      } catch {
+        // Source may already have ended.
+      }
+      try {
+        node.disconnect();
+      } catch {
+        // Source may already be disconnected.
+      }
+    });
+    liveSources = [];
     liveClips.forEach((clip) => {
       try {
         clip.pause();
@@ -1134,18 +1178,147 @@ const concepts = [
     liveClips = [];
   };
 
-  const playVoice = (lane) => {
+  const getAudioContext = () => {
+    if (!AudioContextCtor) return null;
+    if (!audioCtx) {
+      try {
+        audioCtx = new AudioContextCtor();
+      } catch {
+        audioCtx = null;
+      }
+    }
+    return audioCtx;
+  };
+
+  const resumeAudioContext = () => {
+    const ctx = getAudioContext();
+    if (!ctx || typeof ctx.resume !== 'function') return ctx;
+    try {
+      const pending = ctx.resume();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch {
+      // Resume can fail if the context is already closed.
+    }
+    return ctx;
+  };
+
+  const loadKitAudio = () => {
+    const ctx = getAudioContext();
+    if (!ctx || typeof ctx.decodeAudioData !== 'function') return Promise.resolve(false);
+    if (kitLoad) return kitLoad;
+    kitLoad = Promise.all(Object.entries(KIT_AUDIO).map(async ([lane, src]) => {
+      const response = await fetch(src);
+      if (!response.ok) throw new Error('kit audio missing');
+      const data = await response.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(data.slice(0));
+      return [lane, decoded];
+    })).then((entries) => {
+      kitClips = Object.fromEntries(entries);
+      return Object.keys(KIT_AUDIO).every((lane) => kitClips[lane]);
+    }).catch(() => {
+      kitLoad = null;
+      kitClips = {};
+      return false;
+    });
+    return kitLoad;
+  };
+
+  const playFallbackVoice = (lane) => {
     const src = KIT_AUDIO[lane];
-    if (!src) return;
+    if (!src || typeof Audio !== 'function') return false;
     try {
       const clip = new Audio(src);
       clip.preload = 'auto';
       const pending = clip.play();
-      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
       liveClips.push(clip);
+      if (pending && typeof pending.then === 'function') {
+        return pending.then(() => true).catch(() => false);
+      }
+      return true;
     } catch {
-      // Audio is optional; keep the visual sequence going if playback fails.
+      return false;
     }
+  };
+
+  const makeRoomImpulse = (ctx) => {
+    const length = Math.max(1, Math.floor(ctx.sampleRate * 0.28));
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let channel = 0; channel < 2; channel += 1) {
+      const data = impulse.getChannelData(channel);
+      for (let i = 0; i < length; i += 1) {
+        const decay = (1 - i / length) ** 2.6;
+        data[i] = (Math.random() * 2 - 1) * decay;
+      }
+    }
+    return impulse;
+  };
+
+  const getMasterInput = (ctx) => {
+    if (masterBus && masterBus.ctx === ctx) return masterBus.input;
+    const input = ctx.createGain();
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -18;
+    compressor.knee.value = 14;
+    compressor.ratio.value = 3.4;
+    compressor.attack.value = 0.006;
+    compressor.release.value = 0.16;
+    const shelf = ctx.createBiquadFilter();
+    shelf.type = 'highshelf';
+    shelf.frequency.value = 6200;
+    shelf.gain.value = 1.8;
+    const dry = ctx.createGain();
+    dry.gain.value = 0.89;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.11;
+    const convolver = ctx.createConvolver();
+    convolver.buffer = makeRoomImpulse(ctx);
+    input.connect(compressor);
+    compressor.connect(shelf);
+    shelf.connect(dry);
+    shelf.connect(convolver);
+    convolver.connect(wet);
+    dry.connect(ctx.destination);
+    wet.connect(ctx.destination);
+    masterBus = { ctx, input };
+    return input;
+  };
+
+  const playVoice = (lane, when, options = {}) => {
+    const ctx = getAudioContext();
+    const decoded = kitClips[lane];
+    const velocity = typeof options.vel === 'number' ? options.vel : 1;
+    if (ctx && decoded && typeof ctx.createBufferSource === 'function') {
+      try {
+        const node = ctx.createBufferSource();
+        node.buffer = decoded;
+        const gain = ctx.createGain();
+        gain.gain.value = Math.max(0.05, Math.min(1.15, velocity));
+        let tail = gain;
+        if (typeof options.semi === 'number') {
+          node.playbackRate.value = 2 ** (options.semi / 12);
+        } else if (lane === 'hat') {
+          node.playbackRate.value = 0.985 + Math.random() * 0.03;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.value = 4200 * (0.985 + Math.random() * 0.03);
+          node.connect(filter);
+          filter.connect(gain);
+          tail = gain;
+        }
+        if (lane !== 'hat') node.connect(gain);
+        tail.connect(getMasterInput(ctx));
+        if (typeof when === 'number') node.start(when);
+        else node.start();
+        liveSources.push(node);
+        node.onended = () => {
+          liveSources = liveSources.filter((item) => item !== node);
+        };
+        return true;
+      } catch {
+        // Fall through to the HTML Audio fallback.
+      }
+    }
+    return playFallbackVoice(lane);
   };
 
   const preparePlaybackSession = () => {
@@ -1159,18 +1332,12 @@ const concepts = [
 
   const unlockKitAudio = async () => {
     preparePlaybackSession();
-    if (typeof Audio !== 'function') return false;
-    try {
-      const probe = new Audio(KIT_AUDIO.kick);
-      probe.muted = true;
-      probe.preload = 'auto';
-      await probe.play();
-      probe.pause();
-      probe.currentTime = 0;
-      return true;
-    } catch {
-      return false;
+    const ctx = resumeAudioContext();
+    if (ctx) {
+      const loaded = await loadKitAudio();
+      if (loaded) return true;
     }
+    return typeof Audio === 'function';
   };
 
   const playHeroSequence = async ({ withSound = false } = {}) => {
@@ -1178,52 +1345,124 @@ const concepts = [
     const run = ++heroRun;
     clearHeroTimers();
     stopVoices();
+    setReplayLabel('Replay with sound');
     if (reduceMotion.matches) {
       setHeroPhase('rest');
-      setReplayLabel('Replay with sound');
       if (!withSound) return;
     }
-    let soundReady = false;
-    if (withSound) soundReady = await unlockKitAudio();
-    if (run !== heroRun) return;
-    setReplayLabel(soundReady ? 'Playing...' : 'Replay with sound');
+    if (withSound) {
+      preparePlaybackSession();
+      resumeAudioContext();
+      loadKitAudio();
+    }
     if (!reduceMotion.matches) setHeroPhase('is-listening');
     heroTimers.push(setTimeout(() => {
       if (run !== heroRun) return;
       if (!reduceMotion.matches) setHeroPhase('is-handoff');
     }, 2000));
-    heroTimers.push(setTimeout(() => {
+    heroTimers.push(setTimeout(async () => {
+      if (run !== heroRun) return;
+      let soundReady = false;
+      if (withSound) soundReady = await unlockKitAudio();
       if (run !== heroRun) return;
       if (!reduceMotion.matches) setHeroPhase('is-playing');
-      const stepMs = 2200 / 16;
-      for (let step = 0; step < 16; step += 1) {
-        heroTimers.push(setTimeout(() => {
-          if (run !== heroRun) return;
-          if (!reduceMotion.matches) hitStep(step);
-          if (soundReady) {
-            for (const lane of Object.keys(PATTERN)) {
-              if (PATTERN[lane][step]) playVoice(lane);
+      const ctx = getAudioContext();
+      const useClock = Boolean(soundReady && ctx && kitClips.kick);
+      const startAt = useClock ? ctx.currentTime + 0.05 : 0;
+      const visualOrigin = performance.now();
+      let announced = false;
+      let nextIndex = 0;
+      const totalSteps = BAR_COUNT * STEPS_PER_BAR;
+      const markPlaying = (played) => {
+        if (played && !announced) {
+          setReplayLabel('Playing...');
+          announced = true;
+        }
+      };
+      const scheduleAudio = () => {
+        if (run !== heroRun || !useClock) return;
+        const horizon = ctx.currentTime + LOOKAHEAD_SEC;
+        while (nextIndex < totalSteps) {
+          const bar = Math.floor(nextIndex / STEPS_PER_BAR);
+          const step = nextIndex % STEPS_PER_BAR;
+          const when = startAt + stepStartSec(bar, step);
+          if (when > horizon) break;
+          for (const lane of ['kick', 'snare', 'hat', 'tonal']) {
+            for (const hit of laneHits(bar, lane)) {
+              if (hit.step !== step) continue;
+              markPlaying(playVoice(lane, when, hit));
             }
           }
-        }, step * stepMs));
+          nextIndex += 1;
+        }
+        if (nextIndex < totalSteps) {
+          heroTimers.push(setTimeout(scheduleAudio, 25));
+        }
+      };
+      const drawVisuals = () => {
+        if (run !== heroRun) return;
+        const elapsed = useClock
+          ? Math.max(0, ctx.currentTime - startAt)
+          : (performance.now() - visualOrigin) / 1000;
+        if (elapsed >= grooveDurationSec()) return;
+        let active = 0;
+        for (let index = 0; index < totalSteps; index += 1) {
+          const bar = Math.floor(index / STEPS_PER_BAR);
+          const step = index % STEPS_PER_BAR;
+          if (stepStartSec(bar, step) <= elapsed + 0.01) active = index;
+        }
+        if (!reduceMotion.matches) {
+          hitStep(Math.floor(active / STEPS_PER_BAR), active % STEPS_PER_BAR);
+        }
+        if (!useClock && soundReady) {
+          const bar = Math.floor(active / STEPS_PER_BAR);
+          const step = active % STEPS_PER_BAR;
+          if (drawVisuals.last !== active) {
+            drawVisuals.last = active;
+            for (const lane of ['kick', 'snare', 'hat', 'tonal']) {
+              for (const hit of laneHits(bar, lane)) {
+                if (hit.step !== step) continue;
+                const played = playVoice(lane, undefined, hit);
+                if (played && typeof played.then === 'function') {
+                  played.then((ok) => {
+                    if (ok && run === heroRun) markPlaying(true);
+                  });
+                } else {
+                  markPlaying(played);
+                }
+              }
+            }
+          }
+        }
+        visualFrame = requestAnimationFrame(drawVisuals);
+      };
+      if (useClock) scheduleAudio();
+      else if (soundReady) {
+        // HTML Audio fallback still follows the visual clock.
       }
+      drawVisuals.last = -1;
+      drawVisuals();
+      const grooveMs = Math.ceil(grooveDurationSec() * 1000);
+      heroTimers.push(setTimeout(() => {
+        if (run !== heroRun) return;
+        if (!reduceMotion.matches) setHeroPhase('is-settling');
+      }, grooveMs));
+      heroTimers.push(setTimeout(() => {
+        if (run !== heroRun) return;
+        setHeroPhase('rest');
+        hero?.querySelectorAll('.phone-step').forEach((el) => el.classList.remove('is-hit'));
+        setReplayLabel('Replay with sound');
+      }, grooveMs + 400));
     }, 2200));
-    heroTimers.push(setTimeout(() => {
-      if (run !== heroRun) return;
-      if (!reduceMotion.matches) setHeroPhase('is-settling');
-    }, 4400));
-    heroTimers.push(setTimeout(() => {
-      if (run !== heroRun) return;
-      setHeroPhase('rest');
-      hero?.querySelectorAll('.phone-step').forEach((el) => el.classList.remove('is-hit'));
-      setReplayLabel('Replay with sound');
-    }, 4800));
   };
 
   if (hero) {
     setHeroPhase('rest');
     if (!reduceMotion.matches) playHeroSequence({ withSound: false });
     replayBtn?.addEventListener('click', () => {
+      preparePlaybackSession();
+      resumeAudioContext();
+      loadKitAudio();
       playHeroSequence({ withSound: true });
     });
   }
@@ -1236,6 +1475,7 @@ const concepts = [
   };
 
   document.querySelectorAll('[data-shot-card]').forEach((card) => {
+    if (!card.querySelector('[data-hotspot]')) return;
     const hotspots = [...card.querySelectorAll('[data-hotspot]')];
     const selected = () => hotspots.find((hotspot) => hotspot.getAttribute('aria-pressed') === 'true') || hotspots[0];
     const select = (hotspot) => {

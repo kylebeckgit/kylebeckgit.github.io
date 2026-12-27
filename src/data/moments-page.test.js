@@ -22,13 +22,18 @@ const SHOTS = [
   'watch-settings.webp',
 ];
 
+const visibleCopy = (raw) => raw
+  .replace(/<script[\s\S]*?<\/script>/gi, '')
+  .replace(/<style[\s\S]*?<\/style>/gi, '');
+
 test('Moments launch source and built page avoid forbidden words and keep support links', async () => {
   const source = new URL('../pages/moments/index.astro', import.meta.url);
   const text = await readFile(source, 'utf8');
+  const sourceCopy = visibleCopy(text);
   for (const pattern of FORBIDDEN) {
-    assert.doesNotMatch(text, pattern, `${source.pathname} matched ${pattern}`);
+    assert.doesNotMatch(sourceCopy, pattern, `${source.pathname} matched ${pattern}`);
   }
-  assert.doesNotMatch(text, /\bsample(s|d)?\b/i, `${source.pathname} uses sample as a capture word`);
+  assert.doesNotMatch(sourceCopy, /\bsample(s|d)?\b/i, `${source.pathname} uses sample as a capture word`);
   assert.match(text, /id="concepts"/);
   assert.match(text, /How Moments works/);
   assert.match(text, /href="#concepts"/);
@@ -41,9 +46,24 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
     assert.match(text, new RegExp(`title: '${title}'`));
   }
   assert.match(text, /13 real-world CC0 kits/);
-  assert.match(text, /WAV loops and stems/);
-  assert.match(text, /100% on-device privacy/);
-  assert.match(text, /\$4\.99 launch sale/);
+  assert.match(text, /const showAppTour = false;/);
+  assert.match(text, /showAppTour &&/);
+  assert.doesNotMatch(text, /What's inside/);
+  assert.doesNotMatch(text, /id="inside"/);
+  assert.doesNotMatch(text, /room audio/i);
+  assert.doesNotMatch(text, /room recording/i);
+  assert.match(text, /live audio/);
+  assert.match(text, /sounds around you/);
+  assert.match(text, /const BPM = 108/);
+  assert.match(text, /LOOKAHEAD_SEC/);
+  assert.match(text, /createDynamicsCompressor/);
+  assert.match(text, /createConvolver/);
+  assert.match(text, /playbackRate/);
+  assert.doesNotMatch(text, /WAV loops and stems/);
+  assert.doesNotMatch(text, /100% on-device privacy/);
+  assert.doesNotMatch(text, /\$4\.99 launch sale/);
+  assert.doesNotMatch(text, /const details = /);
+  assert.doesNotMatch(text, /\.m-inside/);
   assert.match(text, /const facts = \[\s*'iPhone \+ Apple Watch',\s*\];/);
   assert.doesNotMatch(text, /class="eyebrow"/);
   assert.match(text, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
@@ -54,6 +74,9 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
   assert.match(text, /data-phone-grid/);
   assert.match(text, /audioSession/);
   assert.match(text, /heroRun/);
+  assert.match(text, /AudioContext/);
+  assert.match(text, /decodeAudioData/);
+  assert.match(text, /createBufferSource/);
   assert.match(text, /\/moments\/audio\/kick\.mp3/);
   assert.match(text, /\/moments\/audio\/snare\.mp3/);
   assert.match(text, /\/moments\/audio\/hat\.mp3/);
@@ -90,9 +113,17 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
   const built = new URL('../../dist/moments/index.html', import.meta.url);
   if (existsSync(built)) {
     const html = await readFile(built, 'utf8');
+    const htmlCopy = visibleCopy(html);
     for (const pattern of FORBIDDEN) {
-      assert.doesNotMatch(html, pattern, `${built.pathname} matched ${pattern}`);
+      assert.doesNotMatch(htmlCopy, pattern, `${built.pathname} matched ${pattern}`);
     }
+    assert.doesNotMatch(html, /What's inside/);
+    assert.doesNotMatch(html, /id="inside"/);
+    assert.doesNotMatch(html, /id="screens"/);
+    assert.doesNotMatch(html, />The app</);
+    assert.doesNotMatch(htmlCopy, /room audio/i);
+    assert.doesNotMatch(htmlCopy, /room recording/i);
+    assert.match(html, /live audio/);
     assert.match(html, /kyle@kyle-beck\.com/);
     assert.match(html, /\/moments\/privacy\//);
     assert.match(html, /moments-icon\.png/);
@@ -100,20 +131,21 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
     assert.doesNotMatch(html, /id="walkthrough"/);
     assert.doesNotMatch(html, /interactive walkthrough/i);
     assert.doesNotMatch(html, /name=["']robots["'][^>]*noindex/i);
-    const showcase = html.match(/id="screens"[\s\S]*?<\/section>/);
-    assert.ok(showcase, 'screenshots showcase is present');
-    const builtShots = [...showcase[0].matchAll(/\/moments\/screenshots\/([^"']+)/g)].map((match) => match[1]);
-    assert.deepEqual(builtShots, SHOTS);
-    assert.equal((showcase[0].match(/<button[^>]*data-hotspot/g) || []).length, 18);
-    assert.equal((showcase[0].match(/class="shot-callout"/g) || []).length, 7);
-    assert.match(html, /watch-recent\.webp/);
-    assert.match(html, /watch-settings\.webp/);
+    assert.doesNotMatch(html, /data-hotspot/);
     assert.match(html, /Replay with sound/);
     assert.match(html, /data-hero-handoff/);
-    assert.match(html, /\/moments\/audio\/kick\.mp3/);
-    assert.match(html, /\/moments\/audio\/snare\.mp3/);
-    assert.match(html, /\/moments\/audio\/hat\.mp3/);
-    assert.match(html, /\/moments\/audio\/tonal\.mp3/);
+    const scriptSrc = html.match(/src="(\/astro\/[^"]+)"/);
+    let bundle = html;
+    if (scriptSrc) {
+      const jsFile = new URL(`../../dist${scriptSrc[1]}`, import.meta.url);
+      if (existsSync(jsFile)) bundle += await readFile(jsFile, 'utf8');
+    }
+    assert.match(bundle, /\/moments\/audio\/kick\.mp3/);
+    assert.match(bundle, /\/moments\/audio\/snare\.mp3/);
+    assert.match(bundle, /\/moments\/audio\/hat\.mp3/);
+    assert.match(bundle, /\/moments\/audio\/tonal\.mp3/);
+    assert.match(bundle, /decodeAudioData/);
+    assert.match(bundle, /createBufferSource/);
     const facts = html.match(/<ul class="m-facts"[\s\S]*?<\/ul>/);
     assert.ok(facts, 'hero facts list is present');
     assert.match(facts[0], /iPhone \+ Apple Watch/);
