@@ -3,7 +3,7 @@
   var stored=null;
   try{stored=localStorage.getItem('theme')}catch(e){}
   if(stored==='light'||stored==='dark')document.documentElement.setAttribute('data-theme',stored);
-  var zebra=location.pathname.indexOf('/design-zebra-theme')===0;
+  var zebra=document.documentElement.hasAttribute('data-force-light');
   var dark=!zebra&&(stored==='dark'||(stored!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches));
   var meta=document.querySelector('meta[name="theme-color"]');
   if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
@@ -48,7 +48,7 @@ Policy updates will be posted on this page. Contact <a href="mailto:kyle@kyle-be
     return mq.matches?'dark':'light';
   }
   function pageTheme(theme){
-    return document.querySelector('.zebra-theme')?'light':theme;
+    return root.hasAttribute('data-force-light')?'light':theme;
   }
   function applyChrome(theme){
     var dark=pageTheme(theme)==='dark';
