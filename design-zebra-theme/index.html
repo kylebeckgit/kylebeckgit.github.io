@@ -1,9 +1,9 @@
-<!DOCTYPE html><html lang="en" data-font="specsheet"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f2ede3"><script>
+<!DOCTYPE html><html lang="en" data-font="specsheet" data-force-light> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f2ede3"><script>
 (function(){
   var stored=null;
   try{stored=localStorage.getItem('theme')}catch(e){}
   if(stored==='light'||stored==='dark')document.documentElement.setAttribute('data-theme',stored);
-  var zebra=location.pathname.indexOf('/design-zebra-theme')===0;
+  var zebra=document.documentElement.hasAttribute('data-force-light');
   var dark=!zebra&&(stored==='dark'||(stored!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches));
   var meta=document.querySelector('meta[name="theme-color"]');
   if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
@@ -29,7 +29,7 @@ Say it
     return mq.matches?'dark':'light';
   }
   function pageTheme(theme){
-    return document.querySelector('.zebra-theme')?'light':theme;
+    return root.hasAttribute('data-force-light')?'light':theme;
   }
   function applyChrome(theme){
     var dark=pageTheme(theme)==='dark';
