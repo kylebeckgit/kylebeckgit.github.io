@@ -910,35 +910,93 @@ const details = [
     }
   }
   @media (prefers-color-scheme: dark) {
-    .m-icon {
+    :global(:root:not([data-theme="light"])) .m-icon {
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
     }
-    .mw-play,
-    .mw-use {
+    :global(:root:not([data-theme="light"])) .mw-play,
+    :global(:root:not([data-theme="light"])) .mw-use {
       background: #f2ede3;
       color: #1a1916;
     }
-    .mw-map {
+    :global(:root:not([data-theme="light"])) .mw-map {
       background: #24211d;
       color: #f2ede3;
       border-color: #3a362f;
     }
-    .mw-map-top,
-    .mw-map-foot {
+    :global(:root:not([data-theme="light"])) .mw-map-top,
+    :global(:root:not([data-theme="light"])) .mw-map-foot {
       color: #c4bdb2;
     }
-    .mw-map-stage {
+    :global(:root:not([data-theme="light"])) .mw-map-stage {
       border-color: #3a362f;
       background-image:
         linear-gradient(to right, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%),
         linear-gradient(to bottom, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%);
     }
-    .mw-map-lines :global(line) {
+    :global(:root:not([data-theme="light"])) .mw-map-lines :global(line) {
       stroke: #f2ede3;
     }
-    .mw-dot.is-selected {
+    :global(:root:not([data-theme="light"])) .mw-dot.is-selected {
       box-shadow: 0 0 0 3px #24211d, 0 0 0 5px #f2ede3;
     }
+  }
+  :global(:root[data-theme="dark"]) .m-icon {
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+  :global(:root[data-theme="dark"]) .mw-play,
+  :global(:root[data-theme="dark"]) .mw-use {
+    background: #f2ede3;
+    color: #1a1916;
+  }
+  :global(:root[data-theme="dark"]) .mw-map {
+    background: #24211d;
+    color: #f2ede3;
+    border-color: #3a362f;
+  }
+  :global(:root[data-theme="dark"]) .mw-map-top,
+  :global(:root[data-theme="dark"]) .mw-map-foot {
+    color: #c4bdb2;
+  }
+  :global(:root[data-theme="dark"]) .mw-map-stage {
+    border-color: #3a362f;
+    background-image:
+      linear-gradient(to right, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%),
+      linear-gradient(to bottom, transparent 49.5%, rgba(58, 54, 47, 0.95) 49.5%, rgba(58, 54, 47, 0.95) 50.5%, transparent 50.5%);
+  }
+  :global(:root[data-theme="dark"]) .mw-map-lines :global(line) {
+    stroke: #f2ede3;
+  }
+  :global(:root[data-theme="dark"]) .mw-dot.is-selected {
+    box-shadow: 0 0 0 3px #24211d, 0 0 0 5px #f2ede3;
+  }
+  :global(:root[data-theme="light"]) .m-icon {
+    box-shadow: 0 10px 24px rgba(26, 25, 22, 0.12);
+  }
+  :global(:root[data-theme="light"]) .mw-play,
+  :global(:root[data-theme="light"]) .mw-use {
+    background: #1a1916;
+    color: #f2ede3;
+  }
+  :global(:root[data-theme="light"]) .mw-map {
+    background: #fbf8f2;
+    color: #1a1916;
+    border-color: #d8d0c1;
+  }
+  :global(:root[data-theme="light"]) .mw-map-top,
+  :global(:root[data-theme="light"]) .mw-map-foot {
+    color: #6a655c;
+  }
+  :global(:root[data-theme="light"]) .mw-map-stage {
+    border-color: #d8d0c1;
+    background-image:
+      linear-gradient(to right, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%),
+      linear-gradient(to bottom, transparent 49.5%, rgba(216, 208, 193, 0.9) 49.5%, rgba(216, 208, 193, 0.9) 50.5%, transparent 50.5%);
+  }
+  :global(:root[data-theme="light"]) .mw-map-lines :global(line) {
+    stroke: #1a1916;
+  }
+  :global(:root[data-theme="light"]) .mw-dot.is-selected {
+    box-shadow: 0 0 0 3px #fbf8f2, 0 0 0 5px #1a1916;
   }
   @media (prefers-reduced-motion: reduce) {
     .mw-bars span {
