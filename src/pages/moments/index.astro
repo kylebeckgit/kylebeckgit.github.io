@@ -108,20 +108,9 @@ const features = [
       <span class="copy-status" id="copy-email-status" role="status" aria-live="polite"></span>
     </div>
 
-    <h3 class="faq-heading">Troubleshooting</h3>
-    <dl class="faq">
-      <dt>Listen cannot use the microphone</dt>
-      <dd>Open iOS Settings, find Moments, and turn Microphone on. Listen recording needs that permission.</dd>
-      <dt>Apple Watch companion is missing or not capturing</dt>
-      <dd>Install Moments on iPhone, then confirm the Watch app is installed and the Watch is paired in the Watch app. Watch capture needs watchOS 11.0 or later.</dd>
-      <dt>Saved files or optional iCloud Drive sync</dt>
-      <dd>Recordings, slices, and exports stay on the device and are available in the Files app. iCloud Drive folder sync is optional and off until you choose a folder in Settings.</dd>
-    </dl>
-
     <p class="privacy-link">
       Read the <a href="/moments/privacy/">Privacy policy</a>.
     </p>
-    <p class="seller">Seller: Kyle Beck.</p>
   </section>
 </Base>
 
@@ -183,15 +172,8 @@ const features = [
   .copy-status:empty {
     display: none;
   }
-  .faq-heading {
-    margin-top: 2rem;
-  }
-  .privacy-link,
-  .seller {
+  .privacy-link {
     margin-top: 1.25rem;
-  }
-  .seller {
-    color: var(--muted);
   }
 </style>
 
