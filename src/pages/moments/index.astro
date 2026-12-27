@@ -27,6 +27,14 @@ const jsonLd = {
 const facts = [
   'iPhone + Apple Watch',
 ];
+const stepCenters = [6.136, 11.818, 17.5, 23.182, 29.621, 35.303, 40.985, 46.667, 53.182, 58.864, 64.545, 70.227, 76.667, 82.348, 88.03, 93.788];
+const stepWidth = 4.85;
+const phoneLanes = [
+  { id: 'kick', top: 37.238, height: 4.533 },
+  { id: 'snare', top: 49.93, height: 4.672 },
+  { id: 'hat', top: 62.901, height: 4.324 },
+  { id: 'tonal', top: 75.732, height: 4.254 },
+];
 const phoneShots = [
   {
     src: '/moments/screenshots/iphone-listen.webp',
@@ -288,7 +296,7 @@ const concepts = [
             <div
               class="watch-wave"
               data-watch-wave
-              style="left:3.79%;top:27.24%;width:92.89%;height:26.65%"
+              style="left:3.79%;top:31.52%;width:95.26%;height:22.57%"
               aria-hidden="true"
             >
               {Array.from({ length: 28 }, (_, i) => <span style={`--i:${i}`}></span>)}
@@ -296,7 +304,7 @@ const concepts = [
             <div
               class="watch-listen-pulse"
               data-watch-listen
-              style="left:3.79%;top:57.98%;width:92.18%;height:21.6%"
+              style="left:3.79%;top:57.98%;width:92.42%;height:21.79%"
               aria-hidden="true"
             ></div>
           </div>
@@ -313,14 +321,21 @@ const concepts = [
             <div
               class="phone-grid"
               data-phone-grid
-              style="left:3.48%;top:37.24%;width:92.58%;height:42.75%"
               aria-hidden="true"
             >
-              <div class="phone-playhead" data-phone-playhead></div>
-              {['kick', 'snare', 'hat', 'tonal'].map((lane) => (
-                <div class={`phone-lane lane-${lane}`}>
-                  {Array.from({ length: 16 }, (_, step) => (
-                    <span class="phone-step" data-lane={lane} data-step={step}></span>
+              <div class="phone-playhead" data-phone-playhead style="top:37.24%;height:42.75%"></div>
+              {phoneLanes.map((lane) => (
+                <div
+                  class={`phone-lane lane-${lane.id}`}
+                  style={`top:${lane.top}%;height:${lane.height}%`}
+                >
+                  {stepCenters.map((center, step) => (
+                    <span
+                      class="phone-step"
+                      data-lane={lane.id}
+                      data-step={step}
+                      style={`left:${(center - stepWidth / 2).toFixed(3)}%;width:${stepWidth}%`}
+                    ></span>
                   ))}
                 </div>
               ))}
@@ -328,7 +343,7 @@ const concepts = [
             <div
               class="phone-play-glow"
               data-phone-play
-              style="left:85.3%;top:82.85%;width:10.15%;height:4.67%"
+              style="left:85.3%;top:82.85%;width:10.3%;height:4.74%"
               aria-hidden="true"
             ></div>
           </div>
@@ -654,24 +669,23 @@ const concepts = [
     animation: listen-pulse 0.45s ease-out 1;
   }
   .phone-grid {
-    display: grid;
-    grid-template-rows: repeat(4, 1fr);
-    gap: 18%;
+    inset: 0;
   }
   .phone-lane {
-    display: grid;
-    grid-template-columns: repeat(16, minmax(0, 1fr));
-    gap: 4%;
-    align-items: center;
+    position: absolute;
+    left: 0;
+    right: 0;
   }
   .phone-step {
-    height: 72%;
-    border-radius: 999px;
+    position: absolute;
+    top: 6%;
+    height: 88%;
+    border-radius: 0.28rem;
     background: transparent;
   }
   .phone-step.is-hit {
-    background: color-mix(in srgb, currentColor 55%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 70%, transparent);
+    background: color-mix(in srgb, currentColor 58%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 82%, transparent);
   }
   .lane-kick { color: #c23a19; }
   .lane-snare { color: #ba762a; }
@@ -679,11 +693,9 @@ const concepts = [
   .lane-tonal { color: #775882; }
   .phone-playhead {
     position: absolute;
-    top: 0;
-    bottom: 0;
     width: 2px;
     background: rgba(26, 25, 22, 0.55);
-    left: 0;
+    left: 6.136%;
     transform: translateX(-50%);
   }
   .m-hero-devices.is-playing .phone-grid,
@@ -1006,11 +1018,14 @@ const concepts = [
     hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
     tonal: [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
   };
+  const STEP_CENTERS = [6.136, 11.818, 17.5, 23.182, 29.621, 35.303, 40.985, 46.667, 53.182, 58.864, 64.545, 70.227, 76.667, 82.348, 88.03, 93.788];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const hero = document.querySelector('[data-hero-handoff]');
   const replayBtn = document.querySelector('[data-hero-replay]');
   let heroTimers = [];
+  let heroRun = 0;
   let audioCtx = null;
+  let liveVoices = [];
 
   const clearHeroTimers = () => {
     heroTimers.forEach((id) => clearTimeout(id));
@@ -1027,7 +1042,7 @@ const concepts = [
   const hitStep = (step) => {
     if (!hero) return;
     const playhead = hero.querySelector('[data-phone-playhead]');
-    if (playhead) playhead.style.left = `${((step + 0.5) / 16) * 100}%`;
+    if (playhead) playhead.style.left = `${STEP_CENTERS[step]}%`;
     hero.querySelectorAll('.phone-step').forEach((el) => {
       const lane = el.dataset.lane;
       const on = Number(el.dataset.step) === step && PATTERN[lane]?.[step];
@@ -1035,13 +1050,20 @@ const concepts = [
     });
   };
 
+  const stopVoices = () => {
+    liveVoices.forEach((osc) => {
+      try { osc.stop(); } catch { /* already stopped */ }
+    });
+    liveVoices = [];
+  };
+
   const playVoice = (lane, when) => {
     if (!audioCtx) return;
     try {
       const now = when ?? audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
       if (lane === 'kick') {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
         osc.frequency.setValueAtTime(140, now);
         osc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
         gain.gain.setValueAtTime(0.0001, now);
@@ -1051,8 +1073,6 @@ const concepts = [
         osc.start(now);
         osc.stop(now + 0.18);
       } else if (lane === 'tonal') {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(523.25, now);
         gain.gain.setValueAtTime(0.0001, now);
@@ -1062,8 +1082,6 @@ const concepts = [
         osc.start(now);
         osc.stop(now + 0.24);
       } else {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
         const duration = lane === 'hat' ? 0.05 : 0.12;
         osc.type = lane === 'hat' ? 'square' : 'triangle';
         osc.frequency.setValueAtTime(lane === 'hat' ? 6200 : 1900, now);
@@ -1075,51 +1093,77 @@ const concepts = [
         osc.start(now);
         osc.stop(now + duration + 0.02);
       }
+      liveVoices.push(osc);
     } catch {
       // Audio is optional; keep the visual sequence going if playback fails.
     }
   };
 
+  const preparePlaybackSession = () => {
+    try {
+      const session = navigator.audioSession;
+      if (session && typeof session === 'object' && 'type' in session) session.type = 'playback';
+    } catch {
+      // Older browsers omit the audio session API.
+    }
+  };
+
   const playHeroSequence = async ({ withSound = false } = {}) => {
     if (!hero) return;
+    const run = ++heroRun;
     clearHeroTimers();
+    stopVoices();
     if (reduceMotion.matches) {
       setHeroPhase('rest');
       if (replayBtn) replayBtn.textContent = 'Replay with sound';
       if (!withSound) return;
     }
+    let soundReady = false;
     if (withSound) {
       try {
-        audioCtx = audioCtx || new AudioContext();
-        if (audioCtx.state !== 'running') await audioCtx.resume();
+        preparePlaybackSession();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          audioCtx = audioCtx || new AudioCtx();
+          if (audioCtx.state !== 'running') await audioCtx.resume();
+          soundReady = audioCtx.state === 'running';
+        }
       } catch {
         audioCtx = null;
+        soundReady = false;
       }
     }
-    if (replayBtn) replayBtn.textContent = withSound ? 'Playing...' : 'Replay with sound';
+    if (run !== heroRun) return;
+    if (replayBtn) replayBtn.textContent = soundReady ? 'Playing...' : 'Replay with sound';
     if (!reduceMotion.matches) setHeroPhase('is-listening');
     heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
       if (!reduceMotion.matches) setHeroPhase('is-handoff');
     }, 2000));
     heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
       if (!reduceMotion.matches) setHeroPhase('is-playing');
       const stepMs = 2200 / 16;
+      const startAt = soundReady && audioCtx ? audioCtx.currentTime : 0;
       for (let step = 0; step < 16; step += 1) {
-        heroTimers.push(setTimeout(() => {
-          if (!reduceMotion.matches) hitStep(step);
-          if (withSound && audioCtx) {
-            const when = audioCtx.currentTime;
-            for (const lane of Object.keys(PATTERN)) {
-              if (PATTERN[lane][step]) playVoice(lane, when);
-            }
+        if (soundReady && audioCtx) {
+          const when = startAt + (step * stepMs) / 1000;
+          for (const lane of Object.keys(PATTERN)) {
+            if (PATTERN[lane][step]) playVoice(lane, when);
           }
+        }
+        heroTimers.push(setTimeout(() => {
+          if (run !== heroRun) return;
+          if (!reduceMotion.matches) hitStep(step);
         }, step * stepMs));
       }
     }, 2200));
     heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
       if (!reduceMotion.matches) setHeroPhase('is-settling');
     }, 4400));
     heroTimers.push(setTimeout(() => {
+      if (run !== heroRun) return;
       setHeroPhase('rest');
       hero?.querySelectorAll('.phone-step').forEach((el) => el.classList.remove('is-hit'));
       if (replayBtn) replayBtn.textContent = 'Replay with sound';

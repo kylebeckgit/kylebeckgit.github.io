@@ -52,6 +52,10 @@ test('Moments launch source and built page avoid forbidden words and keep suppor
   assert.match(text, /prefers-reduced-motion: reduce/);
   assert.match(text, /data-watch-wave/);
   assert.match(text, /data-phone-grid/);
+  assert.match(text, /audioSession/);
+  assert.match(text, /heroRun/);
+  assert.doesNotMatch(text, /gap:\s*18%/);
+  assert.doesNotMatch(text, /gap:\s*4%/);
   const sourceShots = [...text.matchAll(/src: '\/moments\/screenshots\/([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(sourceShots.slice(-7), SHOTS);
   for (const title of ['Watch Listen', 'Watch Recent', 'Watch Settings']) {
