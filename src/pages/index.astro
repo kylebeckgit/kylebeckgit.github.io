@@ -120,7 +120,7 @@ const packMeta = {
 
   <section class="block" aria-labelledby="h-free">
     <h2 id="h-free">Tonverk instruments</h2>
-    <p class="note">Multisample instruments for the Elektron Tonverk. Download 3 free to test on your hardware, or join as a member to unlock all {homeCatalog.length} instruments on the <a href="/tonverk/">Tonverk page</a>.</p>
+    <p class="note">Multisample instruments for the Elektron Tonverk. Download 3 free to test on your hardware, or join as a member to unlock all {homeCatalog.length} instruments on the <a href="/tonverk/">Tonverk page</a>. Checkout for the free instruments is pay what you want.</p>
     <ul class="tv-free-grid">{freebies.map((i) => (
       <li class="tv-free-card">
         <div class="tv-card-top">
@@ -134,7 +134,7 @@ const packMeta = {
         <div class="tv-card-foot">
           {i.specs && <span class="tv-card-specs">{i.specs}</span>}
           {i.getHref
-            ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get free</a>
+            ? <a class="fg-get" href={i.getHref} aria-label={`Get ${i.name}`}>Get it</a>
             : <span class="ff">Free</span>}
         </div>
       </li>))}

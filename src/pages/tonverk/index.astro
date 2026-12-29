@@ -52,7 +52,7 @@ const workerUrl = membership.workerUrl || '';
 
   <section class="block" aria-labelledby="h-instruments" data-tv-library data-worker-url={workerUrl}>
     <h2 id="h-instruments">Tonverk instrument library</h2>
-    <p class="note">{data.pricingNote} Preview every instrument below before downloading.</p>
+    <p class="note">{data.pricingNote} Previews are synthesized sketches, not the instrument samples.</p>
 
     <div class="inst-group">
       <div class="sechead">
@@ -75,7 +75,7 @@ const workerUrl = membership.workerUrl || '';
                   class="tv-play"
                   data-preview-btn={id}
                   data-preview-type={i.previewType || 'grand'}
-                  aria-label={`Preview ${i.name}`}
+                  aria-label={`Play synthesized sketch for ${i.name}`}
                 >
                   <span class="tv-play-ico" aria-hidden="true"></span>
                 </button>
@@ -133,7 +133,7 @@ const workerUrl = membership.workerUrl || '';
                   class="tv-play"
                   data-preview-btn={id}
                   data-preview-type={i.previewType || 'upright'}
-                  aria-label={`Preview ${i.name}`}
+                  aria-label={`Play synthesized sketch for ${i.name}`}
                 >
                   <span class="tv-play-ico" aria-hidden="true"></span>
                 </button>
@@ -142,7 +142,7 @@ const workerUrl = membership.workerUrl || '';
               <p>{i.description}</p>
               <div class="inst-foot">
                 {i.specs && <span class="inst-specs">{i.specs}</span>}
-                <a class="btn inst-unlock" data-member-locked href={`/members/?return=/tonverk/#${id}`}>Unlock with membership</a>
+                <a class="btn inst-unlock" data-member-locked href="/members/?return=/tonverk/#h-join">Unlock with membership</a>
                 <a class="buy inst-btn" data-member-unlocked hidden href="/members/#h-account">Download on members page</a>
               </div>
             </li>
@@ -162,7 +162,7 @@ const workerUrl = membership.workerUrl || '';
                 class="tv-play"
                 data-preview-btn="glocken-collection"
                 data-preview-type="glocken"
-                aria-label="Preview Synth Glockenspiel Collection"
+                aria-label="Play synthesized sketch for Synth Glockenspiel Collection"
               >
                 <span class="tv-play-ico" aria-hidden="true"></span>
               </button>
@@ -181,7 +181,7 @@ const workerUrl = membership.workerUrl || '';
             </ul>
             <div class="inst-foot">
               <span class="inst-specs">4 instruments · One-shot</span>
-              <a class="btn inst-unlock" data-member-locked href="/members/?return=/tonverk/#synth-glockenspiel-collection">Unlock all 4</a>
+              <a class="btn inst-unlock" data-member-locked href="/members/?return=/tonverk/#h-join">Unlock all 4</a>
               <a class="buy inst-btn" data-member-unlocked hidden href="/members/#h-account">Download on members page</a>
             </div>
           </li>

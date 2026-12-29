@@ -27,7 +27,7 @@ const tierByName = new Map(instrumentsData.instruments.map((item) => [item.name,
             {i.description && <p>{i.description}</p>}
             {i.url && (
               <div class="tp-foot">
-                <a class="tp-cta" href={i.url}>{tier === 'member' ? 'View in vault' : 'Get free'} <span class="tp-arrow" aria-hidden="true">→</span></a>
+                <a class="tp-cta" href={i.url}>{tier === 'member' ? 'View in vault' : 'Get it'} <span class="tp-arrow" aria-hidden="true">→</span></a>
               </div>
             )}
           </li>

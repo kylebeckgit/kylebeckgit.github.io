@@ -24,9 +24,9 @@ export const labs = [
     platform: 'Browser synths',
     status: '17 instruments',
     tags: ['Web Audio', 'MIDI'],
-    cta: 'Explore all 17 instruments',
-    description: '17 standalone Web Audio instruments and live Wasatch weather scenes built from physics, geometry, and odd tunings — playable offline with MIDI support.',
-    homeDescription: '17 standalone Web Audio instruments and live Wasatch weather scenes built from physics, geometry, and odd tunings.',
+    cta: 'Explore the instruments',
+    description: '15 standalone Web Audio instruments built from physics, geometry, and odd tunings, plus 2 live Wasatch weather pages. Playable offline with MIDI support.',
+    homeDescription: '15 standalone Web Audio instruments built from physics, geometry, and odd tunings, plus 2 live Wasatch weather pages.',
     kind: 'instruments',
   },
 ];
