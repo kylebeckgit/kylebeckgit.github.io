@@ -22,7 +22,7 @@ export const labs = [
     external: true,
     title: 'Unusual instruments',
     platform: 'Browser synths',
-    status: '17 instruments',
+    status: '15 + 2 pages',
     tags: ['Web Audio', 'MIDI'],
     cta: 'Explore the instruments',
     description: '15 standalone Web Audio instruments built from physics, geometry, and odd tunings, plus 2 live Wasatch weather pages. Playable offline with MIDI support.',
