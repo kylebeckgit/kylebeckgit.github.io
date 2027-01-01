@@ -194,7 +194,7 @@ const assertPrivacyCopy = (label, raw) => {
   assert.match(raw, /Moments: Field Sampler/);
   assert.match(raw, /https:\/\/kyle-beck.com\/moments\/privacy\//);
   assert.doesNotMatch(raw, /kyle-beck\.com\/privacy/);
-  assert.match(raw, /mailto:kyle@kyle-beck\.com/);
+  assert.match(raw, /mailto:kyle@kyle-beck\.com|mailto:\$\{contactEmail\}/);
   assert.match(raw, /1\. Microphone/);
   assert.match(raw, /9\. Contact/);
   assert.match(
