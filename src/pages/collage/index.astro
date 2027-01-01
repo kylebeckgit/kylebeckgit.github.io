@@ -9,7 +9,7 @@ const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: 'Collage: Sample Manager',
-  operatingSystem: 'iOS 18.0, iPadOS 18.0',
+  operatingSystem: 'iOS 18 or later',
   applicationCategory: 'MusicApplication',
   description,
   url: 'https://kyle-beck.com/collage/',
@@ -36,28 +36,6 @@ const features = [
     placeholder: 'Placeholder: share and Sources screenshot',
   },
 ];
-const steps = [
-  {
-    title: 'Bring in recordings',
-    body: 'Import audio from Files or from Moments\' Share Recording. Collage does not record audio; it starts with the recordings you already have.',
-  },
-  {
-    title: 'Explore the map',
-    body: 'Collage slices each file on your device and arranges slices by role and similarity on one map.',
-  },
-  {
-    title: 'Scrub and pick',
-    body: 'Drag across the map to hear slices as you move, hide junk, and pick favorites from any recording.',
-  },
-  {
-    title: 'Build your board',
-    body: 'Review up to 32 role-colored tiles, see which recording each piece came from, play it through, and name your collage.',
-  },
-  {
-    title: 'Send to Moments',
-    body: 'Check the pre-send estimate and tap Send Collage to Moments to export one WAV through the share sheet.',
-  },
-];
 ---
 <Base
   title="Collage: Sample Manager"
@@ -69,7 +47,7 @@ const steps = [
   <div class="collage-page">
     <section class="collage-hero" aria-labelledby="h-collage">
       <div class="collage-hero-copy">
-        <p class="collage-kicker">iPhone and iPad (iOS 18.0+)</p>
+        <p class="collage-kicker">iPhone and iPad, iOS 18 or later</p>
         <div class="collage-brand">
           <div class="ph collage-icon-ph" role="img" aria-label="Placeholder: app icon">App icon placeholder</div>
           <h1 id="h-collage">Collage: Sample Manager</h1>
@@ -103,18 +81,6 @@ const steps = [
       </div>
     </section>
 
-    <section class="block" id="how" aria-labelledby="h-how">
-      <h2 id="h-how">How Collage works</h2>
-      <ol class="collage-steps">
-        {steps.map((step) => (
-          <li>
-            <h3>{step.title}</h3>
-            <p>{step.body}</p>
-          </li>
-        ))}
-      </ol>
-    </section>
-
     <section class="block" id="moments" aria-labelledby="h-moments">
       <h2 id="h-moments">Made to work with Moments</h2>
       <p>
@@ -124,7 +90,7 @@ const steps = [
         Collage is the sibling app where slices from different recordings meet. Pull your favorite kicks, snares, hats, perc, tonal hits, and textures from across your library, combine them into one collage, and tap <strong>Send Collage to Moments</strong> to share the WAV for Moments to re-slice into a new Moment.
       </p>
       <p class="collage-fine">
-        Moments is a separate app (<a href="https://kyle-beck.com/moments/">https://kyle-beck.com/moments/</a>). Moments' free tier caps user Moments at 3; collages sent past that limit are saved in Moments and locked behind Moments Pro.
+        Moments is a separate app (<a href="https://kyle-beck.com/moments/">https://kyle-beck.com/moments/</a>).
       </p>
     </section>
 

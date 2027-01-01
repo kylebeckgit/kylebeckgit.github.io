@@ -63,6 +63,34 @@ test('Collage pages exist, stay noindex, and avoid em dashes and banned words', 
   }
 });
 
+test('Collage copy uses the owner OS line and keeps free-tier fine print off the home page', async () => {
+  const home = await readFile(path.join(repoRoot, 'src/pages/collage/index.astro'), 'utf8');
+  const guide = await readFile(path.join(repoRoot, 'src/pages/collage/guide.astro'), 'utf8');
+  const support = await readFile(path.join(repoRoot, 'src/pages/collage/support.astro'), 'utf8');
+  for (const [label, text] of [['home', home], ['guide', guide], ['support', support]]) {
+    assert.match(text, /iPhone and iPad, iOS 18 or later/, `${label} is missing the OS line`);
+    assert.doesNotMatch(text, /iOS 18\.0/, `${label} still uses the old OS line`);
+    assert.doesNotMatch(text, /iPadOS/, `${label} still mentions iPadOS`);
+  }
+  assert.doesNotMatch(home, /How Collage works/);
+  assert.doesNotMatch(home, /free tier/);
+  assert.match(guide, /Moments' free tier caps user Moments at 3; collages sent past that limit are saved in Moments and locked behind Moments Pro\./);
+  assert.match(guide, /send collages to Moments/);
+  assert.doesNotMatch(guide, /directly into Moments/);
+  assert.match(guide, /Collage has no account, no cloud sync and no tracking\./);
+  assert.match(guide, /To manage your Moments, open Moments\./);
+  assert.doesNotMatch(guide, /manage your existing Moments in Moments/);
+  assert.doesNotMatch(guide, /no tracking are used/);
+
+  const publishedHome = path.join(repoRoot, 'collage/index.html');
+  if (existsSync(publishedHome)) {
+    const html = await readFile(publishedHome, 'utf8');
+    assert.match(html, /iPhone and iPad, iOS 18 or later/);
+    assert.doesNotMatch(html, /How Collage works/);
+    assert.doesNotMatch(html, /free tier/);
+  }
+});
+
 test('no Moments page links to Collage', async () => {
   const roots = [
     path.join(repoRoot, 'src/pages/moments'),
