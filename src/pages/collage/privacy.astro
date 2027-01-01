@@ -1,0 +1,85 @@
+---
+import Base from '../../layouts/Base.astro';
+import CollageLinks from '../../components/collage/Links.astro';
+import '../../styles/collage.css';
+
+const contactEmail = 'kyle@kyle-beck.com';
+const description =
+  'Collage does not collect, store, sell, or share your personal data. Everything you do in Collage stays on your device.';
+---
+<Base
+  title="Privacy policy for Collage: Sample Manager"
+  path="/collage/privacy/"
+  description={description}
+  robots="noindex"
+>
+  <div class="collage-page">
+    <p class="crumb"><a href="/collage/">Collage: Sample Manager</a></p>
+    <h1>Privacy policy for Collage: Sample Manager</h1>
+    <p class="collage-meta">Developer: Kyle Beck (individual seller, Riverton, Utah)</p>
+    <p class="collage-meta">Contact: <a href={`mailto:${contactEmail}`}>{contactEmail}</a></p>
+
+    <section class="block" aria-labelledby="h-short">
+      <h2 id="h-short">The short version</h2>
+      <p>
+        Collage does not collect, store, sell, or share your personal data. Everything you do in Collage stays on your device.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-device">
+      <h2 id="h-device">What stays on your device</h2>
+      <p>
+        When you import audio recordings into Collage from the Files app or from Moments, those recordings, their slices, your hidden items, and your collage boards are stored locally on your iPhone or iPad. Slicing and role classification happen entirely on your device.
+      </p>
+      <p>
+        Collage does not require an account, does not connect to a cloud service of ours, and does not record audio from your microphone.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-sharing">
+      <h2 id="h-sharing">Sharing and exporting</h2>
+      <p>
+        When you tap <strong>Send Collage to Moments</strong>, Collage creates a WAV file on your device and hands it to the standard Apple share sheet. What happens next depends on the app or destination you choose (such as Moments or Files) and that app's own privacy policy.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-analytics">
+      <h2 id="h-analytics">Analytics and tracking</h2>
+      <p>
+        Collage does not include advertising, third-party analytics, or cross-app tracking.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-email">
+      <h2 id="h-email">Support emails</h2>
+      <p>
+        If you email us at <a href={`mailto:${contactEmail}`}>{contactEmail}</a> for help, we receive the information you choose to send (such as your email address and message) solely to reply to your support request. We do not sell or share your email address with third parties for marketing.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-children">
+      <h2 id="h-children">Children's privacy</h2>
+      <p>
+        Collage does not collect personal information from anyone, including children.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-changes">
+      <h2 id="h-changes">Changes to this policy</h2>
+      <p>
+        If this policy changes in a future update, we will post the updated version at <a href="https://kyle-beck.com/collage/privacy/">https://kyle-beck.com/collage/privacy/</a> and update the effective date above.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="h-questions">
+      <h2 id="h-questions">Questions</h2>
+      <p>
+        If you have questions about privacy in Collage, email <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.
+      </p>
+      <p>
+        <a href="/collage/">Back to Collage: Sample Manager</a>
+      </p>
+      <CollageLinks />
+    </section>
+  </div>
+</Base>

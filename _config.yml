@@ -31,6 +31,22 @@ defaults:
       path: "design-zebra-theme/index.html"
     values:
       sitemap: false
+  - scope:
+      path: "collage/index.html"
+    values:
+      sitemap: false
+  - scope:
+      path: "collage/privacy/index.html"
+    values:
+      sitemap: false
+  - scope:
+      path: "collage/support/index.html"
+    values:
+      sitemap: false
+  - scope:
+      path: "collage/guide/index.html"
+    values:
+      sitemap: false
 
 exclude:
   - art

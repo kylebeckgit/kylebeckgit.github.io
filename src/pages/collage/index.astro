@@ -1,0 +1,149 @@
+---
+import Base from '../../layouts/Base.astro';
+import CollageLinks from '../../components/collage/Links.astro';
+import '../../styles/collage.css';
+
+const description =
+  'Find the best slices across all your recordings, combine up to 32 pieces on one board, and send your collage to Moments.';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Collage: Sample Manager',
+  operatingSystem: 'iOS 18.0, iPadOS 18.0',
+  applicationCategory: 'MusicApplication',
+  description,
+  url: 'https://kyle-beck.com/collage/',
+  author: {
+    '@type': 'Person',
+    name: 'Kyle Beck',
+    url: 'https://kyle-beck.com',
+  },
+};
+const features = [
+  {
+    title: 'One similarity map for all your recordings',
+    body: 'Bring in recordings from Files or straight from Moments with Share Recording. Collage slices each recording on your device and sorts every piece by role: kick, snare, hat, perc, tonal, and texture. Drag a finger across the map to scrub and listen, then hide the junk so only the good stuff stays in front of you.',
+    placeholder: 'Placeholder: map scrub screenshot',
+  },
+  {
+    title: 'A collage board built for mixing sources',
+    body: 'Every slice you pick lands on your collage board as a role-colored tile showing which recording it came from. Collect up to 32 pieces from as many recordings as you like, play your collage through from start to finish, and name it when it feels right.',
+    placeholder: 'Placeholder: collage board screenshot',
+  },
+  {
+    title: 'One WAV, ready for Moments and beyond',
+    body: 'Before you export, Collage shows a quick estimate ("Moments should find about N") so you know what to expect. Tap Send Collage to Moments to share one clean WAV through the iOS share sheet. Moments re-slices it into a new Moment, and you can also save that WAV to Files for DAWs or hardware samplers like the OP-1 and Digitakt.',
+    placeholder: 'Placeholder: share and Sources screenshot',
+  },
+];
+const steps = [
+  {
+    title: 'Bring in recordings',
+    body: 'Import audio from Files or from Moments\' Share Recording. Collage does not record audio; it starts with the recordings you already have.',
+  },
+  {
+    title: 'Explore the map',
+    body: 'Collage slices each file on your device and arranges slices by role and similarity on one map.',
+  },
+  {
+    title: 'Scrub and pick',
+    body: 'Drag across the map to hear slices as you move, hide junk, and pick favorites from any recording.',
+  },
+  {
+    title: 'Build your board',
+    body: 'Review up to 32 role-colored tiles, see which recording each piece came from, play it through, and name your collage.',
+  },
+  {
+    title: 'Send to Moments',
+    body: 'Check the pre-send estimate and tap Send Collage to Moments to export one WAV through the share sheet.',
+  },
+];
+---
+<Base
+  title="Collage: Sample Manager"
+  path="/collage/"
+  description={description}
+  jsonLd={jsonLd}
+  robots="noindex"
+>
+  <div class="collage-page">
+    <section class="collage-hero" aria-labelledby="h-collage">
+      <div class="collage-hero-copy">
+        <p class="collage-kicker">iPhone and iPad (iOS 18.0+)</p>
+        <div class="collage-brand">
+          <div class="ph collage-icon-ph" role="img" aria-label="Placeholder: app icon">App icon placeholder</div>
+          <h1 id="h-collage">Collage: Sample Manager</h1>
+        </div>
+        <p class="collage-tagline">Every slice, one map.</p>
+        <p class="lede">
+          Find the best slices across all your recordings, combine up to 32 pieces on one board, and send your collage to Moments.
+        </p>
+        <div class="collage-actions">
+          <!-- TODO: replace href with the TestFlight URL -->
+          <a class="btn solid" href="#" data-placeholder="testflight">Join the TestFlight Beta</a>
+          <a class="btn" href="/collage/guide/">Read the manual</a>
+        </div>
+      </div>
+      <div class="ph collage-ph collage-hero-ph" role="img" aria-label="Placeholder: iPhone and iPad mockup">
+        Placeholder: iPhone and iPad mockup
+      </div>
+    </section>
+
+    <section class="block" id="features" aria-label="Features">
+      <div class="collage-features">
+        {features.map((feature) => (
+          <article class="collage-feature">
+            <div>
+              <h3>{feature.title}</h3>
+              <p>{feature.body}</p>
+            </div>
+            <div class="ph collage-ph" role="img" aria-label={feature.placeholder}>{feature.placeholder}</div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="block" id="how" aria-labelledby="h-how">
+      <h2 id="h-how">How Collage works</h2>
+      <ol class="collage-steps">
+        {steps.map((step) => (
+          <li>
+            <h3>{step.title}</h3>
+            <p>{step.body}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="block" id="moments" aria-labelledby="h-moments">
+      <h2 id="h-moments">Made to work with Moments</h2>
+      <p>
+        Moments is a pocket sampler for iPhone and Apple Watch where you record short real-world audio, auto-slice it, and build grooves. In Moments, each groove draws slices from one recording at a time.
+      </p>
+      <p>
+        Collage is the sibling app where slices from different recordings meet. Pull your favorite kicks, snares, hats, perc, tonal hits, and textures from across your library, combine them into one collage, and tap <strong>Send Collage to Moments</strong> to share the WAV for Moments to re-slice into a new Moment.
+      </p>
+      <p class="collage-fine">
+        Moments is a separate app (<a href="https://kyle-beck.com/moments/">https://kyle-beck.com/moments/</a>). Moments' free tier caps user Moments at 3; collages sent past that limit are saved in Moments and locked behind Moments Pro.
+      </p>
+    </section>
+
+    <section class="block" id="privacy" aria-labelledby="h-privacy">
+      <div class="collage-privacy">
+        <h2 id="h-privacy">Private by design.</h2>
+        <p>
+          No account, no cloud, and no tracking. Slicing and role classification happen entirely on your iPhone or iPad, and recordings stay in your Sources sheet with delete confirmation and undo.
+        </p>
+      </div>
+    </section>
+
+    <section class="block collage-cta" id="download" aria-labelledby="h-download">
+      <h2 id="h-download">Ready to mix your recordings?</h2>
+      <div class="collage-actions">
+        <!-- TODO: replace href with the TestFlight URL -->
+        <a class="btn solid" href="#" data-placeholder="testflight">Join the TestFlight Beta</a>
+      </div>
+      <CollageLinks />
+    </section>
+  </div>
+</Base>

@@ -34,6 +34,7 @@ astro/design-zebra-theme.astro_astro_type_script_index_0_lang.QtADc6EO.js
 astro/esm.BRsBttbU.js
 astro/export-gate.CPk_oNQJ.js
 astro/export-limit.CGIEOdej.js
+astro/guide.DLszb63f.css
 astro/index.CBQ-PLZK.css
 astro/index.CQgzNcFp.css
 astro/index.DLe7yDLP.css
@@ -62,6 +63,10 @@ astro/tray.DK6l68jt.js
 astro/zebra3-themes-vol1.DHwUW_x0.css
 astro/zebra3-themes-vol1.astro_astro_type_script_index_1_lang.BfxzG-EL.js
 astro/zip.B64J6Y8R.js
+collage/guide/index.html
+collage/index.html
+collage/privacy/index.html
+collage/support/index.html
 contact/index.html
 design-zebra-theme/capture.jpg
 design-zebra-theme/capture.webp
