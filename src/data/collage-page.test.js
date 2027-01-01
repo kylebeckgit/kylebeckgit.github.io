@@ -91,6 +91,20 @@ test('Collage copy uses the owner OS line and keeps free-tier fine print off the
   }
 });
 
+test('no Collage page promises a support response time', async () => {
+  const files = [
+    ...PAGES.map((page) => page.source),
+    ...PAGES.map((page) => page.published),
+    ...PAGES.map((page) => page.dist),
+  ];
+  for (const rel of files) {
+    const file = path.join(repoRoot, rel);
+    if (!existsSync(file)) continue;
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, /RESPONSE_TIME|response time|Typical response/i, `${rel} promises a support response time`);
+  }
+});
+
 test('no Moments page links to Collage', async () => {
   const roots = [
     path.join(repoRoot, 'src/pages/moments'),
