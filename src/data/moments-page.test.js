@@ -178,48 +178,56 @@ test('Moments stays unlisted from the homepage and main nav, and remains indexab
 });
 
 const PRIVACY_BANNED = [
-  ...FORBIDDEN,
-  /room audio/i,
+  /\bbuffers?\b/i,
+  /pre-roll/i,
+  /preroll/i,
+  /Sampled/,
   /room recording/i,
+  /room audio/i,
 ];
+
+const INTRO =
+  'Moments is designed to work privately and entirely on your devices. We do not collect, track, sell, or share your recordings or personal data. The only information we receive directly is what you choose to email us.';
 
 const assertPrivacyCopy = (label, raw) => {
   const copy = visibleCopy(raw);
   for (const pattern of PRIVACY_BANNED) {
     assert.doesNotMatch(copy, pattern, `${label} matched ${pattern}`);
   }
-  assert.doesNotMatch(copy, /—/, `${label} contains an em dash`);
-  assert.match(raw, /<h1[^>]*>Privacy policy<\/h1>/);
-  assert.match(raw, /Effective date: December 31, 2026/);
+  assert.doesNotMatch(raw, /—/, `${label} contains an em dash`);
+  assert.match(raw, /Effective date: January 1, 2027/);
+  assert.match(raw, /4\. Purchases/);
+  assert.match(raw, /Moments Pro/);
   assert.match(raw, /Moments: Field Sampler/);
   assert.match(raw, /https:\/\/kyle-beck.com\/moments\/privacy\//);
   assert.doesNotMatch(raw, /kyle-beck\.com\/privacy/);
   assert.match(raw, /mailto:kyle@kyle-beck\.com|mailto:\$\{contactEmail\}/);
-  assert.match(raw, /1\. Microphone/);
+  assert.match(raw, /1\. Microphone &amp; Audio Data|1\. Microphone & Audio Data/);
   assert.match(raw, /9\. Contact/);
-  assert.match(
-    raw,
-    /Moments is designed to work privately and entirely on your devices\. We do not collect, track, sell, or share your audio recordings or personal data\./,
-  );
+  assert.match(raw, /Settings → iCloud Drive Sync/);
+  assert.match(raw, /iOS Settings → Privacy &amp; Security → Microphone|iOS Settings → Privacy & Security → Microphone/);
+  assert.match(copy, new RegExp(INTRO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 };
 
-test('Moments privacy policy page uses the v1.0 copy and avoids banned words', async () => {
+test('Moments privacy policy page uses the revised copy and avoids banned words', async () => {
   const source = new URL('../pages/moments/privacy.astro', import.meta.url);
   const text = await readFile(source, 'utf8');
   assertPrivacyCopy(source.pathname, text);
+  assert.match(text, /title="Privacy Policy for Moments: Field Sampler"/);
   assert.match(text, /path="\/moments\/privacy\/"/);
-  assert.match(
-    text,
-    /Moments is designed to work privately and entirely on your devices\. We do not collect, track, sell, or share your audio recordings or personal data\./,
-  );
+  assert.match(text, /<h1>Privacy Policy for Moments: Field Sampler<\/h1>/);
+  assert.doesNotMatch(text, /December 31, 2026/);
   assert.doesNotMatch(text, /December 26, 2026/);
   assert.doesNotMatch(text, /<hr\b/i);
+  assert.doesNotMatch(text, /Developer:/);
+  assert.doesNotMatch(text, /\*\*App:\*\*/);
 
   const built = new URL('../../dist/moments/privacy/index.html', import.meta.url);
   if (existsSync(built)) {
     const html = await readFile(built, 'utf8');
     assertPrivacyCopy(built.pathname, html);
-    assert.match(html, /<meta name="description" content="Moments is designed to work privately and entirely on your devices\. We do not collect, track, sell, or share your audio recordings or personal data\.">/);
+    assert.match(html, /<title>Privacy Policy for Moments: Field Sampler \| Kyle Beck<\/title>/);
+    assert.match(html, new RegExp(`<meta name="description" content="${INTRO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">`));
     assert.doesNotMatch(html, /name=["']robots["'][^>]*noindex/i);
   }
 
