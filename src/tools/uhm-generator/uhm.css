@@ -256,11 +256,22 @@
     column-gap: .45rem;
     row-gap: .3rem;
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top, 0px);
     z-index: 3;
     background: var(--tool-panel, var(--card));
     border-bottom: 1px solid var(--line);
     padding: .28rem .65rem .32rem;
+  }
+  html:has(#uhm-app)::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--bg);
+    z-index: 2;
+    pointer-events: none;
   }
   #uhm-app .uhm-views .uhm-h {
     grid-column: 1;
@@ -346,10 +357,7 @@
   }
   #uhm-app .uhm-lfo-rate input { width: auto; flex: 1 1 2.2rem; min-width: 2rem; }
   #uhm-app .uhm-lfo-rate output { min-width: 3.4ch; font-size: .68rem; }
-  #uhm-app .uhm-side .uhm-knob,
-  #uhm-app .uhm-side select,
-  #uhm-app .uhm-side button { scroll-margin-top: 12rem; }
-  html:has(#uhm-app) { scroll-padding-top: 12rem; }
+  html:has(#uhm-app) { scroll-padding-top: calc(11rem + env(safe-area-inset-top, 0px)); }
 }
 #uhm-app .uhm-mode-select { display: none; }
 #uhm-app .uhm-head:not(:has(.uhm-member-pill:not([hidden]), .uhm-status:not(:empty))) { display: none; }
