@@ -1,0 +1,277 @@
+/* Collage pages only. Night Sky is the default; light remains available from the site toggle. */
+html:has(.collage-page):not([data-theme="light"]) {
+  --bg: #141311;
+  --fg: #F2EDE3;
+  --muted: #9A9388;
+  --line: #3A3732;
+  --card: #1B1A17;
+  --raised: #24221E;
+  --ink: #1B1A17;
+  --accent: #E0552B;
+  --accent-hover: #F06A42;
+  --accent-ink: #E0552B;
+  --accent-label: #141311;
+  color-scheme: dark;
+}
+html:has(.collage-page)[data-theme="light"] {
+  --bg: #f2ede3;
+  --fg: #1a1916;
+  --muted: #6a655c;
+  --line: #d8d0c1;
+  --card: #fbf8f2;
+  --ink: #1f1d1a;
+  --accent: #B33D1C;
+  --accent-hover: #9A3216;
+  --accent-ink: #B33D1C;
+  --accent-label: #ffffff;
+  color-scheme: light;
+}
+html:has(.collage-page):not([data-theme="light"]) .mark-for-light,
+html:has(.collage-page):not([data-theme="light"]) .theme-toggle .icon-moon {
+  display: none;
+}
+html:has(.collage-page):not([data-theme="light"]) .mark-for-dark,
+html:has(.collage-page):not([data-theme="light"]) .theme-toggle .icon-sun {
+  display: block;
+}
+html:has(.collage-page)[data-theme="light"] .mark-for-light,
+html:has(.collage-page)[data-theme="light"] .theme-toggle .icon-moon {
+  display: block;
+}
+html:has(.collage-page)[data-theme="light"] .mark-for-dark,
+html:has(.collage-page)[data-theme="light"] .theme-toggle .icon-sun {
+  display: none;
+}
+
+.collage-page a {
+  color: var(--accent-ink);
+}
+.collage-page h1 {
+  max-width: none;
+}
+.collage-kicker {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+.collage-hero {
+  display: grid;
+  gap: 2rem;
+  align-items: center;
+}
+.collage-brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.collage-icon-ph {
+  width: 5.4rem;
+  height: 5.4rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 0.45rem;
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+.collage-hero h1 {
+  margin: 0;
+}
+.collage-tagline {
+  margin: 0.9rem 0 0;
+  font-family: var(--head);
+  font-stretch: var(--head-stretch);
+  font-weight: 600;
+  font-size: 1.3rem;
+}
+.collage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-top: 1.2rem;
+}
+.collage-page .btn {
+  color: var(--fg);
+}
+html:has(.collage-page):not([data-theme="light"]) .collage-page .btn:not(.solid):hover {
+  background: var(--raised);
+}
+html:has(.collage-page):not([data-theme="light"]) .collage-ph,
+html:has(.collage-page):not([data-theme="light"]) .collage-icon-ph {
+  background-color: var(--raised);
+}
+.collage-page .btn.solid,
+.collage-page .btn.solid:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-label);
+}
+.collage-page .btn.solid:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.collage-ph {
+  margin: 0;
+  min-height: 12rem;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-style: italic;
+}
+.collage-hero-ph {
+  min-height: 18rem;
+}
+.collage-features {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.2rem;
+}
+.collage-feature {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1.25rem 1.2rem 1.3rem;
+  display: grid;
+  gap: 1rem;
+}
+.collage-feature h3 {
+  margin: 0;
+}
+.collage-feature p {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+}
+.collage-page .collage-steps {
+  list-style: none;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  max-width: none;
+}
+.collage-steps li {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1.1rem 1.15rem 1.2rem;
+}
+.collage-steps h3 {
+  margin: 0 0 0.4rem;
+}
+.collage-steps p {
+  margin: 0;
+  color: var(--muted);
+}
+.collage-fine {
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  max-width: 62ch;
+}
+.collage-privacy {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1.35rem 1.25rem 1.4rem;
+}
+.collage-privacy h2 {
+  margin-bottom: 0.6rem;
+}
+.collage-privacy p {
+  margin: 0;
+  max-width: 62ch;
+}
+.collage-cta {
+  text-align: left;
+}
+.collage-page .collage-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.15rem;
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  max-width: none;
+}
+.collage-page .collage-links li,
+.collage-page .collage-links li + li,
+.collage-page .collage-steps li + li {
+  margin-top: 0;
+}
+.collage-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.collage-page .block p,
+.collage-page .block > ul,
+.collage-page .block > ol,
+.collage-page .collage-issue ul {
+  max-width: 62ch;
+}
+.collage-page .block > ul,
+.collage-page .block > ol:not(.collage-steps),
+.collage-page .collage-issue ul {
+  margin: 0.75rem 0 0;
+  padding-left: 1.2rem;
+}
+.collage-page .block > ul li + li,
+.collage-page .block > ol:not(.collage-steps) li + li,
+.collage-page .collage-issue li + li {
+  margin-top: 0.55rem;
+}
+.collage-page section,
+.collage-page .collage-faq h3 {
+  scroll-margin-top: 1.25rem;
+}
+.collage-meta {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+}
+.collage-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.15rem;
+  margin: 1.5rem 0 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--line);
+}
+.collage-jump a {
+  color: var(--accent-ink);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.collage-jump a:hover {
+  color: var(--fg);
+}
+.collage-issue + .collage-issue {
+  margin-top: 1.6rem;
+}
+.collage-issue h3 {
+  margin-bottom: 0.5rem;
+}
+.collage-faq h3 {
+  margin-top: 1.4rem;
+}
+@media (min-width: 860px) {
+  .collage-hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(16rem, 0.95fr);
+    gap: 2.4rem;
+  }
+  .collage-features {
+    grid-template-columns: 1fr;
+  }
+  .collage-feature {
+    grid-template-columns: minmax(0, 1.2fr) minmax(12rem, 0.8fr);
+    align-items: center;
+  }
+}
+@media (max-width: 640px) {
+  .collage-hero-ph {
+    min-height: 12rem;
+  }
+}

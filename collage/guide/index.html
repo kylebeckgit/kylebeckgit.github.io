@@ -1,0 +1,109 @@
+<!DOCTYPE html><html lang="en" data-font="specsheet"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f2ede3"><script>
+(function(){
+  var stored=null;
+  try{stored=localStorage.getItem('theme')}catch(e){}
+  if(stored==='light'||stored==='dark')document.documentElement.setAttribute('data-theme',stored);
+  var zebra=document.documentElement.hasAttribute('data-force-light');
+  var dark=!zebra&&(stored==='dark'||(stored!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches));
+  var meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
+})();
+</script><title>Collage user manual | Kyle Beck</title><meta name="description" content="Collage is an iPhone and iPad app for finding the best slices across all your recordings on one map and combining them into a single collage to send to Moments."><link rel="canonical" href="https://kyle-beck.com/collage/guide/"><link rel="sitemap" href="https://kyle-beck.com/sitemap.xml"><meta property="og:title" content="Collage user manual | Kyle Beck"><meta property="og:description" content="Collage is an iPhone and iPad app for finding the best slices across all your recordings on one map and combining them into a single collage to send to Moments."><meta property="og:url" content="https://kyle-beck.com/collage/guide/"><meta property="og:type" content="website"><meta property="og:site_name" content="Kyle Beck"><meta property="og:locale" content="en_US"><meta property="og:image" content="https://kyle-beck.com/assets/images/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Kyle Beck"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Collage user manual | Kyle Beck"><meta name="twitter:description" content="Collage is an iPhone and iPad app for finding the best slices across all your recordings on one map and combining them into a single collage to send to Moments."><meta name="twitter:image" content="https://kyle-beck.com/assets/images/og.png"><meta name="twitter:image:alt" content="Kyle Beck"><meta name="robots" content="noindex"><link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/figtree/figtree-latin-wght-normal.woff2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/images/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Kyle Beck","jobTitle":"Musician & Sound Designer","url":"https://kyle-beck.com","sameAs":["https://github.com/kylebeckgit","https://www.youtube.com/@kylebeckx"]}</script><link rel="stylesheet" href="/astro/about.BslHCWDm.css">
+<link rel="stylesheet" href="/astro/guide.D62oFhqL.css"></head> <body> <a class="skip" href="#main">Skip to content</a> <header class="site"><div class="wrap"> <a class="brand" href="/"> <img class="mark mark-for-light" src="/assets/images/favicon.svg" alt="" width="34" height="34"> <img class="mark mark-for-dark" src="/assets/images/mark-on-dark.svg" alt="" width="34" height="34"> <span class="visually-hidden">Kyle Beck</span> </a> <div class="header-nav"> <nav aria-label="Main"><ul><li><a href="/tools/">Tools</a></li><li><a href="/packs/">Packs</a></li><li><a href="/library/">Library</a></li><li><a href="/labs/">Labs</a></li><li><a href="/members/">Members</a></li><li><a href="/contact/">Contact</a></li></ul></nav> <button type="button" class="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false" title="Switch to dark theme"> <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16.4 13.1A6.3 6.3 0 0 1 10.9 7.6 6.45 6.45 0 1 0 16.4 13.1z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"></circle><path d="M12 3.2v1.7M12 19.1v1.7M4.9 4.9l1.2 1.2M17.9 17.9l1.2 1.2M3.2 12h1.7M19.1 12h1.7M4.9 19.1l1.2-1.2M17.9 6.1l1.2-1.2"></path></svg> </button> </div> </div></header> <main id="main"><div class="wrap"> <script>
+(function () {
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('theme'); } catch (e) {}
+  if (stored !== 'light') root.setAttribute('data-theme', 'dark');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  var btn = document.querySelector('.theme-toggle');
+  function sync() {
+    var light = root.getAttribute('data-theme') === 'light';
+    if (meta) meta.setAttribute('content', light ? '#f2ede3' : '#141311');
+    if (btn) {
+      var label = light ? 'Switch to dark theme' : 'Switch to light theme';
+      btn.setAttribute('aria-pressed', light ? 'false' : 'true');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+  }
+  sync();
+  window.addEventListener('themechange', sync);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+  else setTimeout(sync, 0);
+})();
+</script> <div class="collage-page"> <p class="crumb"><a href="/collage/">Collage: Sample Manager</a></p> <h1>Collage user manual</h1> <p class="lede">
+Collage is an iPhone and iPad app for finding the best slices across all your recordings on one map and combining them into a single collage to send to Moments.
+</p> <nav class="collage-jump" aria-label="Manual sections"> <a href="#getting-started">Getting started</a><a href="#bringing-in-recordings">Bringing in recordings</a><a href="#the-map">The map</a><a href="#building-a-collage">Building a collage</a><a href="#sending-to-moments">Sending to Moments</a><a href="#managing-sources">Managing sources</a><a href="#tips">Tips</a><a href="#faq">FAQ</a> </nav> <section class="block" id="getting-started" aria-labelledby="h-getting-started"> <h2 id="h-getting-started">Getting started</h2> <p>
+Collage works alongside Moments, a separate pocket sampler for iPhone and Apple Watch. In Moments, each groove uses slices from one recording at a time. Collage is where slices from different recordings meet.
+</p> <p>
+Everything in Collage runs on your device. There is no account to create, no cloud storage, and no tracking. Collage does not record audio; it works with recordings you already have.
+</p> <p>What you need:</p> <ul> <li>iPhone and iPad, iOS 18 or later.</li> <li>One or more audio recordings in Files, or in Moments.</li> <li>Moments installed on your device if you want to send collages to Moments (optional; you can also send the exported WAV to Files or other apps through the share sheet).</li> </ul> </section> <section class="block" id="bringing-in-recordings" aria-labelledby="h-bringing-in-recordings"> <h2 id="h-bringing-in-recordings">Bringing in recordings</h2> <p>You can add recordings to Collage in two ways:</p> <ol> <li><strong>From Files</strong>: Tap the import button in Collage and pick audio recordings from the Files app (on your device or in iCloud Drive).</li> <li><strong>From Moments</strong>: Open a recording in Moments and tap <strong>Share Recording</strong>, then choose <strong>Collage</strong> from the share sheet.</li> </ol> <p>
+When a recording arrives, Collage slices it automatically and classifies each slice by role using an on-device classifier:
+</p> <ul> <li>Kick</li> <li>Snare</li> <li>Hat</li> <li>Perc</li> <li>Tonal</li> <li>Texture</li> </ul> <p>All slices from every recording you add appear together on one map.</p> </section> <section class="block" id="the-map" aria-labelledby="h-the-map"> <h2 id="h-the-map">The map</h2> <p>
+The map groups similar slices near each other and sorts them by role across all of your imported recordings.
+</p> <ul> <li><strong>Scrub to listen</strong>: Drag your finger across the map to hear slices as you pass over them. You do not need to tap each one individually.</li> <li><strong>Hide junk</strong>: If a slice is noisy, too quiet, or not useful, hide it so it stays out of your way while you browse.</li> <li><strong>Pick slices</strong>: When you hear a slice you like, pick it to add it to your collage board. You can mix picks from as many different recordings as you want.</li> </ul> </section> <section class="block" id="building-a-collage" aria-labelledby="h-building-a-collage"> <h2 id="h-building-a-collage">Building a collage</h2> <p>Every slice you pick lands on your collage board as a role-colored tile.</p> <ul> <li>Each tile's color shows its role (kick, snare, hat, perc, tonal, or texture).</li> <li>Each tile shows which source recording it came from, so you always know where a piece originated.</li> <li>A collage can hold up to <strong>32 pieces</strong>.</li> <li><strong>Play it through</strong>: Tap play to listen to your full collage from start to finish and check how the pieces sit together.</li> <li><strong>Name it</strong>: Give your collage a clear name before you send it.</li> </ul> <p>
+Before you send, Collage shows an estimate such as <strong>"Moments should find about N"</strong>. This gives you a quick idea of how many slices Moments is likely to detect when it re-slices your exported WAV.
+</p> </section> <section class="block" id="sending-to-moments" aria-labelledby="h-sending-to-moments"> <h2 id="h-sending-to-moments">Sending to Moments</h2> <p>When your collage is ready:</p> <ol> <li>Check the pre-send estimate ("Moments should find about N").</li> <li>Tap <strong>Send Collage to Moments</strong>.</li> <li>Collage renders your picks into one WAV file and opens the iOS share sheet.</li> <li>Choose <strong>Moments</strong> from the share sheet.</li> </ol> <p>Moments receives the WAV and re-slices it into a new Moment.</p> <p>
+Moments' free tier caps user Moments at 3; collages sent past that limit are saved in Moments and locked behind Moments Pro.
+</p> <p>
+You can also use the share sheet to save the single WAV file to Files, or pass it to a DAW or hardware sampler workflow (such as an OP-1 or Digitakt).
+</p> </section> <section class="block" id="managing-sources" aria-labelledby="h-managing-sources"> <h2 id="h-managing-sources">Managing sources</h2> <p>Your imported recordings live in the <strong>Sources</strong> sheet on the map.</p> <ul> <li>Open the <strong>Sources</strong> sheet to see every recording currently contributing slices to your map.</li> <li><strong>Delete a source</strong>: Swipe or tap delete on a recording you no longer want. Collage asks you to confirm before removing it.</li> <li><strong>Undo</strong>: If you delete a source by mistake, tap <strong>Undo</strong> right away to restore the recording and its slices.</li> </ul> </section> <section class="block" id="tips" aria-labelledby="h-tips"> <h2 id="h-tips">Tips</h2> <ul> <li><strong>Mix contrasting sources</strong>: Pair a dry kitchen tap or door latch with a warm room tone or synth chord from another recording. The map makes it easy to compare similar roles side by side.</li> <li><strong>Hide junk early</strong>: Clearing out stray bumps and silence makes scrubbing the map much faster.</li> <li><strong>Watch the pre-send estimate</strong>: If "Moments should find about N" is lower than your tile count, some very quiet or overlapping textures may merge when Moments re-slices. Try swapping in crisper hits or trimming down to your strongest picks.</li> <li><strong>Use the 32-piece limit as a kit</strong>: A balanced collage with a few kicks, snares, hats, perc hits, and tonal pieces gives Moments plenty of variety to work with.</li> <li><strong>Save chains for later</strong>: Because Collage exports one clean WAV, you can save favorite collages to Files as stitched sample chains for hardware samplers or DAWs.</li> </ul> </section> <section class="block collage-faq" id="faq" aria-labelledby="h-faq"> <h2 id="h-faq">FAQ</h2> <h3 id="why-doesnt-my-collage-keep-its-order-in-moments">Why doesn't my collage keep its order in Moments?</h3> <p>
+Collage sends one stitched WAV file to Moments. When Moments receives that file, Moments re-slices the audio and assigns roles itself using its own engine. Because Moments analyzes and organizes the slices fresh, the final order and grouping inside Moments will not always match the tile order on your Collage board.
+</p> <h3 id="can-i-record-audio-inside-collage">Can I record audio inside Collage?</h3> <p>
+No. Collage does not record audio. Record in Moments, Voice Memos, or another recorder, then bring the file into Collage through Files or Moments' Share Recording.
+</p> <h3 id="does-collage-have-a-sequencer-grooves-or-waveform-editor">Does Collage have a sequencer, grooves, or waveform editor?</h3> <p>
+No. Collage is focused on browsing slices across recordings and building a collage board. Grooves live in Moments, and Collage intentionally skips waveform editing to keep picking fast.
+</p> <h3 id="is-there-an-apple-watch-app">Is there an Apple Watch app?</h3> <p>No. Collage is for iPhone and iPad.</p> <h3 id="does-collage-need-an-account-or-internet-connection">Does Collage need an account or internet connection?</h3> <p>
+No. Everything happens on your device. Collage has no account, no cloud sync and no tracking.
+</p> <h3 id="i-sent-a-collage-to-moments-why-is-it-locked">I sent a collage to Moments, why is it locked?</h3> <p>
+Moments' free tier caps user Moments at 3. Any collage you send past that limit is saved in Moments, and becomes available once you have Moments Pro. To manage your Moments, open Moments.
+</p> <h3 id="where-can-i-get-help">Where can I get help?</h3> <p>
+Visit the support page at <a href="/collage/support/">https://kyle-beck.com/collage/support/</a> or email <a href="mailto:kyle@kyle-beck.com">kyle@kyle-beck.com</a>.
+</p> </section> <nav class="collage-foot" aria-label="Collage"> <ul class="collage-links"> <li><a href="/collage/guide/">User manual</a></li> <li><a href="/collage/support/">Support</a></li> <li><a href="/collage/privacy/">Privacy policy</a></li> <li><a href="https://kyle-beck.com/moments/">Moments</a></li> <li><a href="mailto:kyle@kyle-beck.com">Contact</a></li> </ul> </nav> </div> </div></main> <footer class="site"><div class="wrap"> <span>© 2027 Kyle Beck</span> <ul><li><a href="mailto:kyle@kyle-beck.com">Email</a></li><li><a href="https://github.com/kylebeckgit">GitHub</a></li><li><a href="https://www.youtube.com/@kylebeckx">Subscribe on YouTube</a></li><li><a href="https://buymeacoffee.com/kylebeck">Buy Me a Coffee</a></li></ul> </div></footer> <script>
+(function(){
+  var KEY='theme';
+  var root=document.documentElement;
+  var btn=document.querySelector('.theme-toggle');
+  var meta=document.querySelector('meta[name="theme-color"]');
+  var mq=window.matchMedia('(prefers-color-scheme: dark)');
+  function stored(){
+    try{var v=localStorage.getItem(KEY);return v==='light'||v==='dark'?v:null}catch(e){return null}
+  }
+  function resolved(){
+    var attr=root.getAttribute('data-theme');
+    if(attr==='light'||attr==='dark')return attr;
+    var s=stored();
+    if(s)return s;
+    return mq.matches?'dark':'light';
+  }
+  function pageTheme(theme){
+    return root.hasAttribute('data-force-light')?'light':theme;
+  }
+  function applyChrome(theme){
+    var dark=pageTheme(theme)==='dark';
+    var label=dark?'Switch to light theme':'Switch to dark theme';
+    if(btn){
+      btn.setAttribute('aria-pressed',dark?'true':'false');
+      btn.setAttribute('aria-label',label);
+      btn.setAttribute('title',label);
+    }
+    if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
+  }
+  function setTheme(theme,persist){
+    root.setAttribute('data-theme',theme);
+    if(persist){try{localStorage.setItem(KEY,theme)}catch(e){}}
+    applyChrome(theme);
+    window.dispatchEvent(new Event('themechange'));
+  }
+  applyChrome(resolved());
+  if(btn)btn.addEventListener('click',function(){setTheme(resolved()==='dark'?'light':'dark',true)});
+  function onScheme(){
+    if(stored()||root.getAttribute('data-theme'))return;
+    applyChrome(mq.matches?'dark':'light');
+    window.dispatchEvent(new Event('themechange'));
+  }
+  if(typeof mq.addEventListener==='function')mq.addEventListener('change',onScheme);
+  else mq.addListener(onScheme);
+})();
+</script> </body></html>

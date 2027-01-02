@@ -1,0 +1,120 @@
+---
+import Base from '../../layouts/Base.astro';
+import CollageLinks from '../../components/collage/Links.astro';
+import CollageTheme from '../../components/collage/Theme.astro';
+import '../../styles/collage.css';
+
+const contactEmail = 'kyle@kyle-beck.com';
+const description =
+  'Need help with Collage: Sample Manager for iPhone and iPad? Check the quick answers below, read the full user manual, or send an email.';
+---
+<Base
+  title="Collage support"
+  path="/collage/support/"
+  description={description}
+  robots="noindex"
+>
+  <CollageTheme />
+  <div class="collage-page">
+    <p class="crumb"><a href="/collage/">Collage: Sample Manager</a></p>
+    <h1>Collage support</h1>
+    <p class="lede">
+      Need help with <strong>Collage: Sample Manager</strong> for iPhone and iPad? Check the quick answers below, read the full user manual, or send an email.
+    </p>
+    <p class="collage-kicker">iPhone and iPad, iOS 18 or later</p>
+    <p class="collage-meta">Contact: <a href={`mailto:${contactEmail}`}>{contactEmail}</a></p>
+    <p class="collage-meta">User manual: <a href="/collage/guide/">https://kyle-beck.com/collage/guide/</a></p>
+    <p class="collage-meta">Privacy policy: <a href="/collage/privacy/">https://kyle-beck.com/collage/privacy/</a></p>
+    <div class="collage-actions">
+      <a class="btn solid" href="/collage/guide/">Read the user manual</a>
+      <a class="btn" href="/collage/guide/#getting-started">Getting started</a>
+    </div>
+    <p>
+      When you email for help, it helps to include:
+    </p>
+    <ul>
+      <li>Your device model (iPhone or iPad) and iOS version</li>
+      <li>Your Collage version</li>
+      <li>A short description of what happened and what you expected</li>
+    </ul>
+
+    <section class="block" aria-labelledby="h-issues">
+      <h2 id="h-issues">Common issues</h2>
+
+      <article class="collage-issue">
+        <h3>My collage order changed after I sent it to Moments</h3>
+        <p>
+          This is expected. Collage sends one stitched WAV file to Moments, and Moments re-slices that file and assigns roles on its own. Because Moments analyzes the audio fresh, the slice order inside Moments will not always match your tile order in Collage.
+        </p>
+        <p>
+          Read more: <a href="/collage/guide/#why-doesnt-my-collage-keep-its-order-in-moments">FAQ: Why doesn't my collage keep its order in Moments?</a>
+        </p>
+      </article>
+
+      <article class="collage-issue">
+        <h3>My collage is locked in Moments after I sent it</h3>
+        <p>
+          Moments' free tier allows up to 3 user Moments. If you send a collage past that limit, Moments still saves your file, and it stays locked until you unlock Moments Pro (or free up a slot in Moments).
+        </p>
+        <p>
+          Read more: <a href="/collage/guide/#sending-to-moments">Sending to Moments</a>
+        </p>
+      </article>
+
+      <article class="collage-issue">
+        <h3>Moments found fewer (or more) slices than I picked</h3>
+        <p>
+          Before you send, Collage displays an estimate ("Moments should find about N"). Very quiet slices, long smooth textures, or slices with soft attacks can sometimes merge or split when Moments re-slices the exported WAV. Try swapping in crisper hits or adjusting your picks on the collage board.
+        </p>
+        <p>
+          Read more: <a href="/collage/guide/#building-a-collage">Building a collage</a> and <a href="/collage/guide/#tips">Tips</a>
+        </p>
+      </article>
+
+      <article class="collage-issue">
+        <h3>I cannot hear slices when I scrub across the map</h3>
+        <ul>
+          <li>Check your iPhone's silent / mute switch or Action button mute state, and turn up media volume.</li>
+          <li>Check whether Bluetooth headphones or an external audio interface are connected nearby.</li>
+          <li>Make sure the slice is not hidden or near-silent.</li>
+        </ul>
+        <p>
+          Read more: <a href="/collage/guide/#the-map">The map</a>
+        </p>
+      </article>
+
+      <article class="collage-issue">
+        <h3>A recording will not import from Files</h3>
+        <ul>
+          <li>Make sure the file is a supported audio format (such as WAV or M4A) and is downloaded locally from iCloud Drive (tap the cloud download icon in Files if needed).</li>
+          <li>Collage does not record audio directly; record in Moments or another recorder first, then import from Files or Moments' Share Recording.</li>
+        </ul>
+        <p>
+          Read more: <a href="/collage/guide/#bringing-in-recordings">Bringing in recordings</a>
+        </p>
+      </article>
+
+      <article class="collage-issue">
+        <h3>I deleted a source recording by mistake</h3>
+        <p>
+          Right after confirming a delete in the Sources sheet, tap <strong>Undo</strong> to restore the recording and its slices. If Undo is no longer available, you can re-import the original file from Files or Moments' Share Recording.
+        </p>
+        <p>
+          Read more: <a href="/collage/guide/#managing-sources">Managing sources</a>
+        </p>
+      </article>
+
+      <article class="collage-issue">
+        <h3>Can I use Collage without Moments?</h3>
+        <p>
+          Yes. Tapping <strong>Send Collage to Moments</strong> opens the standard iOS share sheet with your rendered WAV file. You can save that WAV to Files or send it to other apps, DAWs, or hardware sampler workflows.
+        </p>
+        <p>
+          Read more: <a href="/collage/guide/#sending-to-moments">Sending to Moments</a>
+        </p>
+      </article>
+    </section>
+
+    <CollageLinks />
+  </div>
+</Base>

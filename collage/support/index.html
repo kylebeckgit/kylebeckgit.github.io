@@ -1,0 +1,102 @@
+<!DOCTYPE html><html lang="en" data-font="specsheet"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f2ede3"><script>
+(function(){
+  var stored=null;
+  try{stored=localStorage.getItem('theme')}catch(e){}
+  if(stored==='light'||stored==='dark')document.documentElement.setAttribute('data-theme',stored);
+  var zebra=document.documentElement.hasAttribute('data-force-light');
+  var dark=!zebra&&(stored==='dark'||(stored!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches));
+  var meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
+})();
+</script><title>Collage support | Kyle Beck</title><meta name="description" content="Need help with Collage: Sample Manager for iPhone and iPad? Check the quick answers below, read the full user manual, or send an email."><link rel="canonical" href="https://kyle-beck.com/collage/support/"><link rel="sitemap" href="https://kyle-beck.com/sitemap.xml"><meta property="og:title" content="Collage support | Kyle Beck"><meta property="og:description" content="Need help with Collage: Sample Manager for iPhone and iPad? Check the quick answers below, read the full user manual, or send an email."><meta property="og:url" content="https://kyle-beck.com/collage/support/"><meta property="og:type" content="website"><meta property="og:site_name" content="Kyle Beck"><meta property="og:locale" content="en_US"><meta property="og:image" content="https://kyle-beck.com/assets/images/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Kyle Beck"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Collage support | Kyle Beck"><meta name="twitter:description" content="Need help with Collage: Sample Manager for iPhone and iPad? Check the quick answers below, read the full user manual, or send an email."><meta name="twitter:image" content="https://kyle-beck.com/assets/images/og.png"><meta name="twitter:image:alt" content="Kyle Beck"><meta name="robots" content="noindex"><link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/figtree/figtree-latin-wght-normal.woff2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/images/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Kyle Beck","jobTitle":"Musician & Sound Designer","url":"https://kyle-beck.com","sameAs":["https://github.com/kylebeckgit","https://www.youtube.com/@kylebeckx"]}</script><link rel="stylesheet" href="/astro/about.BslHCWDm.css">
+<link rel="stylesheet" href="/astro/guide.D62oFhqL.css"></head> <body> <a class="skip" href="#main">Skip to content</a> <header class="site"><div class="wrap"> <a class="brand" href="/"> <img class="mark mark-for-light" src="/assets/images/favicon.svg" alt="" width="34" height="34"> <img class="mark mark-for-dark" src="/assets/images/mark-on-dark.svg" alt="" width="34" height="34"> <span class="visually-hidden">Kyle Beck</span> </a> <div class="header-nav"> <nav aria-label="Main"><ul><li><a href="/tools/">Tools</a></li><li><a href="/packs/">Packs</a></li><li><a href="/library/">Library</a></li><li><a href="/labs/">Labs</a></li><li><a href="/members/">Members</a></li><li><a href="/contact/">Contact</a></li></ul></nav> <button type="button" class="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false" title="Switch to dark theme"> <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16.4 13.1A6.3 6.3 0 0 1 10.9 7.6 6.45 6.45 0 1 0 16.4 13.1z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"></circle><path d="M12 3.2v1.7M12 19.1v1.7M4.9 4.9l1.2 1.2M17.9 17.9l1.2 1.2M3.2 12h1.7M19.1 12h1.7M4.9 19.1l1.2-1.2M17.9 6.1l1.2-1.2"></path></svg> </button> </div> </div></header> <main id="main"><div class="wrap"> <script>
+(function () {
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('theme'); } catch (e) {}
+  if (stored !== 'light') root.setAttribute('data-theme', 'dark');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  var btn = document.querySelector('.theme-toggle');
+  function sync() {
+    var light = root.getAttribute('data-theme') === 'light';
+    if (meta) meta.setAttribute('content', light ? '#f2ede3' : '#141311');
+    if (btn) {
+      var label = light ? 'Switch to dark theme' : 'Switch to light theme';
+      btn.setAttribute('aria-pressed', light ? 'false' : 'true');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+  }
+  sync();
+  window.addEventListener('themechange', sync);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+  else setTimeout(sync, 0);
+})();
+</script> <div class="collage-page"> <p class="crumb"><a href="/collage/">Collage: Sample Manager</a></p> <h1>Collage support</h1> <p class="lede">
+Need help with <strong>Collage: Sample Manager</strong> for iPhone and iPad? Check the quick answers below, read the full user manual, or send an email.
+</p> <p class="collage-kicker">iPhone and iPad, iOS 18 or later</p> <p class="collage-meta">Contact: <a href="mailto:kyle@kyle-beck.com">kyle@kyle-beck.com</a></p> <p class="collage-meta">User manual: <a href="/collage/guide/">https://kyle-beck.com/collage/guide/</a></p> <p class="collage-meta">Privacy policy: <a href="/collage/privacy/">https://kyle-beck.com/collage/privacy/</a></p> <div class="collage-actions"> <a class="btn solid" href="/collage/guide/">Read the user manual</a> <a class="btn" href="/collage/guide/#getting-started">Getting started</a> </div> <p>
+When you email for help, it helps to include:
+</p> <ul> <li>Your device model (iPhone or iPad) and iOS version</li> <li>Your Collage version</li> <li>A short description of what happened and what you expected</li> </ul> <section class="block" aria-labelledby="h-issues"> <h2 id="h-issues">Common issues</h2> <article class="collage-issue"> <h3>My collage order changed after I sent it to Moments</h3> <p>
+This is expected. Collage sends one stitched WAV file to Moments, and Moments re-slices that file and assigns roles on its own. Because Moments analyzes the audio fresh, the slice order inside Moments will not always match your tile order in Collage.
+</p> <p>
+Read more: <a href="/collage/guide/#why-doesnt-my-collage-keep-its-order-in-moments">FAQ: Why doesn't my collage keep its order in Moments?</a> </p> </article> <article class="collage-issue"> <h3>My collage is locked in Moments after I sent it</h3> <p>
+Moments' free tier allows up to 3 user Moments. If you send a collage past that limit, Moments still saves your file, and it stays locked until you unlock Moments Pro (or free up a slot in Moments).
+</p> <p>
+Read more: <a href="/collage/guide/#sending-to-moments">Sending to Moments</a> </p> </article> <article class="collage-issue"> <h3>Moments found fewer (or more) slices than I picked</h3> <p>
+Before you send, Collage displays an estimate ("Moments should find about N"). Very quiet slices, long smooth textures, or slices with soft attacks can sometimes merge or split when Moments re-slices the exported WAV. Try swapping in crisper hits or adjusting your picks on the collage board.
+</p> <p>
+Read more: <a href="/collage/guide/#building-a-collage">Building a collage</a> and <a href="/collage/guide/#tips">Tips</a> </p> </article> <article class="collage-issue"> <h3>I cannot hear slices when I scrub across the map</h3> <ul> <li>Check your iPhone's silent / mute switch or Action button mute state, and turn up media volume.</li> <li>Check whether Bluetooth headphones or an external audio interface are connected nearby.</li> <li>Make sure the slice is not hidden or near-silent.</li> </ul> <p>
+Read more: <a href="/collage/guide/#the-map">The map</a> </p> </article> <article class="collage-issue"> <h3>A recording will not import from Files</h3> <ul> <li>Make sure the file is a supported audio format (such as WAV or M4A) and is downloaded locally from iCloud Drive (tap the cloud download icon in Files if needed).</li> <li>Collage does not record audio directly; record in Moments or another recorder first, then import from Files or Moments' Share Recording.</li> </ul> <p>
+Read more: <a href="/collage/guide/#bringing-in-recordings">Bringing in recordings</a> </p> </article> <article class="collage-issue"> <h3>I deleted a source recording by mistake</h3> <p>
+Right after confirming a delete in the Sources sheet, tap <strong>Undo</strong> to restore the recording and its slices. If Undo is no longer available, you can re-import the original file from Files or Moments' Share Recording.
+</p> <p>
+Read more: <a href="/collage/guide/#managing-sources">Managing sources</a> </p> </article> <article class="collage-issue"> <h3>Can I use Collage without Moments?</h3> <p>
+Yes. Tapping <strong>Send Collage to Moments</strong> opens the standard iOS share sheet with your rendered WAV file. You can save that WAV to Files or send it to other apps, DAWs, or hardware sampler workflows.
+</p> <p>
+Read more: <a href="/collage/guide/#sending-to-moments">Sending to Moments</a> </p> </article> </section> <nav class="collage-foot" aria-label="Collage"> <ul class="collage-links"> <li><a href="/collage/guide/">User manual</a></li> <li><a href="/collage/support/">Support</a></li> <li><a href="/collage/privacy/">Privacy policy</a></li> <li><a href="https://kyle-beck.com/moments/">Moments</a></li> <li><a href="mailto:kyle@kyle-beck.com">Contact</a></li> </ul> </nav> </div> </div></main> <footer class="site"><div class="wrap"> <span>© 2027 Kyle Beck</span> <ul><li><a href="mailto:kyle@kyle-beck.com">Email</a></li><li><a href="https://github.com/kylebeckgit">GitHub</a></li><li><a href="https://www.youtube.com/@kylebeckx">Subscribe on YouTube</a></li><li><a href="https://buymeacoffee.com/kylebeck">Buy Me a Coffee</a></li></ul> </div></footer> <script>
+(function(){
+  var KEY='theme';
+  var root=document.documentElement;
+  var btn=document.querySelector('.theme-toggle');
+  var meta=document.querySelector('meta[name="theme-color"]');
+  var mq=window.matchMedia('(prefers-color-scheme: dark)');
+  function stored(){
+    try{var v=localStorage.getItem(KEY);return v==='light'||v==='dark'?v:null}catch(e){return null}
+  }
+  function resolved(){
+    var attr=root.getAttribute('data-theme');
+    if(attr==='light'||attr==='dark')return attr;
+    var s=stored();
+    if(s)return s;
+    return mq.matches?'dark':'light';
+  }
+  function pageTheme(theme){
+    return root.hasAttribute('data-force-light')?'light':theme;
+  }
+  function applyChrome(theme){
+    var dark=pageTheme(theme)==='dark';
+    var label=dark?'Switch to light theme':'Switch to dark theme';
+    if(btn){
+      btn.setAttribute('aria-pressed',dark?'true':'false');
+      btn.setAttribute('aria-label',label);
+      btn.setAttribute('title',label);
+    }
+    if(meta)meta.setAttribute('content',dark?'#161513':'#f2ede3');
+  }
+  function setTheme(theme,persist){
+    root.setAttribute('data-theme',theme);
+    if(persist){try{localStorage.setItem(KEY,theme)}catch(e){}}
+    applyChrome(theme);
+    window.dispatchEvent(new Event('themechange'));
+  }
+  applyChrome(resolved());
+  if(btn)btn.addEventListener('click',function(){setTheme(resolved()==='dark'?'light':'dark',true)});
+  function onScheme(){
+    if(stored()||root.getAttribute('data-theme'))return;
+    applyChrome(mq.matches?'dark':'light');
+    window.dispatchEvent(new Event('themechange'));
+  }
+  if(typeof mq.addEventListener==='function')mq.addEventListener('change',onScheme);
+  else mq.addListener(onScheme);
+})();
+</script> </body></html>
