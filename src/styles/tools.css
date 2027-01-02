@@ -201,11 +201,49 @@ body.tool-page button.btn.solid[data-asrc-resynth]:hover:not(:disabled) {
   color: var(--tool-ink);
 }
 
-body.tool-page :is(input[type="text"], input[type="number"], input[type="search"], select, textarea) {
+body.tool-page :is(input[type="text"], input[type="number"], input[type="search"], textarea) {
   border-radius: var(--tool-radius);
   border-color: var(--tool-border);
   min-height: var(--tool-btn-h);
   font-size: 15px;
+}
+
+/* Shared select: secondary-button look, custom chevron, light and dark. */
+html body.tool-page select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  box-sizing: border-box;
+  min-height: var(--tool-btn-h) !important;
+  padding: 0 36px 0 12px !important;
+  border: 1px solid var(--tool-border) !important;
+  border-radius: var(--tool-radius) !important;
+  background-color: var(--tool-panel) !important;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%) !important;
+  background-position:
+    calc(100% - 16px) calc(50% - 2px),
+    calc(100% - 11px) calc(50% - 2px) !important;
+  background-size: 5px 5px, 5px 5px !important;
+  background-repeat: no-repeat !important;
+  color: var(--tool-ink) !important;
+  font-family: var(--body) !important;
+  font-stretch: var(--body-stretch);
+  font-size: 15px !important;
+  font-weight: 550;
+  line-height: 1.2;
+  cursor: pointer;
+}
+html body.tool-page select:hover:not(:disabled) {
+  border-color: var(--tool-ink) !important;
+}
+html body.tool-page select:focus-visible {
+  outline: 2px solid var(--tool-ink) !important;
+  outline-offset: 3px;
+}
+html body.tool-page select:disabled {
+  opacity: .5;
+  cursor: default;
 }
 
 /* Terracotta range sliders. Native inputs stay keyboard-accessible. */
@@ -288,6 +326,9 @@ body.tool-page .eyebrow a { color: var(--tool-muted); }
   body.tool-page .tool-lede { font-size: 16px; }
   body.tool-page :is(.btn, .sp-btn, .tool-btn, .asrc-file-btn, .asrc-chip, .tool-btn-tertiary) {
     min-height: 44px;
+  }
+  html body.tool-page select {
+    min-height: 44px !important;
   }
 }
 
