@@ -507,7 +507,7 @@ const more = moreObjects();
       <div class="rec-layout">
         <div class="rec-input">
           <h2 class="tool-title">From recording</h2>
-          <p class="quiet">Drop an audio file or record a live tap with your mic. Partials and decay times are measured locally in this browser — nothing is uploaded.</p>
+          <p class="quiet">Drop an audio file or record a live tap with your mic. Partials and decay times are measured locally in this browser. Nothing is uploaded.</p>
           <div class="drop rec-drop" data-rec-drop>
             <label class="btn solid">Choose a recording<input data-rec-file type="file" accept=".wav,.mp3,.aiff,.aif,.ogg,.m4a,.webm,audio/*" hidden></label>
             <button type="button" class="btn" data-rec-mic-start>Record from mic</button>
@@ -652,7 +652,7 @@ const more = moreObjects();
     cursor: pointer;
   }
   #modal-app .starter-chips :global(button.btn:hover),
-  #modal-app .starter-chips :global(button.btn:focus-visible) { border-color: var(--accent); color: var(--accent); }
+  #modal-app .starter-chips :global(button.btn:focus-visible) { border-color: var(--accent); color: var(--accent-ink); }
   /* One column: Describe, examples and starters, then Hear, Export and the
      Decay badge, then the visualizer and the object chips. Everything up to
      the badge fits the first 844 px screen at 390 px wide. */
@@ -765,7 +765,7 @@ const more = moreObjects();
   .examples button:focus-visible,
   .examples button[aria-pressed="true"] {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .describe .gen-objects { margin-top: .45rem; }
   .describe .gen-objects .examples { margin-top: 0; }
@@ -1028,7 +1028,7 @@ const more = moreObjects();
     padding: .3rem .85rem;
     border: 2px solid var(--accent);
     border-radius: 4px;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 700;
     font-size: 1.15rem;
     font-variant-numeric: tabular-nums;
@@ -1393,7 +1393,7 @@ const more = moreObjects();
   box-shadow: 0 6px 18px rgba(0, 0, 0, .06);
 }
 @media (min-width: 980px) {
-  #modal-app.plugin { --ctl-h: 2.5rem; }
+  #modal-app.plugin { --ctl-h: 2rem; }
 }
 @media (min-width: 980px) and (pointer: coarse) {
   #modal-app.plugin { --ctl-h: 2.75rem; }
@@ -1433,7 +1433,7 @@ const more = moreObjects();
   cursor: pointer;
   transition: border-color .12s, background-color .12s, color .12s, transform .05s;
 }
-#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+#modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):hover:not(:disabled) { border-color: var(--accent); color: var(--accent-ink); }
 #modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):active:not(:disabled) { transform: translateY(1px); }
 #modal-app.plugin :is(button, select, input, textarea, summary, .dial):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button):disabled { opacity: .4; cursor: not-allowed; }
@@ -1442,7 +1442,7 @@ const more = moreObjects();
 #modal-app.plugin :is(button.btn, .examples button, #tool-generator .starter-chips button)[aria-pressed="true"] { background: color-mix(in srgb, var(--fg) 10%, var(--card)); border-color: var(--fg); color: var(--fg); font-weight: 650; }
 /* The preset-bar Randomize is a secondary action. Export is the one solid button in the designer. */
 #modal-app#modal-app.plugin .plug-bar button.btn.solid { background: var(--bg); border-color: var(--ctl-line); color: var(--fg); }
-#modal-app#modal-app.plugin .plug-bar button.btn.solid:hover:not(:disabled) { background: var(--bg); border-color: var(--accent); color: var(--accent); }
+#modal-app#modal-app.plugin .plug-bar button.btn.solid:hover:not(:disabled) { background: var(--bg); border-color: var(--accent); color: var(--accent-ink); }
 #modal-app.plugin :is(select, input[type="text"], input[type="number"], textarea) {
   box-sizing: border-box;
   min-height: var(--ctl-h);
@@ -1486,7 +1486,7 @@ const more = moreObjects();
 }
 #modal-app#modal-app.plugin .plug-preset button.btn:first-child { border-right: 1px solid var(--line); }
 #modal-app#modal-app.plugin .plug-preset button.btn:last-child { border-left: 1px solid var(--line); }
-#modal-app#modal-app.plugin .plug-preset button.btn:hover:not(:disabled) { background: var(--bg); color: var(--accent); }
+#modal-app#modal-app.plugin .plug-preset button.btn:hover:not(:disabled) { background: var(--bg); color: var(--accent-ink); }
 #modal-app .plug-name {
   flex: 1;
   min-width: 0;
@@ -1666,7 +1666,7 @@ const more = moreObjects();
 #modal-app.plugin .lock[aria-pressed="true"] .lock-body { fill: currentColor; }
 #modal-app.plugin .knob.has-dial > .lock:hover { color: var(--fg); }
 #modal-app.plugin .knob.has-dial > .lock[aria-pressed="true"],
-#modal-app.plugin .knob.has-dial > .lock[aria-pressed="true"]:hover { color: var(--accent); background: transparent; border-color: transparent; }
+#modal-app.plugin .knob.has-dial > .lock[aria-pressed="true"]:hover { color: var(--accent-ink); background: transparent; border-color: transparent; }
 /* A touch screen needs a bigger target than the icon. Grow it down and
    sideways only: the lock is positioned, so a target that crosses the row gap
    sits on top of the dial and steals the drag. */
@@ -1709,7 +1709,7 @@ const more = moreObjects();
 /* Generator: Export profile is the one solid action, as Export is in the designer.
    Describe and Open in designer become plain buttons. Markup keeps its classes. */
 #modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]) { background: var(--bg); border-color: var(--ctl-line); color: var(--fg); }
-#modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]):hover:not(:disabled) { background: var(--bg); border-color: var(--accent); color: var(--accent); }
+#modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]):hover:not(:disabled) { background: var(--bg); border-color: var(--accent); color: var(--accent-ink); }
 #modal-app#modal-app.plugin #tool-generator [data-gen-export] { background: var(--accent); border-color: var(--accent); color: #fff; }
 #modal-app#modal-app.plugin #tool-generator [data-gen-export]:hover:not(:disabled) { background: var(--accent-hover, var(--accent)); border-color: var(--accent-hover, var(--accent)); color: #fff; }
 
@@ -1974,7 +1974,7 @@ const more = moreObjects();
 }
 @media (max-width: 720px) {
   #modal-app .plug-head { padding: 0 .6rem; }
-  #modal-app .plug-bar { flex-wrap: nowrap; overflow-x: auto; gap: .3rem; padding: .35rem .6rem; }
+  #modal-app .plug-bar { flex-wrap: wrap; overflow-x: visible; gap: .3rem; padding: .35rem .6rem; }
   #modal-app .plug-preset { flex: 0 0 13.5rem; }
   #modal-app .plug-sep { display: none; }
   #modal-app#modal-app.plugin .plug-bar button.btn { padding: 0 .6rem; flex: 0 0 auto; }

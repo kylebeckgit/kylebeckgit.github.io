@@ -560,7 +560,7 @@ export function buildSfzText(instrumentName, zones) {
   if (!zones?.length) throw new Error('No multisample zones to serialize.');
   const name = cleanTomlString(instrumentName, 'Forged Instrument');
   const lines = [
-    `// ${name} — generated on kyle-beck.com Sample Forge`,
+    `// ${name}. Generated on kyle-beck.com Sample Forge`,
     '<global>',
     'ampeg_attack=0.005',
     'ampeg_release=0.45',

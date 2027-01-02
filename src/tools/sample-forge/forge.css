@@ -37,7 +37,7 @@
 
 #forge-app button.btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 #forge-app button.btn.solid {
@@ -205,7 +205,7 @@
 }
 
 .fg-pad-toggle:hover {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 .fg-actions {
@@ -261,7 +261,7 @@
 }
 
 .fg-zone-play:hover {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 .fg-zone-sub {
@@ -280,7 +280,7 @@
 }
 
 .fg-zone-del:hover {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 /* Playable multisample preview keyboard */
@@ -359,7 +359,7 @@
   border-radius: 4px;
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--mono, monospace);
+  font-family: var(--body);
   font-size: .8rem;
   line-height: 1.45;
 }

@@ -53,7 +53,7 @@ async function copyText(text, statusEl, okMessage) {
       return true;
     }
   } catch { /* fallback below */ }
-  if (statusEl) statusEl.textContent = 'Clipboard blocked — select and copy from the output box below.';
+  if (statusEl) statusEl.textContent = 'Clipboard blocked. Select and copy from the output box below.';
   return false;
 }
 
@@ -735,7 +735,7 @@ export function mountSplineStudio(app) {
       syncModeVisibility();
       syncAllMsegInputs();
       recomputeMseg();
-      if (msegStatus) msegStatus.textContent = `Loaded "${starter.label}" — click Copy SVG and paste into Zebra 3's MSEG.`;
+      if (msegStatus) msegStatus.textContent = `Loaded "${starter.label}". Click Copy SVG and paste into Zebra 3's MSEG.`;
       startMsegAudition();
     });
   });
@@ -1283,7 +1283,7 @@ export function mountSplineStudio(app) {
     });
     const filename = `${slug(name, 'bitwig-curve')}.bwcurve`;
     downloadBlob(filename, new Blob([bytes], { type: 'application/octet-stream' }));
-    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} (${category}) — drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
+    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} (${category}). Drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
   });
 
 

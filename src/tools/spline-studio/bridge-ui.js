@@ -48,7 +48,7 @@ async function copyText(text, statusEl, okMessage) {
       return true;
     }
   } catch { /* fallback below */ }
-  if (statusEl) statusEl.textContent = 'Clipboard blocked — select and copy from the Fine-tune & inspect code box below.';
+  if (statusEl) statusEl.textContent = 'Clipboard blocked. Select and copy from the Fine-tune & inspect code box below.';
   return false;
 }
 
@@ -635,7 +635,7 @@ export function mountWavetableBridge(app) {
 
     ctx.fillStyle = fg;
     ctx.globalAlpha = 0.65;
-    ctx.font = '12px sans-serif';
+    ctx.font = '13px Figtree, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(`Frame ${active + 1} / ${total}`, width - 14, 18);
     ctx.globalAlpha = 1;
@@ -778,7 +778,7 @@ export function mountWavetableBridge(app) {
   function loadTextInput(rawText, label = 'Pasted input') {
     const text = String(rawText || '').trim();
     if (!text) {
-      if (wtStatus) wtStatus.textContent = 'Nothing to load — paste a Zebra 3 curve or Hive 2 .uhm script.';
+      if (wtStatus) wtStatus.textContent = 'Nothing to load. Paste a Zebra 3 curve or Hive 2 .uhm script.';
       return false;
     }
     if (looksLikeZebraCurveFile(text)) {
@@ -1417,7 +1417,7 @@ export function mountWavetableBridge(app) {
           adoptLoaded({ rawFrames: out.frames, name: slice.title || 'AI Wavetable', kind: 'Audio resynthesis' });
           recomputeWavetable();
           if (wtStatus) {
-            wtStatus.textContent = `Resynthesized "${wtState.sourceName}" into 64 frames — scrub the waterfall or export for Tonverk, Bitwig, Hive 2, and Zebra 3.`;
+            wtStatus.textContent = `Resynthesized "${wtState.sourceName}" into 64 frames. Scrub the waterfall or export for Tonverk, Bitwig, Hive 2, and Zebra 3.`;
           }
         } catch (err) {
           if (wtStatus) wtStatus.textContent = err?.message || 'Could not resynthesize wavetable from audio.';

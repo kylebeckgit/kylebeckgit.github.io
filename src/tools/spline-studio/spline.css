@@ -923,6 +923,18 @@
   gap: 8px;
   flex: 1 1 16rem;
 }
+#spline-app.sp-studio .sp-export-meta .sp-badge {
+  flex: 1 1 100%;
+}
+@media (min-width: 920px) and (max-width: 1180px) {
+  #spline-app.sp-studio .sp-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  #spline-app.sp-studio .sp-modes { flex-wrap: wrap; }
+  #spline-app.sp-studio .sp-toolbar-history { margin-left: 0; }
+}
 #spline-app.sp-studio .sp-field output {
   color: var(--fg);
   font-weight: 600;
@@ -939,4 +951,13 @@
 
 @media (max-width: 640px) {
   #spline-app.sp-studio .sp-btn-sm { min-height: 44px; }
+  #spline-app.sp-studio .sp-check:has([data-mseg-handles]) {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 4px;
+  }
+  #spline-app.sp-studio .sp-check:has([data-mseg-handles]) input {
+    width: 20px;
+    height: 20px;
+  }
 }

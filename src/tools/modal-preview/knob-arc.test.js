@@ -48,7 +48,7 @@ test('lock buttons are small icon buttons with the same label and pressed state'
     assert.equal(/>\s*Lock\s*</.test(html), false, 'no text label inside the button');
   }
   assert.equal(locks.filter((h) => h.includes('aria-pressed="true"')).length, 1, 'only Tune starts locked');
-  assert.match(PAGE, /\.lock\[aria-pressed="true"\]:hover \{ color: var\(--accent\)/);
+  assert.match(PAGE, /\.lock\[aria-pressed="true"\]:hover \{ color: var\(--accent-ink\)/);
   assert.match(PAGE, /pointer: coarse\) \{ #modal-app\.plugin \.knob\.has-dial > \.lock::after \{[^}]*top: 0;/);
   assert.equal(PAGE.includes('inset: -.7rem'), false, 'the coarse lock target must not cover the dial');
 });

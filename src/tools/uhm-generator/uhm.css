@@ -29,12 +29,12 @@
 #uhm-app .uhm-member-pill[hidden] { display: none; }
 #uhm-app .uhm-head-link {
   border: 0; background: transparent; padding: .2rem 0;
-  color: var(--accent); font-family: var(--body); font-size: .88rem; font-weight: 600;
+  color: var(--accent-ink, var(--accent)); font-family: var(--body); font-size: .88rem; font-weight: 600;
   cursor: pointer;
 }
 #uhm-app .uhm-head-link:hover { text-decoration: underline; }
 #uhm-app .uhm-status { margin-left: auto; color: var(--muted); font-size: .82rem; }
-#uhm-app .uhm-status a { color: var(--accent); font-weight: 600; }
+#uhm-app .uhm-status a { color: var(--accent-ink, var(--accent)); font-weight: 600; }
 
 /* Draw & Paint (Multi-keyframe Waveform / Harmonics / Phase), Image -> Wavetable & Modifier Rack */
 #uhm-app .uhm-kf-bar,
@@ -149,7 +149,7 @@
   font-family: var(--body); font-size: .88rem; font-weight: 550; line-height: 1.1; cursor: pointer;
 }
 #uhm-app button.btn:disabled { opacity: .45; cursor: not-allowed; }
-#uhm-app button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+#uhm-app button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-ink, var(--accent)); }
 #uhm-app button.btn:active:not(:disabled) { transform: translateY(1px); }
 #uhm-app button.btn[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 650; }
 #uhm-app button.btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--fg); border-color: var(--fg); color: var(--bg); }

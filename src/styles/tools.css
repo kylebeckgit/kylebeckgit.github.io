@@ -24,7 +24,7 @@ body.tool-page {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) body.tool-page {
+  :root:not([data-theme="light"]):not([data-force-light]) body.tool-page {
     --tool-page: #161513;
     --tool-panel: #1f1d1a;
     --tool-inset: #1a1916;
@@ -38,7 +38,7 @@ body.tool-page {
     --tool-selected-fg: #1a1916;
   }
 }
-:root[data-theme="dark"] body.tool-page {
+:root[data-theme="dark"]:not([data-force-light]) body.tool-page {
   --tool-page: #161513;
   --tool-panel: #1f1d1a;
   --tool-inset: #1a1916;
@@ -359,4 +359,111 @@ body.tool-page .eyebrow a { color: var(--tool-muted); }
   .tool-export { flex-direction: column; align-items: stretch; }
   .tool-export-actions { flex-direction: column; }
   .tool-export-actions > :is(button, .btn, .sp-btn) { width: 100%; }
+}
+
+body.tool-page code {
+  font-family: var(--body);
+  font-size: inherit;
+}
+
+/* Beat tool-local ID rules so the four button levels stay consistent. */
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.btn,
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.sp-btn,
+html body.tool-page #modal-app#modal-app.plugin button.btn,
+html body.tool-page #modal-app#modal-app.plugin .examples button,
+html body.tool-page #modal-app#modal-app.plugin .starter-chips button {
+  min-height: var(--tool-btn-h);
+  border: 1px solid var(--tool-border);
+  border-radius: var(--tool-radius);
+  background: var(--tool-panel);
+  color: var(--tool-ink);
+  font-family: var(--body);
+  font-size: 15px;
+  font-weight: 550;
+}
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.btn:hover:not(:disabled),
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.sp-btn:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin button.btn:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin .examples button:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin .starter-chips button:hover:not(:disabled) {
+  border-color: var(--tool-ink);
+  color: var(--tool-ink);
+  background: var(--tool-panel);
+}
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.btn.solid,
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.sp-btn.solid,
+html body.tool-page #modal-app#modal-app.plugin button.btn.solid,
+html body.tool-page #modal-app#modal-app.plugin #tool-generator [data-gen-export] {
+  background: var(--tool-accent);
+  border-color: var(--tool-accent);
+  color: #fff;
+}
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.btn.solid:hover:not(:disabled),
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button.sp-btn.solid:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin button.btn.solid:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin #tool-generator [data-gen-export]:hover:not(:disabled) {
+  background: var(--tool-accent-hover);
+  border-color: var(--tool-accent-hover);
+  color: #fff;
+}
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button:is(.btn, .sp-btn)[aria-pressed="true"],
+html body.tool-page #modal-app#modal-app.plugin button.btn[aria-pressed="true"],
+html body.tool-page #modal-app#modal-app.plugin .examples button[aria-pressed="true"],
+html body.tool-page #modal-app#modal-app.plugin .starter-chips button[aria-pressed="true"] {
+  background: var(--tool-selected-bg);
+  border-color: var(--tool-selected-bg);
+  color: var(--tool-selected-fg);
+}
+html body.tool-page :is(#forge-app, #uhm-app, #spline-app) button:is(.btn, .sp-btn)[aria-pressed="true"]:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin button.btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--tool-selected-bg);
+  border-color: var(--tool-selected-bg);
+  color: var(--tool-selected-fg);
+}
+
+/* Intentional exceptions: preset-bar Randomize, Describe, Open in designer, and play actions stay secondary. */
+html body.tool-page #modal-app#modal-app.plugin .plug-bar button.btn.solid,
+html body.tool-page #modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]),
+html body.tool-page button.sp-btn.solid[data-mseg-play],
+html body.tool-page button.sp-btn.solid[data-wt-play-sweep],
+html body.tool-page button.btn.solid[data-fg-audition],
+html body.tool-page button.btn.solid[data-plug-random],
+html body.tool-page button.btn.solid[data-asrc-resynth] {
+  background: var(--tool-panel);
+  border-color: var(--tool-border);
+  color: var(--tool-ink);
+}
+html body.tool-page #modal-app#modal-app.plugin .plug-bar button.btn.solid:hover:not(:disabled),
+html body.tool-page #modal-app#modal-app.plugin #tool-generator :is([data-ask-btn], [data-open-designer]):hover:not(:disabled),
+html body.tool-page button.sp-btn.solid[data-mseg-play]:hover:not(:disabled),
+html body.tool-page button.sp-btn.solid[data-wt-play-sweep]:hover:not(:disabled),
+html body.tool-page button.btn.solid[data-fg-audition]:hover:not(:disabled),
+html body.tool-page button.btn.solid[data-plug-random]:hover:not(:disabled),
+html body.tool-page button.btn.solid[data-asrc-resynth]:hover:not(:disabled) {
+  background: var(--tool-panel);
+  border-color: var(--tool-ink);
+  color: var(--tool-ink);
+}
+
+html body.tool-page #uhm-app .uhm-head-link,
+html body.tool-page #uhm-app .uhm-status a {
+  color: var(--tool-accent-ink);
+}
+
+/* Modal desktop stays at the previous 2rem control height so the keyboard does not cover actions. */
+@media (min-width: 980px) and (pointer: fine) {
+  html body.tool-page #modal-app#modal-app.plugin :is(button.btn, .examples button, .starter-chips button, select, input[type="text"], input[type="number"]) {
+    min-height: 2rem;
+  }
+  html body.tool-page #modal-app#modal-app.plugin select {
+    min-height: 2rem !important;
+  }
+}
+
+@media (max-width: 640px) {
+  #forge-app .fg-pad-play,
+  #forge-app .fg-pad-toggle {
+    min-height: 44px !important;
+    min-width: 44px;
+  }
 }

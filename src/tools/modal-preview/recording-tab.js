@@ -154,7 +154,7 @@ export function mountRecordingTab(root, { openInDesigner } = {}) {
     if (!state.partials.length) {
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = getComputedStyle(canvas).getPropertyValue('--muted') || '#6a655c';
-      ctx.font = '14px sans-serif';
+      ctx.font = '14px Figtree, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('Drop an audio file or tap Record to extract partials', width / 2, height / 2);
       return;

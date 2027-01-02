@@ -208,7 +208,7 @@ export function mountAudioSourcePanel(root, options = {}) {
     thumb.src = `data:${state.refImageMimeType || 'image/jpeg'};base64,${state.refImageBase64}`;
     const label = document.createElement('span');
     label.className = 'asrc-tray-text';
-    label.textContent = `Image attached: ${state.refImageTitle || 'Reference photo'} — click Generate AI audio to translate it into sound.`;
+    label.textContent = `Image attached: ${state.refImageTitle || 'Reference photo'}. Click Generate AI audio to translate it into sound.`;
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'asrc-chip';
@@ -969,7 +969,7 @@ export function mountAudioSourcePanel(root, options = {}) {
       const left = typeof result.remaining === 'number' ? ` (${result.remaining} AI audio generations left today)` : '';
       const rawLabel = stem ? `${state.title} (${stem})` : (clean.split(/[,.]/)[0].trim() || 'AI audio');
       const shortTitle = rawLabel.slice(0, 44);
-      setStatus(`AI audio ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track — saved to Source Tray for all tools.`);
+      setStatus(`AI audio ready${left}. Scrub anywhere across the ${mono.samples.length / mono.sampleRate | 0}s track. Saved to Source Tray for all tools.`);
       if (previousInteractionId && refineInput) refineInput.value = '';
       if (referenceAudioBase64 && reimagineInput) reimagineInput.value = '';
       loadDecodedAudio({
