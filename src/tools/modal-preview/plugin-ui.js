@@ -404,7 +404,6 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
       const range = app.querySelector('[data-plug-foot] [data-keys-range]');
       if (range && phone) range.textContent = rangeLabel(STRIP_LOW, high, octave);
     };
-    paintStrip(keyboardOctave.octave);
     window.matchMedia('(max-width: 720px)').addEventListener('change', () => paintStrip(keyboardOctave.octave));
     const octaveBox = app.querySelector('[data-plug-foot] [data-keys-octave]');
     if (octaveBox) mountOctaveControls(octaveBox, STRIP_LOW, STRIP_HIGH);

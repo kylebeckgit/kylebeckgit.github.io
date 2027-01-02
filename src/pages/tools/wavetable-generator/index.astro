@@ -34,7 +34,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
       </div>
       <label class="uhm-mode-select">
         <span class="visually-hidden">Generator mode</span>
-        <select data-mode-select aria-label="Generator mode">
+        <select data-mode-select>
           {MODES.map((m) => (
             <option value={m.id} selected={m.id === DEFAULTS.mode}>{m.name}</option>
           ))}

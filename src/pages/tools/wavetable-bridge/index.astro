@@ -15,7 +15,10 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
   <h1>Wavetable Bridge</h1>
   <p class="lede tool-lede">
     <span>Drop any wavetable from Zebra 3, Tonverk, Bitwig, or Hive 2. Preview and scrub live, clean up phase or loop points, and export the exact native spec each synth expects.</span>
-    <button type="button" class="tool-related" data-wt-send-gen>Play and sculpt in Generator</button>
+    <span class="tool-lede-links">
+      <a class="tool-related" href="/tools/zebra-spline-studio/">Need MSEGs? Open Spline &amp; Curve Studio</a>
+      <button type="button" class="tool-related" data-wt-send-gen>Play and sculpt in Generator</button>
+    </span>
   </p>
 
   <div id="spline-app" class="sp-bridge" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>

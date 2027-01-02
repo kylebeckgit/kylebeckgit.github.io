@@ -90,7 +90,13 @@ body.tool-page .tool-lede {
   justify-content: space-between;
   gap: 8px 16px;
 }
-body.tool-page .tool-lede > span { flex: 1 1 28rem; min-width: 0; }
+body.tool-page .tool-lede > span:first-child { flex: 1 1 28rem; min-width: 0; }
+body.tool-page .tool-lede-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
 body.tool-page .tool-related,
 body.tool-page a.tool-related {
   color: var(--tool-ink);
@@ -453,7 +459,6 @@ html body.tool-page button.btn.solid[data-asrc-resynth]:hover:not(:disabled) {
   color: var(--tool-ink);
 }
 
-html body.tool-page #uhm-app .uhm-head-link,
 html body.tool-page #uhm-app .uhm-status a {
   color: var(--tool-accent-ink);
 }

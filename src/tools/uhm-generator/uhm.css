@@ -17,7 +17,6 @@
   padding: .35rem .9rem; min-height: 2.75rem;
   border-bottom: 1px solid var(--line); background: var(--bg);
 }
-#uhm-app .uhm-head-title { font-weight: 650; font-size: .95rem; }
 #uhm-app .uhm-member-pill {
   display: inline-flex; align-items: center;
   padding: .12rem .5rem; border-radius: 3px;
@@ -27,12 +26,6 @@
   border: 1px solid var(--line);
 }
 #uhm-app .uhm-member-pill[hidden] { display: none; }
-#uhm-app .uhm-head-link {
-  border: 0; background: transparent; padding: .2rem 0;
-  color: var(--accent-ink, var(--accent)); font-family: var(--body); font-size: .88rem; font-weight: 600;
-  cursor: pointer;
-}
-#uhm-app .uhm-head-link:hover { text-decoration: underline; }
 #uhm-app .uhm-status { margin-left: auto; color: var(--muted); font-size: .82rem; }
 #uhm-app .uhm-status a { color: var(--accent-ink, var(--accent)); font-weight: 600; }
 
