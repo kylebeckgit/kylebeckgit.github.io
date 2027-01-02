@@ -1,0 +1,321 @@
+/* Shared shell for the six kyle-beck.com tools. Figtree, 3px controls, terracotta accent. */
+
+body.tool-page {
+  --tool-page: #f2ede3;
+  --tool-panel: #fbf8f2;
+  --tool-inset: #f7f3ea;
+  --tool-ink: #1a1916;
+  --tool-muted: #5c574f;
+  --tool-line: #d8d0c1;
+  --tool-border: #b9b09f;
+  --tool-accent: #c13816;
+  --tool-accent-hover: #a12d10;
+  --tool-accent-ink: #c13816;
+  --tool-slider: #c13816;
+  --tool-selected-bg: #1a1916;
+  --tool-selected-fg: #f2ede3;
+  --tool-btn-h: 40px;
+  --tool-radius: 3px;
+  --tool-panel-radius: 4px;
+  --muted: var(--tool-muted);
+  --card: var(--tool-panel);
+  --line: var(--tool-line);
+  --accent-ink: var(--tool-accent-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.tool-page {
+    --tool-page: #161513;
+    --tool-panel: #1f1d1a;
+    --tool-inset: #1a1916;
+    --tool-ink: #f2ede3;
+    --tool-muted: #b7b0a4;
+    --tool-line: #3a3630;
+    --tool-border: #5a554c;
+    --tool-accent-ink: #e08a6c;
+    --tool-slider: #e08a6c;
+    --tool-selected-bg: #f2ede3;
+    --tool-selected-fg: #1a1916;
+  }
+}
+:root[data-theme="dark"] body.tool-page {
+  --tool-page: #161513;
+  --tool-panel: #1f1d1a;
+  --tool-inset: #1a1916;
+  --tool-ink: #f2ede3;
+  --tool-muted: #b7b0a4;
+  --tool-line: #3a3630;
+  --tool-border: #5a554c;
+  --tool-accent-ink: #e08a6c;
+  --tool-slider: #e08a6c;
+  --tool-selected-bg: #f2ede3;
+  --tool-selected-fg: #1a1916;
+}
+:root[data-theme="light"] body.tool-page,
+html[data-force-light] body.tool-page {
+  --tool-page: #f2ede3;
+  --tool-panel: #fbf8f2;
+  --tool-inset: #f7f3ea;
+  --tool-ink: #1a1916;
+  --tool-muted: #5c574f;
+  --tool-line: #d8d0c1;
+  --tool-border: #b9b09f;
+  --tool-accent-ink: #c13816;
+  --tool-slider: #c13816;
+  --tool-selected-bg: #1a1916;
+  --tool-selected-fg: #f2ede3;
+}
+
+body.tool-page main { padding-top: 1.5rem; }
+body.tool-page .eyebrow { margin: 0 0 8px; }
+body.tool-page h1 {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: none;
+  margin: 0 0 8px;
+}
+body.tool-page .lede,
+body.tool-page .tool-lede {
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--tool-muted);
+  max-width: none;
+  margin: 0;
+}
+body.tool-page .tool-lede {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+body.tool-page .tool-lede > span { flex: 1 1 28rem; min-width: 0; }
+body.tool-page .tool-related,
+body.tool-page a.tool-related {
+  color: var(--tool-ink);
+  font-size: 15px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+body.tool-page .tool-related:hover { color: var(--tool-accent-ink); }
+
+body.tool-page :is(button, input, select, textarea, summary) {
+  font-family: var(--body);
+  font-stretch: var(--body-stretch);
+}
+
+/* Four button levels */
+body.tool-page :is(.btn, .sp-btn, .tool-btn, .asrc-file-btn, .asrc-chip, .uhm-chip) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--tool-btn-h);
+  padding: 0 12px;
+  border: 1px solid var(--tool-border);
+  border-radius: var(--tool-radius);
+  background: var(--tool-panel);
+  color: var(--tool-ink);
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+body.tool-page :is(.btn, .sp-btn, .tool-btn, .asrc-file-btn, .asrc-chip):hover:not(:disabled) {
+  border-color: var(--tool-ink);
+  color: var(--tool-ink);
+}
+body.tool-page :is(.btn.solid, .sp-btn.solid, .tool-btn-primary, button.btn.solid) {
+  background: var(--tool-accent);
+  border-color: var(--tool-accent);
+  color: #fff;
+}
+body.tool-page :is(.btn.solid, .sp-btn.solid, .tool-btn-primary, button.btn.solid):hover:not(:disabled) {
+  background: var(--tool-accent-hover);
+  border-color: var(--tool-accent-hover);
+  color: #fff;
+}
+body.tool-page :is(.btn, .sp-btn, .tool-btn)[aria-pressed="true"],
+body.tool-page .sp-modes .sp-btn[aria-pressed="true"] {
+  background: var(--tool-selected-bg);
+  border-color: var(--tool-selected-bg);
+  color: var(--tool-selected-fg);
+}
+body.tool-page :is(.btn, .sp-btn, .tool-btn)[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--tool-selected-bg);
+  border-color: var(--tool-selected-bg);
+  color: var(--tool-selected-fg);
+}
+body.tool-page :is(.btn, .sp-btn, .tool-btn):disabled {
+  opacity: .5;
+  cursor: default;
+}
+body.tool-page .zebra-theme .btn:not(.ghost):not(.light) {
+  background: var(--tool-accent);
+  border-color: var(--tool-accent);
+  color: #fff;
+}
+body.tool-page .zebra-theme .btn.ghost,
+body.tool-page .zebra-theme .btn.light {
+  background: var(--tool-panel);
+  border: 1px solid var(--tool-border);
+  color: var(--tool-ink);
+}
+body.tool-page .tool-btn-tertiary,
+body.tool-page button.tool-btn-tertiary {
+  min-height: var(--tool-btn-h);
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--tool-ink);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+body.tool-page .tool-btn-tertiary:hover:not(:disabled) {
+  color: var(--tool-accent-ink);
+  background: transparent;
+}
+
+/* Play and audition stay secondary even when markup still says solid. */
+body.tool-page button.sp-btn.solid[data-mseg-play],
+body.tool-page button.sp-btn.solid[data-wt-play-sweep],
+body.tool-page button.btn.solid[data-fg-audition],
+body.tool-page button.btn.solid[data-plug-random],
+body.tool-page button.btn.solid[data-asrc-resynth] {
+  background: var(--tool-panel);
+  border-color: var(--tool-border);
+  color: var(--tool-ink);
+}
+body.tool-page button.sp-btn.solid[data-mseg-play]:hover:not(:disabled),
+body.tool-page button.sp-btn.solid[data-wt-play-sweep]:hover:not(:disabled),
+body.tool-page button.btn.solid[data-fg-audition]:hover:not(:disabled),
+body.tool-page button.btn.solid[data-plug-random]:hover:not(:disabled),
+body.tool-page button.btn.solid[data-asrc-resynth]:hover:not(:disabled) {
+  background: var(--tool-panel);
+  border-color: var(--tool-ink);
+  color: var(--tool-ink);
+}
+
+body.tool-page :is(input[type="text"], input[type="number"], input[type="search"], select, textarea) {
+  border-radius: var(--tool-radius);
+  border-color: var(--tool-border);
+  min-height: var(--tool-btn-h);
+  font-size: 15px;
+}
+
+/* Terracotta range sliders. Native inputs stay keyboard-accessible. */
+body.tool-page input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--tool-slider);
+  cursor: pointer;
+}
+body.tool-page input[type="range"]:focus-visible {
+  outline: 2px solid var(--tool-ink);
+  outline-offset: 3px;
+}
+body.tool-page input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--tool-slider) 0%,
+    var(--tool-slider) var(--range-progress, 0%),
+    var(--tool-line) var(--range-progress, 0%),
+    var(--tool-line) 100%
+  );
+}
+body.tool-page input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--tool-slider);
+  border: 2px solid var(--tool-panel);
+  box-sizing: border-box;
+}
+body.tool-page input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tool-line);
+}
+body.tool-page input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tool-slider);
+}
+body.tool-page input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tool-slider);
+  border: 2px solid var(--tool-panel);
+  box-sizing: border-box;
+}
+
+body.tool-page .asrc-badge,
+body.tool-page .uhm-ai-tag,
+body.tool-page .uhm-member-pill,
+body.tool-page .sp-badge {
+  background: var(--tool-inset);
+  color: var(--tool-ink);
+  border: 1px solid var(--tool-line);
+  border-radius: var(--tool-radius);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.tool-page main a:not(.btn):not(.sp-btn):not(.tool-related):not(.eyebrow a) {
+  color: var(--tool-accent-ink);
+}
+body.tool-page .eyebrow a { color: var(--tool-muted); }
+
+@media (max-width: 640px) {
+  body.tool-page { --tool-btn-h: 44px; }
+  body.tool-page h1 { font-size: 28px; }
+  body.tool-page .lede,
+  body.tool-page .tool-lede { font-size: 16px; }
+  body.tool-page :is(.btn, .sp-btn, .tool-btn, .asrc-file-btn, .asrc-chip, .tool-btn-tertiary) {
+    min-height: 44px;
+  }
+}
+
+/* Shared export band, used fully on Spline in this preview. */
+.tool-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tool-line, var(--line));
+}
+.tool-export-label {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.tool-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .tool-export { flex-direction: column; align-items: stretch; }
+  .tool-export-actions { flex-direction: column; }
+  .tool-export-actions > :is(button, .btn, .sp-btn) { width: 100%; }
+}

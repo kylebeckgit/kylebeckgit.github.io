@@ -1,6 +1,6 @@
 /* Tonverk Sample-Chain & Multisample Forger — matches kyle-beck.com editorial front-panel styling */
 #forge-app {
-  --ctl-h: 2.35rem;
+  --ctl-h: 2.5rem;
   --ctl-line: color-mix(in srgb, var(--fg) 30%, var(--line));
   margin-top: 1.35rem;
   border: 1px solid var(--ctl-line);
@@ -8,6 +8,9 @@
   background: var(--card);
   overflow: hidden;
   font-family: var(--body);
+}
+@media (max-width: 640px) {
+  #forge-app { --ctl-h: 2.75rem; }
 }
 
 #forge-app [hidden] {

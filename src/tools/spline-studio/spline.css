@@ -2,9 +2,13 @@
 #spline-app {
   margin-top: 1.5rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--card);
   overflow: hidden;
+}
+
+#spline-app section {
+  margin-top: 0;
 }
 
 #spline-app button,
@@ -51,7 +55,7 @@
   align-items: center;
   font-size: .92rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   text-decoration: none;
   padding: .2rem 0;
 }
@@ -109,7 +113,7 @@
 
 .sp-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 .sp-btn.solid {
@@ -155,7 +159,7 @@
 }
 
 .sp-modes .sp-btn {
-  border-radius: 999px;
+  border-radius: 3px;
 }
 
 .sp-note {
@@ -205,7 +209,7 @@
 
 .sp-controls {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: .75rem .9rem;
   align-items: end;
 }
@@ -253,7 +257,7 @@
   width: 100%;
   min-height: 7.5rem;
   resize: vertical;
-  font-family: var(--mono, monospace);
+  font-family: var(--body);
   font-size: .84rem;
   line-height: 1.45;
   box-sizing: border-box;
@@ -279,7 +283,7 @@
   align-items: center;
   padding: .2rem .55rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--bg);
   font-size: .85rem;
   color: var(--fg);
@@ -303,6 +307,11 @@
   gap: .4rem;
   font-size: .9rem;
   color: var(--muted);
+}
+
+.sp-check[hidden],
+[data-only-mode][hidden] {
+  display: none !important;
 }
 
 .sp-bridge-panes {
@@ -623,7 +632,7 @@
 }
 #spline-app .sp-audio-source button.btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 #spline-app .sp-audio-source button.btn.solid {
   background: var(--accent);
@@ -639,7 +648,7 @@
   cursor: not-allowed;
 }
 #spline-app .sp-head-meta a {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-weight: 600;
 }
 
@@ -709,9 +718,9 @@
 }
 
 .sp-btn-sm {
-  min-height: 1.95rem;
+  min-height: 36px;
   padding: .2rem .55rem;
-  font-size: .82rem;
+  font-size: 15px;
 }
 
 .sp-step-bars {
@@ -846,4 +855,88 @@
     white-space: normal;
     text-align: center;
   }
+}
+
+/* Shared-shell layout for Spline & Curve Studio */
+#spline-app.sp-studio {
+  margin-top: 16px;
+  border-radius: 4px;
+  background: var(--tool-panel, var(--card));
+}
+#spline-app.sp-studio .sp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+#spline-app.sp-studio .sp-modes {
+  margin: 0;
+  gap: 8px;
+}
+#spline-app.sp-studio .sp-mode-select { display: none; min-width: min(100%, 16rem); }
+#spline-app.sp-studio .sp-mode-select select { width: 100%; }
+#spline-app.sp-studio .sp-toolbar-history {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+#spline-app.sp-studio .sp-body { padding: 16px; }
+#spline-app.sp-studio .sp-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+}
+@media (min-width: 920px) {
+  #spline-app.sp-studio .sp-grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 0.9fr);
+    align-items: start;
+  }
+}
+#spline-app.sp-studio .sp-canvas {
+  background: var(--tool-inset, var(--bg));
+  border-radius: 4px;
+}
+#spline-app.sp-studio .sp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#spline-app.sp-studio .sp-side-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+#spline-app.sp-studio .sp-starters { margin-top: 4px; }
+#spline-app.sp-studio .sp-export-row {
+  align-items: center;
+}
+#spline-app.sp-studio .sp-export-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 16rem;
+}
+#spline-app.sp-studio .sp-field output {
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#spline-app.sp-studio .sp-check input[type="range"] { width: 8rem; }
+
+@media (max-width: 919px) {
+  #spline-app.sp-studio .sp-modes { display: none; }
+  #spline-app.sp-studio .sp-mode-select { display: block; flex: 1 1 12rem; }
+  #spline-app.sp-studio .sp-body { padding: 12px; }
+  #spline-app.sp-studio .sp-toolbar { padding: 12px; }
+}
+
+@media (max-width: 640px) {
+  #spline-app.sp-studio .sp-btn-sm { min-height: 44px; }
 }

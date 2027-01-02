@@ -73,7 +73,7 @@ test('no banned fonts or monospace were added to the panel', () => {
 
 test('the generator has one solid action, Export profile, and Describe and Open in designer are plain', () => {
   assert.match(PAGE, /#tool-generator :is\(\[data-ask-btn\], \[data-open-designer\]\) \{ background: var\(--bg\)/);
-  assert.match(PAGE, /#tool-generator \[data-gen-export\] \{ background: var\(--fg\)/);
+  assert.match(PAGE, /#tool-generator \[data-gen-export\] \{ background: var\(--accent\)/);
   const gen = PAGE.slice(PAGE.indexOf('id="tool-generator"'));
   assert.match(gen, /<button type="button" class="btn" data-gen-export/);
   assert.match(gen, /data-gen-decay-badge/);

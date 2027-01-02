@@ -1,6 +1,7 @@
 ---
 import '../styles/fonts.css';
 import '../styles/global.css';
+import '../styles/tools.css';
 import copy from '../data/copy.json';
 import { aboutInNav } from '../lib/copy.js';
 // Font pairing switch: PUBLIC_FONT=specsheet|linernotes|frontpanel at build/dev time
@@ -32,6 +33,15 @@ const resolvedOgAlt = ogImageAlt || (!ogImageProp && ogByPath[path] && title ? `
 // Only the Chordspeak page leads with its cover. Home and /packs/ now lead with other art.
 const lcpPreload = path === '/packs/chordspeak-tonverk/' ? '/packs/chordspeak-tonverk/cover-1056.webp' : null;
 const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
+const toolPaths = new Set([
+  '/tools/modal-resonator-suite/',
+  '/tools/wavetable-generator/',
+  '/tools/wavetable-bridge/',
+  '/tools/zebra-spline-studio/',
+  '/tools/sample-forge/',
+  '/design-zebra-theme/',
+]);
+const isToolPage = toolPaths.has(path);
 ---
 <!doctype html>
 <html lang="en" data-font={font} data-force-light={path === '/design-zebra-theme/' ? '' : undefined}>
@@ -76,7 +86,7 @@ const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
 <script type="application/ld+json" set:html={JSON.stringify({"@context":"https://schema.org","@type":"Person","name":"Kyle Beck","jobTitle":"Musician & Sound Designer","url":"https://kyle-beck.com","sameAs":["https://github.com/kylebeckgit","https://www.youtube.com/@kylebeckx"]})}></script>
 {extraLd.map((node) => <script type="application/ld+json" set:html={JSON.stringify(node)}></script>)}
 </head>
-<body>
+<body class={isToolPage ? 'tool-page' : undefined}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="wrap">
   <a class="brand" href="/">
@@ -144,4 +154,5 @@ const extraLd = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
   else mq.addListener(onScheme);
 })();
 </script>
+{isToolPage && <script>import '../styles/tool-range.js';</script>}
 </body></html>

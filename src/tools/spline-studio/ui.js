@@ -267,6 +267,8 @@ export function mountSplineStudio(app) {
     const info = MSEG_MODES.find((m) => m.id === mode);
     if (msegModeNote && info) msegModeNote.textContent = info.note;
     msegModeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msegMode === mode)));
+    const modeSelect = q('[data-mseg-mode-select]');
+    if (modeSelect && modeSelect.value !== mode) modeSelect.value = mode;
   }
 
   function recomputeMseg() {
@@ -493,7 +495,7 @@ export function mountSplineStudio(app) {
       ctx.lineTo(gx, padT + plotH);
       ctx.stroke();
       ctx.fillStyle = muted;
-      ctx.font = '11px sans-serif';
+      ctx.font = '13px Figtree, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(String(b), gx, height - 7);
     }
@@ -744,6 +746,12 @@ export function mountSplineStudio(app) {
       syncModeVisibility();
       recomputeMseg();
     });
+  });
+
+  q('[data-mseg-mode-select]')?.addEventListener('change', (event) => {
+    msegState.mode = event.target.value;
+    syncModeVisibility();
+    recomputeMseg();
   });
 
   qa('[data-mseg-ctl]').forEach((input) => {
