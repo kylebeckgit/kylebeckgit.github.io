@@ -79,20 +79,21 @@
   background: color-mix(in srgb, var(--bg) 25%, var(--card));
 }
 #uhm-app .uhm-mods-head {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem;
+  display: flex; flex-direction: column; align-items: stretch; gap: .55rem;
   margin-bottom: .7rem;
 }
 #uhm-app .uhm-mods-head .uhm-h { margin: 0; }
+#uhm-app .uhm-mods-head [data-mod-reset] { align-self: start; }
 #uhm-app .uhm-mod-route {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem;
-  margin-left: auto;
+  display: flex; flex-direction: column; align-items: stretch; gap: .45rem;
+  width: 100%; min-width: 0;
 }
 #uhm-app .uhm-mod-route-field {
-  display: inline-flex; align-items: center; gap: .35rem;
-  font-size: .82rem; color: var(--muted); min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem;
+  font-size: .82rem; color: var(--muted); min-width: 0; width: 100%;
 }
-#uhm-app .uhm-mod-route-field select {
-  max-width: 12.5rem; font-size: .82rem; padding: 0 .4rem;
+#uhm-app .uhm-mod-route-field select.uhm-select {
+  width: 100%; max-width: none; min-width: 0;
 }
 #uhm-app .uhm-mods .uhm-knobs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
