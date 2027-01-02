@@ -1,4 +1,5 @@
 /* Tonverk Sample-Chain & Multisample Forger — matches kyle-beck.com editorial front-panel styling */
+#forge-app section { margin-top: 0; }
 #forge-app {
   --ctl-h: 2.5rem;
   --ctl-line: color-mix(in srgb, var(--fg) 30%, var(--line));
@@ -71,11 +72,6 @@
   padding: .65rem 1rem;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
-}
-
-.fg-head-title {
-  font-weight: 650;
-  font-size: .96rem;
 }
 
 .fg-mode-tabs {
@@ -151,6 +147,9 @@
   grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr));
   gap: .45rem;
   margin: .75rem 0;
+}
+@media (max-width: 640px) {
+  .fg-pads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .fg-pad {

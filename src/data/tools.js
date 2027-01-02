@@ -6,7 +6,7 @@ export const tools = [
     badge: 'Zebra 3',
     kind: 'modal',
     publicHome: true,
-    description: 'Build, visualize, and export modal resonator profiles for Zebra 3 — describe a body, shape partials, or analyze a recording.',
+    description: 'Build, visualize, and export modal resonator profiles for Zebra 3. Describe a body, shape partials, or analyze a recording.',
   },
   {
     slug: 'zebra-spline-studio',
@@ -15,7 +15,7 @@ export const tools = [
     badge: 'Zebra 3 · Bitwig',
     kind: 'spline',
     publicHome: true,
-    description: 'Trace audio loops into Zebra 3 MSEGs and Bitwig .bwcurve files — or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot curve sets.',
+    description: 'Trace audio loops into Zebra 3 MSEGs and Bitwig .bwcurve files, or sculpt bouncing ball, Euclidean, polyrhythm, step sequencer, and multi-slot curve sets.',
   },
   {
     slug: 'wavetable-bridge',
@@ -34,7 +34,7 @@ export const tools = [
     badge: 'Hive 2 · Tonverk · Bitwig',
     kind: 'wavetable',
     publicHome: true,
-    description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and modifiers — play live and export .uhm, Tonverk .wav, Bitwig .wt, Serum, Vital, Pigments, and Eurorack.',
+    description: 'Design wavetables with 6 synthesis modes, a 32-partial harmonic painter, AI or audio resynthesis, and modifiers. Play live and export .uhm, Tonverk .wav, Bitwig .wt, Serum, Vital, Pigments, and Eurorack.',
   },
   {
     slug: 'sample-forge',

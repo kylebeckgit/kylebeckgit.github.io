@@ -13,19 +13,15 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
 >
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Wavetable Bridge</h1>
-  <p class="lede">Drop any wavetable from Zebra 3, Tonverk, Bitwig, or Hive 2. Preview and scrub live, clean up phase or loop points, and export the exact native spec each synth expects.</p>
+  <p class="lede tool-lede">
+    <span>Drop any wavetable from Zebra 3, Tonverk, Bitwig, or Hive 2. Preview and scrub live, clean up phase or loop points, and export the exact native spec each synth expects.</span>
+    <span class="tool-lede-links">
+      <a class="tool-related" href="/tools/zebra-spline-studio/">Need MSEGs? Open Spline &amp; Curve Studio</a>
+      <button type="button" class="tool-related" data-wt-send-gen>Play and sculpt in Generator</button>
+    </span>
+  </p>
 
-  <div id="spline-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
-    <div class="sp-head">
-      <div class="sp-head-meta">
-        <span class="sp-head-title">Tonverk · Bitwig · Hive 2 · Zebra 3</span>
-        <span class="sp-note" style="margin:0">Runs locally in this browser. Nothing is uploaded.</span>
-      </div>
-      <div class="sp-head-links">
-        <a class="sp-cross-link" href="/tools/zebra-spline-studio/">MSEG generator →</a>
-        <button type="button" class="sp-cross-link sp-cross-btn" data-wt-send-gen>Play &amp; sculpt in Generator →</button>
-      </div>
-    </div>
+  <div id="spline-app" class="sp-bridge" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
 
     <div class="sp-body">
       <!-- Step 1: Universal Input -->
@@ -157,41 +153,29 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
         <p class="sp-status" data-wt-status role="status" aria-live="polite"></p>
       </div>
 
-      <!-- Step 3: Purpose-Built Export Targets -->
-      <div class="sp-wt-exports">
-        <div class="sp-export-card is-primary">
-          <div class="sp-export-head">
-            <strong>Elektron Tonverk</strong>
-            <span class="sp-badge">64f · 48 kHz .wav</span>
-          </div>
-          <p class="sp-note">Clean 64-frame × 2048 mono 32-bit float WAV tuned for Tonverk’s Wavefinder &amp; Waveswarmer machines (no decimation drift).</p>
-          <div class="sp-row">
-            <button type="button" class="sp-btn solid" data-wt-dl-tonverk>Download Tonverk .wav</button>
-          </div>
+      <div class="tool-export sp-wt-exports">
+        <div class="sp-export-meta">
+          <p class="tool-export-label">Export</p>
+          <label class="sp-check">
+            <span>Target</span>
+            <select data-wt-export-target aria-label="Export target">
+              <option value="tonverk" selected>Elektron Tonverk .wav</option>
+              <option value="bitwig">Bitwig .wt</option>
+              <option value="uhm">Hive 2 .uhm</option>
+            </select>
+          </label>
+          <button type="button" class="sp-btn" data-wt-dl-tonverk>Download Tonverk .wav</button>
+          <button type="button" class="sp-btn" data-wt-dl-bitwig>Download Bitwig .wt</button>
+          <button type="button" class="sp-btn" data-wt-dl-uhm>Download .uhm</button>
+          <button type="button" class="sp-btn" data-wt-copy-uhm>Copy .uhm</button>
         </div>
-
-        <div class="sp-export-card is-primary">
-          <div class="sp-export-head">
-            <strong>Bitwig Studio</strong>
-            <span class="sp-badge" data-wt-bitwig-badge>101f · native .wt</span>
-          </div>
-          <p class="sp-note">Native <code>.wt</code> binary header (2048 samples/frame, float32) so Polymer, Poly Grid &amp; Wavetable LFO never mis-slice frames.</p>
-          <div class="sp-row">
-            <button type="button" class="sp-btn solid" data-wt-dl-bitwig>Download Bitwig .wt</button>
-          </div>
+        <div class="tool-export-actions">
+          <button type="button" class="sp-btn solid" data-wt-export-primary>Download Tonverk .wav</button>
         </div>
-
-        <div class="sp-export-card">
-          <div class="sp-export-head">
-            <strong>u-he Hive 2</strong>
-            <span class="sp-badge" data-wt-uhm-badge>64f · .uhm</span>
-          </div>
-          <p class="sp-note">Morphing 64-frame <code>.uhm</code> wavetable script built from harmonic keyframes with <code>Interpolate type=morph1</code>.</p>
-          <div class="sp-row">
-            <button type="button" class="sp-btn" data-wt-dl-uhm>Download .uhm</button>
-            <button type="button" class="sp-btn" data-wt-copy-uhm>Copy .uhm</button>
-          </div>
-        </div>
+        <details class="sp-details sp-export-details">
+          <summary>Format details</summary>
+          <p class="sp-note">Tonverk gets a clean 64-frame by 2048 mono 32-bit float WAV for Wavefinder and Waveswarmer. Bitwig gets a native .wt file with a 2048-sample float32 header. Hive 2 gets a morphing 64-frame .uhm script.</p>
+        </details>
       </div>
 
       <!-- Zebra 3 OSC Keyframes Strip -->

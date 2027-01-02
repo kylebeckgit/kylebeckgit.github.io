@@ -15,7 +15,6 @@ import '../../../tools/sample-forge/forge.css';
 
   <div id="forge-app" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="fg-head">
-      <span class="fg-head-title">Sample-chain &amp; multisample forger</span>
       <div class="fg-mode-tabs" role="group" aria-label="Forge mode">
         <button type="button" class="btn" data-forge-mode="chain" aria-pressed="true">Sample chain (16 / 32 / 64 hits)</button>
         <button type="button" class="btn" data-forge-mode="multisample" aria-pressed="false">Tonverk multisample (.elmulti)</button>
@@ -67,6 +66,9 @@ import '../../../tools/sample-forge/forge.css';
     </section>
 
     <section class="fg-section" data-forge-pane="chain">
+      <p class="fg-note" data-fg-chain-meta></p>
+      <div class="fg-pads" data-fg-pads></div>
+
       <div class="fg-controls">
         <label class="fg-field">Kit name
           <input type="text" data-fg-kit-name value="Ceramic Kit" maxlength="48">
@@ -96,13 +98,13 @@ import '../../../tools/sample-forge/forge.css';
         </label>
       </div>
 
-      <p class="fg-note" data-fg-chain-meta></p>
-      <div class="fg-pads" data-fg-pads></div>
-
-      <div class="fg-actions">
-        <button type="button" class="btn" data-fg-audition disabled>Audition chain</button>
-        <button type="button" class="btn solid" data-fg-dl-chain disabled>Download 48 kHz Sample Chain (.wav)</button>
-        <button type="button" class="btn" data-fg-dl-hits disabled>Download Individual Hits (.zip)</button>
+      <div class="tool-export fg-actions">
+        <p class="tool-export-label">Export</p>
+        <div class="tool-export-actions">
+          <button type="button" class="btn solid" data-fg-dl-chain disabled>Download 48 kHz sample chain (.wav)</button>
+          <button type="button" class="btn" data-fg-audition disabled>Audition chain</button>
+          <button type="button" class="btn" data-fg-dl-hits disabled>Download individual hits (.zip)</button>
+        </div>
       </div>
       <p class="fg-status" data-fg-chain-status role="status" aria-live="polite"></p>
       <p class="fg-note">Every hit is padded to an identical 64-sample-aligned slot length at 48 kHz so equal-grid slice mode on Elektron Tonverk, Digitakt, Octatrack, and Dirtywave M8 locks cleanly to sample 0.</p>
@@ -123,8 +125,11 @@ import '../../../tools/sample-forge/forge.css';
       <div class="fg-keys" data-fg-keys role="group" aria-label="Play extracted multisample instrument"></div>
       <p class="fg-note">Dots mark detected root zones; notes in between pitch-shift from the nearest zone with zero-crossing forward loops, matching Tonverk's Multi Player.</p>
 
-      <div class="fg-actions">
-        <button type="button" class="btn solid" data-fg-dl-multi disabled>Download Tonverk .elmulti + .sfz + WAVs (.zip)</button>
+      <div class="tool-export fg-actions">
+        <p class="tool-export-label">Export</p>
+        <div class="tool-export-actions">
+          <button type="button" class="btn solid" data-fg-dl-multi disabled>Download Tonverk .elmulti + .sfz + WAVs (.zip)</button>
+        </div>
       </div>
       <p class="fg-status" data-fg-multi-status role="status" aria-live="polite"></p>
 
@@ -158,10 +163,13 @@ import '../../../tools/sample-forge/forge.css';
 
       <p class="fg-note" data-fg-ir-meta>Load the "Ice cathedral reverb (IR)" starter pool texture, drop a resonant recording, or generate an AI acoustic space above.</p>
 
-      <div class="fg-actions">
-        <button type="button" class="btn" data-fg-ir-test-snare disabled>Convolve test: Snare</button>
-        <button type="button" class="btn" data-fg-ir-test-pluck disabled>Convolve test: Pluck</button>
-        <button type="button" class="btn solid" data-fg-dl-ir disabled>Download 48 kHz Stereo IR (.wav)</button>
+      <div class="tool-export fg-actions">
+        <p class="tool-export-label">Export</p>
+        <div class="tool-export-actions">
+          <button type="button" class="btn solid" data-fg-dl-ir disabled>Download 48 kHz stereo IR (.wav)</button>
+          <button type="button" class="btn" data-fg-ir-test-snare disabled>Convolve test: snare</button>
+          <button type="button" class="btn" data-fg-ir-test-pluck disabled>Convolve test: pluck</button>
+        </div>
       </div>
       <p class="fg-status" data-fg-ir-status role="status" aria-live="polite"></p>
       <p class="fg-note">Trims leading silence, smooths tail fade-out, and decorrelates stereo width for Bitwig Convolution, Ableton Hybrid Reverb, Zebra, and hardware IR loaders.</p>
