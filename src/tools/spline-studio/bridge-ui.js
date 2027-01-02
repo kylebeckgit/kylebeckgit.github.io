@@ -9,6 +9,7 @@ import {
   fft, framesToUhm, parseWavToFrames, parseWtToFrames, processWavetableFrames,
   resampleFrameCount, uhmFrameToZebraSvg,
 } from './uhm-bridge.js';
+import { encodeSurgeWavetableWav } from '../wavetable-shared/surge-wav.js';
 import { loadHandoffWavetable, saveHandoffWavetable } from '../wavetable-shared/handoff.js';
 import { applyOrder, createOrderHistory, describeOrder } from './frame-order.js';
 import {
@@ -1246,7 +1247,16 @@ export function mountWavetableBridge(app) {
       const bwFrames = wtState.frames.length > 512 ? resampleFrameCount(wtState.frames, 256) : wtState.frames;
       const wt = encodeBitwigWt(bwFrames);
       downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-${bwFrames.length}f.wt`, wt, 'application/octet-stream');
-      if (wtStatus) wtStatus.textContent = `Downloaded native Bitwig .wt (${bwFrames.length} frames × 2048, float32). Right-click Wavetables in Polymer → Import Wavetables.`;
+      if (wtStatus) wtStatus.textContent = `Downloaded native Bitwig / Surge .wt (${bwFrames.length} frames × 2048, float32). Right-click Wavetables in Polymer, then Import Wavetables.`;
+    });
+  });
+  const dlSurgeBtn = q('[data-wt-dl-surge]');
+  dlSurgeBtn?.addEventListener('click', () => {
+    if (!wtState.frames.length) return;
+    gatedBridgeExport(dlSurgeBtn, 'surge', () => {
+      const encoded = encodeSurgeWavetableWav(wtState.frames, 48000);
+      downloadBytes(`${slug(wtState.sourceName, 'wavetable')}-surge-${encoded.frameCount}f.wav`, encoded.bytes, 'audio/wav');
+      if (wtStatus) wtStatus.textContent = `Downloaded Surge XT .wav (${encoded.frameCount} frames × ${encoded.frameSize}, 48 kHz float32 + srge chunk).`;
     });
   });
   const dlUhmBtn = q('[data-wt-dl-uhm]');
@@ -1270,18 +1280,19 @@ export function mountWavetableBridge(app) {
     const choice = exportTarget?.value || 'tonverk';
     const labels = {
       tonverk: 'Download Tonverk .wav',
-      bitwig: 'Download Bitwig .wt',
+      bitwig: 'Download Bitwig / Surge .wt',
+      surge: 'Download Surge XT .wav',
       uhm: 'Download .uhm',
     };
     if (exportPrimary) exportPrimary.textContent = labels[choice] || labels.tonverk;
-    for (const [key, btn] of Object.entries({ tonverk: dlTonverkBtn, bitwig: dlBitwigBtn, uhm: dlUhmBtn })) {
+    for (const [key, btn] of Object.entries({ tonverk: dlTonverkBtn, bitwig: dlBitwigBtn, surge: dlSurgeBtn, uhm: dlUhmBtn })) {
       if (btn) btn.hidden = key === choice;
     }
   };
   exportTarget?.addEventListener('change', syncExportPrimary);
   exportPrimary?.addEventListener('click', () => {
     const choice = exportTarget?.value || 'tonverk';
-    const btn = choice === 'bitwig' ? dlBitwigBtn : choice === 'uhm' ? dlUhmBtn : dlTonverkBtn;
+    const btn = choice === 'bitwig' ? dlBitwigBtn : choice === 'surge' ? dlSurgeBtn : choice === 'uhm' ? dlUhmBtn : dlTonverkBtn;
     btn?.click();
   });
   syncExportPrimary();

@@ -1393,7 +1393,7 @@ export function mount(root) {
   downloadWavBtn?.addEventListener('click', () => gatedExport(() => {
     if (!frames.length) return;
     const targetId = wavTargetSelect?.value || 'serum';
-    const { bytes, format } = encodeWavForTarget(frames, targetId);
+    const { bytes, format, frameCount, frameSize } = encodeWavForTarget(frames, targetId);
     const blob = new Blob([bytes], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1403,7 +1403,10 @@ export function mount(root) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    say(`Downloaded ${a.download} (${format.note})`);
+    const detail = format.srge && frameCount
+      ? `${frameCount}f × ${frameSize}, native frame count, 48 kHz float32 + srge chunk`
+      : format.note;
+    say(`Downloaded ${a.download} (${detail})`);
   }));
   const downloadWtBtn = $('[data-download-wt]');
   downloadWtBtn?.addEventListener('click', () => gatedExport(() => {
@@ -1419,7 +1422,7 @@ export function mount(root) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    say(`Downloaded ${a.download} (${wtFrames.length}f native Bitwig .wt)`);
+    say(`Downloaded ${a.download} (${wtFrames.length}f native Bitwig / Surge .wt)`);
   }));
   const downloadPackBtn = $('[data-download-pack]');
   downloadPackBtn?.addEventListener('click', () => gatedExport(async () => {

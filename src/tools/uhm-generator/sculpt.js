@@ -4,6 +4,7 @@
 
 import { encodeWavetableWav, frameSpectrum, fromSpectrum, resampleFrameLength } from './dsp.js';
 import { encodeBitwigWt, framesToUhm, resampleFrameCount } from '../spline-studio/uhm-bridge.js';
+import { encodeSurgeWavetableWav } from '../wavetable-shared/surge-wav.js';
 import { zipFiles } from '../zebra-theme/zip.js';
 
 export const PAINTER_HARMONICS = 32;
@@ -14,10 +15,15 @@ export const WAV_EXPORT_FORMATS = [
   { id: 'tonverk', label: 'Elektron Tonverk (64f)', frames: 64, sampleSize: 2048, sampleRate: 48000, pcm16: false, clm: false, suffix: '-tonverk-64f.wav', note: '64f × 2048, 48 kHz float32' },
   { id: 'zebra', label: 'Zebra 3 / Phase Plant (101f)', frames: 101, sampleSize: 2048, sampleRate: 48000, pcm16: false, clm: true, suffix: '-101f.wav', note: '101f × 2048, 48 kHz float32 + clm header' },
   { id: 'eurorack', label: 'Eurorack / WaveEdit (64×256)', frames: 64, sampleSize: 256, sampleRate: 44100, pcm16: true, clm: false, suffix: '-eurorack-64x256.wav', note: '64f × 256, 44.1 kHz 16-bit PCM' },
+  { id: 'surge', label: 'Surge XT (native frames)', frames: 0, sampleSize: 0, sampleRate: 48000, pcm16: false, clm: false, srge: true, suffix: '-surge.wav', note: 'native frame count, 48 kHz float32 + srge chunk, Surge XT 1.4 or later' },
 ];
 
 export function encodeWavForTarget(frames, targetId = 'serum') {
   const fmt = WAV_EXPORT_FORMATS.find((f) => f.id === targetId) || WAV_EXPORT_FORMATS[0];
+  if (fmt.srge) {
+    const encoded = encodeSurgeWavetableWav(frames, fmt.sampleRate);
+    return { bytes: encoded.bytes, format: fmt, frameCount: encoded.frameCount, frameSize: encoded.frameSize };
+  }
   let out = resampleFrameCount(frames, fmt.frames);
   if (out.length && out[0].length !== fmt.sampleSize) {
     out = out.map((fr) => resampleFrameLength(fr, fmt.sampleSize));
