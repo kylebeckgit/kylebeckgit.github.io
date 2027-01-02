@@ -395,11 +395,20 @@ export function mountPluginShell(app, { tools, activeTool, noteDown, noteUp }) {
         el.classList.toggle('is-down', heldMidis.has(midi));
         keyFor.set(midi, el);
       }
-      strip.setAttribute('aria-label', 'Keyboard, ' + rangeLabel(STRIP_LOW, STRIP_HIGH, octave));
+      const phone = window.matchMedia('(max-width: 720px)').matches;
+      const high = phone ? STRIP_LOW + 12 : STRIP_HIGH;
+      for (const el of stripKeys) {
+        el.hidden = phone && Number(el.dataset.baseMidi) > high;
+      }
+      strip.setAttribute('aria-label', 'Keyboard, ' + rangeLabel(STRIP_LOW, high, octave));
+      const range = app.querySelector('[data-plug-foot] [data-keys-range]');
+      if (range && phone) range.textContent = rangeLabel(STRIP_LOW, high, octave);
     };
     paintStrip(keyboardOctave.octave);
+    window.matchMedia('(max-width: 720px)').addEventListener('change', () => paintStrip(keyboardOctave.octave));
     const octaveBox = app.querySelector('[data-plug-foot] [data-keys-octave]');
     if (octaveBox) mountOctaveControls(octaveBox, STRIP_LOW, STRIP_HIGH);
+    paintStrip(keyboardOctave.octave);
     let held = null;
     let heldKey = null;
     let tapOff = 0;

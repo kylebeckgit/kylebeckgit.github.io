@@ -1264,6 +1264,27 @@ export function mountWavetableBridge(app) {
       copyText(wtState.uhmOut.script, wtStatus, 'Copied Hive 2 .uhm script.');
     });
   });
+  const exportTarget = q('[data-wt-export-target]');
+  const exportPrimary = q('[data-wt-export-primary]');
+  const syncExportPrimary = () => {
+    const choice = exportTarget?.value || 'tonverk';
+    const labels = {
+      tonverk: 'Download Tonverk .wav',
+      bitwig: 'Download Bitwig .wt',
+      uhm: 'Download .uhm',
+    };
+    if (exportPrimary) exportPrimary.textContent = labels[choice] || labels.tonverk;
+    for (const [key, btn] of Object.entries({ tonverk: dlTonverkBtn, bitwig: dlBitwigBtn, uhm: dlUhmBtn })) {
+      if (btn) btn.hidden = key === choice;
+    }
+  };
+  exportTarget?.addEventListener('change', syncExportPrimary);
+  exportPrimary?.addEventListener('click', () => {
+    const choice = exportTarget?.value || 'tonverk';
+    const btn = choice === 'bitwig' ? dlBitwigBtn : choice === 'uhm' ? dlUhmBtn : dlTonverkBtn;
+    btn?.click();
+  });
+  syncExportPrimary();
 
   q('[data-wt-zebra-kfs]')?.addEventListener('change', (e) => {
     wtState.zebraKeyframeCount = Number(e.target.value);
@@ -1344,7 +1365,7 @@ export function mountWavetableBridge(app) {
     recomputeWavetable({ preserveIdx: true });
   });
 
-  q('[data-wt-send-gen]')?.addEventListener('click', async () => {
+  document.querySelector('[data-wt-send-gen]')?.addEventListener('click', async () => {
     if (!wtState.frames.length) return;
     try {
       await saveHandoffWavetable({

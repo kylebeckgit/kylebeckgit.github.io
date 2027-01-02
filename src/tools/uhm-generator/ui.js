@@ -152,6 +152,8 @@ export function mount(root) {
     for (const b of root.querySelectorAll('[data-mode]')) {
       b.setAttribute('aria-pressed', String(!custom && b.dataset.mode === params.mode));
     }
+    const modeSelect = $('[data-mode-select]');
+    if (modeSelect) modeSelect.value = params.mode;
     if (seedInput) {
       if (seedInput.tagName === 'INPUT') seedInput.value = String(params.seed);
       else seedInput.textContent = String(params.seed);
@@ -237,6 +239,12 @@ export function mount(root) {
       say(modeName(params.mode));
     });
   }
+  $('[data-mode-select]')?.addEventListener('change', (event) => {
+    custom = null;
+    params = normalizeParams({ ...params, mode: event.target.value });
+    update({ record: true });
+    say(modeName(params.mode));
+  });
   if (seedInput && seedInput.tagName === 'INPUT') {
     seedInput.addEventListener('change', () => {
       custom = null;
@@ -1442,7 +1450,7 @@ export function mount(root) {
       downloadPackBtn.disabled = false;
     }
   }));
-  for (const sendBtn of root.querySelectorAll('[data-send-bridge]')) {
+  for (const sendBtn of document.querySelectorAll('[data-send-bridge]')) {
     sendBtn.addEventListener('click', () => gatedExport(async () => {
       if (!frames.length) return;
       try {
