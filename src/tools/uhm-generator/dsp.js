@@ -185,10 +185,16 @@ export function resampleFrameLength(frame, targetLen = 2048) {
   return out;
 }
 
+export const SURGE_SRGE_VERSION = 1;
+
+function riffChunkBytes(payloadLen) {
+  return 8 + payloadLen + (payloadLen & 1);
+}
+
 // Encode an array of frames as mono WAV.
-// Defaults to 32-bit IEEE float 48 kHz (Tonverk/Bitwig/Zebra); pass options for Serum/Vital `clm ` chunk or 16-bit PCM Eurorack.
+// Defaults to 32-bit IEEE float 48 kHz (Tonverk/Bitwig/Zebra); pass options for Serum/Vital `clm ` chunk, Surge XT `srge` chunk, or 16-bit PCM Eurorack.
 export function encodeWavetableWav(frames, sampleRate = 48000, options = {}) {
-  const { pcm16 = false, clmFrameSize = 0 } = options || {};
+  const { pcm16 = false, clmFrameSize = 0, srgeFrameSize = 0, extraChunk = null } = options || {};
   const list = Array.isArray(frames) ? frames : [];
   const totalSamples = list.reduce((sum, f) => sum + (f?.length || 0), 0);
   const bytesPerSample = pcm16 ? 2 : 4;
@@ -197,14 +203,23 @@ export function encodeWavetableWav(frames, sampleRate = 48000, options = {}) {
   const clmPayload = hasClm
     ? `<!>${String(clmFrameSize).padStart(4, '0')} 00000000 wavetable (kyle-beck.com)`.padEnd(48, ' ').slice(0, 48)
     : '';
-  const clmChunkBytes = hasClm ? 8 + clmPayload.length : 0;
-  const buffer = new ArrayBuffer(44 + clmChunkBytes + dataBytes);
+  const clmChunkBytes = hasClm ? riffChunkBytes(clmPayload.length) : 0;
+  const hasSrge = Number.isInteger(srgeFrameSize) && srgeFrameSize > 0;
+  const srgeChunkBytes = hasSrge ? riffChunkBytes(8) : 0; // version int32 + frame size int32
+  const extraPayload = extraChunk?.bytes instanceof Uint8Array
+    ? extraChunk.bytes
+    : (Array.isArray(extraChunk?.bytes) ? Uint8Array.from(extraChunk.bytes) : null);
+  const extraId = extraChunk?.id && extraPayload ? String(extraChunk.id).slice(0, 4).padEnd(4, ' ') : '';
+  const extraChunkBytes = extraPayload ? riffChunkBytes(extraPayload.length) : 0;
+  const dataChunkBytes = riffChunkBytes(dataBytes);
+  const bodyBytes = 4 + 24 + clmChunkBytes + srgeChunkBytes + extraChunkBytes + dataChunkBytes;
+  const buffer = new ArrayBuffer(8 + bodyBytes);
   const view = new DataView(buffer);
   const writeStr = (off, str) => {
     for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
   };
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + clmChunkBytes + dataBytes, true);
+  view.setUint32(4, bodyBytes, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
@@ -220,6 +235,19 @@ export function encodeWavetableWav(frames, sampleRate = 48000, options = {}) {
     view.setUint32(offset + 4, clmPayload.length, true);
     writeStr(offset + 8, clmPayload);
     offset += clmChunkBytes;
+  }
+  if (hasSrge) {
+    writeStr(offset, 'srge');
+    view.setUint32(offset + 4, 8, true);
+    view.setInt32(offset + 8, SURGE_SRGE_VERSION, true);
+    view.setInt32(offset + 12, srgeFrameSize, true);
+    offset += srgeChunkBytes;
+  }
+  if (extraPayload) {
+    writeStr(offset, extraId);
+    view.setUint32(offset + 4, extraPayload.length, true);
+    for (let i = 0; i < extraPayload.length; i += 1) view.setUint8(offset + 8 + i, extraPayload[i]);
+    offset += extraChunkBytes;
   }
   writeStr(offset, 'data');
   view.setUint32(offset + 4, dataBytes, true);

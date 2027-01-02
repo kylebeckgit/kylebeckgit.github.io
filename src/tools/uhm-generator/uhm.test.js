@@ -653,6 +653,17 @@ test('Universal WAV export formats emit valid Serum/Vital clm, Tonverk, Zebra 3,
     const res = encodeWavForTarget(frames, fmt.id);
     assert.ok(res.bytes.byteLength > 1000, `${fmt.id} should produce non-empty WAV`);
   }
+
+  const surge = encodeWavForTarget(frames, 'surge');
+  assert.equal(surge.format.frames, 0, 'Surge export keeps the tool frame count');
+  assert.equal(surge.frameCount, 32);
+  assert.equal(surge.frameSize, 2048);
+  const surgeView = new DataView(surge.bytes.buffer, surge.bytes.byteOffset, surge.bytes.byteLength);
+  assert.equal(dec.decode(surge.bytes.slice(36, 40)), 'srge');
+  assert.equal(surgeView.getUint32(40, true), 8);
+  assert.equal(surgeView.getInt32(44, true), 1);
+  assert.equal(surgeView.getInt32(48, true), 2048);
+  assert.equal(surge.bytes.byteLength, 44 + 16 + 32 * 2048 * 4);
 });
 
 test('Multi-keyframe Waveform Draw, Phase Editor, and Harmonic Scale Lock pass strict .uhm validation and fast DSP parity', () => {

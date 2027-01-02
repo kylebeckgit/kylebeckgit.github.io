@@ -485,6 +485,8 @@ test('Wavetable Bridge shares the 3-free-export uhm-wavetable-exports allowance 
   assert.match(bridgeSrc, /pageUhmExportLimit/);
   assert.match(bridgeSrc, /gatedBridgeExport\(dlTonverkBtn, 'wav'/);
   assert.match(bridgeSrc, /gatedBridgeExport\(dlBitwigBtn, 'wt'/);
+  assert.match(bridgeSrc, /gatedBridgeExport\(dlSurgeBtn, 'surge'/);
+  assert.match(bridgeSrc, /encodeSurgeWavetableWav/);
   assert.match(bridgeSrc, /gatedBridgeExport\(dlUhmBtn, 'uhm'/);
   assert.match(bridgeSrc, /gatedBridgeExport\(copyUhmBtn, 'uhm'/);
   assert.match(bridgeSrc, /gatedBridgeExport\(wtBatchZipBtn, 'zip'/);

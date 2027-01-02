@@ -710,7 +710,7 @@ export function zebraSvgToUhm(curveInput, { harmonics = 32, numFrames = 16, name
  */
 export function resampleFrameCount(frames, targetCount = 64) {
   if (!frames?.length) return [];
-  const k = Math.max(1, Math.min(256, Math.round(targetCount)));
+  const k = Math.max(1, Math.min(512, Math.round(targetCount)));
   if (frames.length === k) return frames.map((f) => new Float32Array(f));
   if (frames.length === 1) return Array.from({ length: k }, () => new Float32Array(frames[0]));
   const len = frames[0].length;
@@ -747,6 +747,7 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
   let dataOffset = -1;
   let dataBytes = 0;
   let clmFrameSize = 0;
+  let srgeFrameSize = 0;
 
   let pos = 12;
   while (pos + 8 <= bytes.byteLength) {
@@ -771,6 +772,9 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
         const parsed = Number(m[1]);
         if (parsed >= 64 && parsed <= 8192) clmFrameSize = parsed;
       }
+    } else if (id === 'srge' && size >= 8 && chunkStart + 8 <= bytes.byteLength) {
+      const parsed = view.getInt32(chunkStart + 4, true);
+      if (parsed >= 2 && parsed <= 4096 && (parsed & (parsed - 1)) === 0) srgeFrameSize = parsed;
     } else if (id === 'data') {
       dataOffset = chunkStart;
       dataBytes = Math.min(size, bytes.byteLength - chunkStart);
@@ -808,8 +812,8 @@ export function parseWavToFrames(buffer, { frameSize = FRAME_SIZE } = {}) {
     mono[i] = sum / channels;
   }
 
-  // Detect frame size: honor explicit Serum `clm ` chunk first, then requested frameSize
-  let fSize = clmFrameSize || frameSize;
+  // Detect frame size: honor Serum `clm ` first, then Surge `srge`, then requested frameSize
+  let fSize = clmFrameSize || srgeFrameSize || frameSize;
   if (sampleCount < fSize) {
     fSize = [1024, 512, 256, 128].find((s) => sampleCount >= s) || sampleCount;
   }
