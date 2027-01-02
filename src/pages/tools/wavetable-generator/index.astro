@@ -71,8 +71,12 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
     </div>
 
     <div class="uhm-body">
-      <section class="uhm-views" aria-labelledby="uhm-views-h">
+      <section class="uhm-views" aria-labelledby="uhm-views-h" data-preview="2d">
         <h2 id="uhm-views-h" class="uhm-h">Wavetable</h2>
+        <div class="uhm-view-switch" role="group" aria-label="Preview view">
+          <button type="button" class="btn" data-preview-view="2d" aria-pressed="true">Current frame</button>
+          <button type="button" class="btn" data-preview-view="3d" aria-pressed="false">All frames</button>
+        </div>
         <div class="uhm-canvases">
           <figure>
             <canvas data-view-2d width="640" height="300" role="img" aria-label="Waveform of the current frame"></canvas>

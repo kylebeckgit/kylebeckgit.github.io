@@ -108,7 +108,11 @@
 #uhm-app .uhm-wav-group {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem;
 }
-#uhm-app .uhm-wav-group select { min-width: 16rem; }
+#uhm-app .uhm-wav-group select.uhm-select {
+  min-width: 18.75rem;
+  max-width: none;
+  width: max-content;
+}
 
 #uhm-app .uhm-bar,
 #uhm-app .uhm-util {
@@ -238,33 +242,39 @@
   #uhm-app .uhm-side { border-left: 1px solid var(--line); }
   #uhm-app .uhm-mods { border-top: 1px solid var(--line); }
 }
+#uhm-app .uhm-view-switch { display: none; }
 @media (max-width: 899px) {
   #uhm-app .uhm-body {
     display: flex;
     flex-direction: column;
-    max-height: 100dvh;
-    overflow: hidden;
   }
   #uhm-app .uhm-views {
-    position: relative;
-    flex: 0 0 auto;
+    position: sticky;
+    top: 0;
     z-index: 3;
     background: var(--tool-panel, var(--card));
     border-bottom: 1px solid var(--line);
+    padding-bottom: .65rem;
   }
-  #uhm-app .uhm-side {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: calc(100dvh - 10.5rem);
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+  #uhm-app .uhm-view-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: 0 0 .4rem;
   }
   #uhm-app .uhm-views .uhm-canvases { grid-template-columns: 1fr; }
-  #uhm-app .uhm-views figure:last-child,
-  #uhm-app .uhm-views .uhm-morph-row { display: none; }
+  #uhm-app .uhm-views[data-preview="3d"] figure:first-child,
+  #uhm-app .uhm-views:not([data-preview="3d"]) figure:last-child { display: none; }
   #uhm-app .uhm-views canvas { height: 72px; }
   #uhm-app .uhm-views .uhm-h { margin-bottom: 6px; }
   #uhm-app .uhm-views figcaption { margin-top: 2px; }
+  #uhm-app .uhm-morph-row { margin-top: .45rem; gap: .35rem; }
+  #uhm-app .uhm-morph { font-size: .8rem; gap: .4rem; }
+  #uhm-app .uhm-lfo-rate input { width: 4.75rem; }
+  #uhm-app .uhm-side .uhm-knob,
+  #uhm-app .uhm-side select,
+  #uhm-app .uhm-side button { scroll-margin-top: 20.5rem; }
+  html:has(#uhm-app) { scroll-padding-top: 20.5rem; }
 }
 #uhm-app .uhm-mode-select { display: none; }
 #uhm-app .uhm-head:not(:has(.uhm-member-pill:not([hidden]), .uhm-status:not(:empty))) { display: none; }
@@ -288,6 +298,12 @@
   #uhm-app .uhm-modes { display: none; }
   #uhm-app .uhm-mode-select { display: block; flex: 1 1 12rem; }
   #uhm-app .uhm-mode-select select { width: 100%; }
+  #uhm-app .uhm-wav-group { width: 100%; }
+  #uhm-app .uhm-wav-group select.uhm-select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 #uhm-app .uhm-play { border-bottom: 1px solid var(--line); }
 
