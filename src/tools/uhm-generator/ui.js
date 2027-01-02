@@ -1330,6 +1330,17 @@ export function mount(root) {
     }
   }
   function draw() { if (frames.length) { draw2d(); draw3d(); } }
+  const viewsPanel = $('.uhm-views');
+  for (const btn of root.querySelectorAll('[data-preview-view]')) {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-preview-view') === '3d' ? '3d' : '2d';
+      if (viewsPanel) viewsPanel.dataset.preview = mode;
+      for (const other of root.querySelectorAll('[data-preview-view]')) {
+        other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+      }
+      draw();
+    });
+  }
   window.addEventListener('resize', () => { draw(); drawActiveEditor(); });
   if (typeof ResizeObserver === 'function') {
     const previewResize = new ResizeObserver(() => { draw(); });

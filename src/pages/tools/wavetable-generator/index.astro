@@ -71,8 +71,12 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
     </div>
 
     <div class="uhm-body">
-      <section class="uhm-views" aria-labelledby="uhm-views-h">
+      <section class="uhm-views" aria-labelledby="uhm-views-h" data-preview="2d">
         <h2 id="uhm-views-h" class="uhm-h">Wavetable</h2>
+        <div class="uhm-view-switch" role="group" aria-label="Preview view">
+          <button type="button" class="btn" data-preview-view="2d" aria-pressed="true">Current frame</button>
+          <button type="button" class="btn" data-preview-view="3d" aria-pressed="false">All frames</button>
+        </div>
         <div class="uhm-canvases">
           <figure>
             <canvas data-view-2d width="640" height="300" role="img" aria-label="Waveform of the current frame"></canvas>
@@ -84,13 +88,13 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           </figure>
         </div>
         <div class="uhm-morph-row">
-          <label class="uhm-morph" for="uhm-position"><span>Morph position</span>
-            <input id="uhm-position" data-position type="range" min="0" max="100" step="0.1" value="0" />
+          <label class="uhm-morph" for="uhm-position"><span><span class="uhm-label-full">Morph position</span><span class="uhm-label-short">Morph</span></span>
+            <input id="uhm-position" data-position type="range" min="0" max="100" step="0.1" value="0" aria-label="Morph position" />
             <output data-pos-out>0%</output>
           </label>
           <div class="uhm-lfo" role="group" aria-label="Auto-morph sweep">
             <button type="button" class="btn" data-lfo-toggle aria-pressed="false">Auto-morph</button>
-            <label class="uhm-lfo-rate" for="uhm-lfo-rate">Rate
+            <label class="uhm-lfo-rate" for="uhm-lfo-rate"><span class="uhm-label-full">Rate</span>
               <input id="uhm-lfo-rate" data-lfo-rate type="range" min="0.05" max="1.5" step="0.05" value="0.25" aria-label="Auto-morph speed in Hz" />
               <output data-lfo-out>0.25 Hz</output>
             </label>

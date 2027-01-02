@@ -108,7 +108,11 @@
 #uhm-app .uhm-wav-group {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem;
 }
-#uhm-app .uhm-wav-group select { min-width: 16rem; }
+#uhm-app .uhm-wav-group select.uhm-select {
+  min-width: 18.75rem;
+  max-width: none;
+  width: max-content;
+}
 
 #uhm-app .uhm-bar,
 #uhm-app .uhm-util {
@@ -238,33 +242,114 @@
   #uhm-app .uhm-side { border-left: 1px solid var(--line); }
   #uhm-app .uhm-mods { border-top: 1px solid var(--line); }
 }
+#uhm-app .uhm-view-switch { display: none; }
+#uhm-app .uhm-label-short { display: none; }
 @media (max-width: 899px) {
   #uhm-app .uhm-body {
     display: flex;
     flex-direction: column;
-    max-height: 100dvh;
-    overflow: hidden;
   }
   #uhm-app .uhm-views {
-    position: relative;
-    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: .45rem;
+    row-gap: .3rem;
+    position: sticky;
+    top: 0;
     z-index: 3;
     background: var(--tool-panel, var(--card));
     border-bottom: 1px solid var(--line);
+    padding: .28rem .65rem .32rem;
   }
-  #uhm-app .uhm-side {
+  #uhm-app .uhm-views .uhm-h {
+    grid-column: 1;
+    margin: 0;
+    font-size: .92rem;
+  }
+  #uhm-app .uhm-view-switch {
+    display: inline-flex;
+    grid-column: 2;
+    justify-self: end;
+    gap: 0;
+    margin: 0;
+    border: 1px solid var(--ctl-line);
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  html body.tool-page #uhm-app .uhm-view-switch .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 .5rem;
+    border: 0;
+    border-radius: 0;
+    font-size: .78rem;
+    background: transparent;
+  }
+  html body.tool-page #uhm-app .uhm-view-switch .btn + .btn {
+    border-left: 1px solid var(--ctl-line);
+  }
+  html body.tool-page #uhm-app .uhm-view-switch .btn[aria-pressed="true"] {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  #uhm-app .uhm-views .uhm-canvases,
+  #uhm-app .uhm-morph-row { grid-column: 1 / -1; }
+  #uhm-app .uhm-views .uhm-canvases { grid-template-columns: 1fr; gap: 0; }
+  #uhm-app .uhm-views[data-preview="3d"] figure:first-child,
+  #uhm-app .uhm-views:not([data-preview="3d"]) figure:last-child { display: none; }
+  #uhm-app .uhm-views canvas { height: 64px; }
+  #uhm-app .uhm-views figcaption { display: none; }
+  #uhm-app .uhm-label-full { display: none; }
+  #uhm-app .uhm-label-short { display: inline; }
+  #uhm-app .uhm-morph-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+    align-items: center;
+    gap: .15rem .4rem;
+    margin-top: 0;
+  }
+  #uhm-app .uhm-morph {
+    grid-template-columns: auto minmax(2.6rem, 1fr) auto;
+    gap: .22rem;
+    min-width: 0;
+    min-height: 44px;
+    font-size: .72rem;
+  }
+  #uhm-app .uhm-morph input,
+  #uhm-app .uhm-lfo-rate input {
+    min-height: 44px;
+    margin: 0;
+  }
+  #uhm-app .uhm-lfo {
+    display: flex;
+    flex: 1.15 1 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: .22rem;
+    min-width: 0;
+    min-height: 44px;
+  }
+  html body.tool-page #uhm-app .uhm-lfo .btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 .4rem;
+    font-size: .74rem;
+    white-space: nowrap;
+  }
+  #uhm-app .uhm-lfo-rate {
     flex: 1 1 auto;
-    min-height: 0;
-    max-height: calc(100dvh - 10.5rem);
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    min-width: 0;
+    gap: .2rem;
+    font-size: .7rem;
   }
-  #uhm-app .uhm-views .uhm-canvases { grid-template-columns: 1fr; }
-  #uhm-app .uhm-views figure:last-child,
-  #uhm-app .uhm-views .uhm-morph-row { display: none; }
-  #uhm-app .uhm-views canvas { height: 72px; }
-  #uhm-app .uhm-views .uhm-h { margin-bottom: 6px; }
-  #uhm-app .uhm-views figcaption { margin-top: 2px; }
+  #uhm-app .uhm-lfo-rate input { width: auto; flex: 1 1 2.2rem; min-width: 2rem; }
+  #uhm-app .uhm-lfo-rate output { min-width: 3.4ch; font-size: .68rem; }
+  #uhm-app .uhm-side .uhm-knob,
+  #uhm-app .uhm-side select,
+  #uhm-app .uhm-side button { scroll-margin-top: 12rem; }
+  html:has(#uhm-app) { scroll-padding-top: 12rem; }
 }
 #uhm-app .uhm-mode-select { display: none; }
 #uhm-app .uhm-head:not(:has(.uhm-member-pill:not([hidden]), .uhm-status:not(:empty))) { display: none; }
@@ -288,6 +373,12 @@
   #uhm-app .uhm-modes { display: none; }
   #uhm-app .uhm-mode-select { display: block; flex: 1 1 12rem; }
   #uhm-app .uhm-mode-select select { width: 100%; }
+  #uhm-app .uhm-wav-group { width: 100%; }
+  #uhm-app .uhm-wav-group select.uhm-select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 #uhm-app .uhm-play { border-bottom: 1px solid var(--line); }
 
@@ -362,3 +453,73 @@
 #uhm-app textarea[data-script].locked { color: var(--muted); }
 #uhm-app .uhm-script [data-export-limit] { margin: .6rem 0 0; font-size: .88rem; }
 #uhm-app .uhm-script-head [data-export-limit] { flex: 1 1 100%; order: 5; text-align: right; margin: .3rem 0 0; }
+@media (max-width: 899px) {
+  #uhm-app .uhm-script.tool-export {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    justify-content: stretch;
+    gap: 8px;
+  }
+  #uhm-app .uhm-script-head,
+  #uhm-app .uhm-wav-group,
+  #uhm-app .uhm-script .tool-export-actions { display: contents; }
+  #uhm-app .uhm-script .tool-export-label,
+  #uhm-app .uhm-wav-group select.uhm-select,
+  #uhm-app .uhm-script [data-download],
+  #uhm-app .uhm-script-details,
+  #uhm-app .uhm-script [data-export-limit] {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+  #uhm-app .uhm-wav-group select.uhm-select {
+    min-width: 0;
+    min-height: 44px !important;
+  }
+  html body.tool-page #uhm-app .uhm-script button.btn {
+    width: 100%;
+    min-height: 44px;
+  }
+  #uhm-app .uhm-script-details { margin-top: 0; }
+}
+
+/* Phone preview rules must follow the base morph and LFO declarations. */
+@media (max-width: 899px) {
+  #uhm-app .uhm-morph-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: center;
+    gap: .15rem .4rem;
+    margin-top: 0;
+  }
+  #uhm-app .uhm-morph {
+    grid-template-columns: auto minmax(2.6rem, 1fr) auto;
+    gap: .22rem;
+    min-width: 0;
+  }
+  #uhm-app .uhm-lfo { flex-wrap: nowrap; gap: .22rem; min-width: 0; }
+  #uhm-app .uhm-lfo-rate { min-width: 0; gap: .2rem; }
+  #uhm-app .uhm-lfo-rate input { width: auto; flex: 1 1 2.4rem; min-width: 2.2rem; }
+}
+@media (max-width: 520px) {
+  #uhm-app .uhm-morph-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: .28rem;
+  }
+  #uhm-app .uhm-morph {
+    flex: 1 1 0;
+    grid-template-columns: auto minmax(2.8rem, 1fr);
+  }
+  #uhm-app .uhm-morph output,
+  #uhm-app .uhm-lfo-rate output { display: none; }
+  #uhm-app .uhm-lfo {
+    flex: 1.35 1 0;
+    flex-wrap: nowrap;
+  }
+  html body.tool-page #uhm-app .uhm-lfo .btn { flex: 0 0 auto; white-space: nowrap; }
+  #uhm-app .uhm-lfo-rate input { width: auto; flex: 1 1 2.2rem; min-width: 2rem; }
+}
