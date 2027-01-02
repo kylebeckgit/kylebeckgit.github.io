@@ -11,6 +11,7 @@ import {
   readUhmPresets, saveUhmPreset, deleteUhmPreset,
 } from './panel-state.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
+import { fileShareSupported, gateShareClick, isShareAbort, makeExportFile, shareExportFile } from '../wavetable-shared/share-export.js';
 import { pageUhmExportLimit, scriptLocked, lockedPreview, UHM_LIMIT_TEXT } from './export-gate.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
 import { extractWavetableFromAudio, renderWavetableReferenceClip } from '../audio-source/resynth.js';
@@ -1424,6 +1425,53 @@ export function mount(root) {
       : format.note;
     say(`Downloaded ${a.download} (${detail})`);
   }));
+  const shareBtn = $('[data-share-export]');
+  const shareNote = $('[data-share-note]');
+  if (shareBtn && fileShareSupported()) {
+    shareBtn.hidden = false;
+    if (shareNote) shareNote.hidden = false;
+  }
+  function buildSelectedWavFile() {
+    const targetId = wavTargetSelect?.value || 'serum';
+    const { bytes, format } = encodeWavForTarget(frames, targetId);
+    const name = currentFileName().replace(/\.uhm$/i, '') + format.suffix;
+    return makeExportFile(bytes, name, 'audio/wav');
+  }
+  shareBtn?.addEventListener('click', () => {
+    if (shareBtn.hidden || !frames.length) return;
+    let file;
+    try { file = buildSelectedWavFile(); }
+    catch {
+      downloadWavBtn?.click();
+      return;
+    }
+    const record = { filename: currentFileName(), csv: currentScript };
+    const allowed = allowProfileExport(record, exportLimit);
+    const showBlocked = () => {
+      renderScriptBox();
+      showUhmLimit();
+      say(UHM_LIMIT_TEXT);
+    };
+    gateShareClick(allowed, {
+      share: () => {
+        hideExportLimitMessage(downloadBtn);
+        shareExportFile(file, { title: file.name }).then(() => {
+          say(`Shared ${file.name}`);
+          renderScriptBox();
+        }).catch((err) => {
+          if (isShareAbort(err)) return;
+          downloadWavBtn?.click();
+        });
+      },
+      onBlocked: showBlocked,
+      onPending: (pending) => {
+        Promise.resolve(pending).then((ok) => {
+          if (!ok) { showBlocked(); return; }
+          downloadWavBtn?.click();
+        });
+      },
+    });
+  });
   const downloadWtBtn = $('[data-download-wt]');
   downloadWtBtn?.addEventListener('click', () => gatedExport(() => {
     if (!frames.length) return;

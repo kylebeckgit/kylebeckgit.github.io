@@ -17,6 +17,7 @@ import {
   formatSingleCurveCopy, formatLoadFailures, zebraCurveSetFilename, zebraCopyStatus,
 } from './zebra-curve-set.js';
 import { allowProfileExport, showExportLimitMessage, hideExportLimitMessage } from '../modal-preview/export-limit.js';
+import { fileShareSupported, gateShareClick, isShareAbort, makeExportFile, mimeForExportName, shareExportFile } from '../wavetable-shared/share-export.js';
 import { pageUhmExportLimit, UHM_LIMIT_TEXT } from '../uhm-generator/export-gate.js';
 import { mountAudioSourcePanel } from '../audio-source/panel.js';
 import { extractWavetableFromAudio, renderWavetableReferenceClip } from '../audio-source/resynth.js';
@@ -1296,6 +1297,67 @@ export function mountWavetableBridge(app) {
     btn?.click();
   });
   syncExportPrimary();
+
+  const shareBtn = q('[data-share-export]');
+  const shareNote = q('[data-share-note]');
+  if (shareBtn && fileShareSupported()) {
+    shareBtn.hidden = false;
+    if (shareNote) shareNote.hidden = false;
+  }
+  function buildSelectedBridgeFile() {
+    const choice = exportTarget?.value || 'tonverk';
+    const base = slug(wtState.sourceName, 'wavetable');
+    if (choice === 'bitwig') {
+      if (!wtState.frames.length) return null;
+      const bwFrames = wtState.frames.length > 512 ? resampleFrameCount(wtState.frames, 256) : wtState.frames;
+      const name = `${base}-${bwFrames.length}f.wt`;
+      return { file: makeExportFile(encodeBitwigWt(bwFrames), name, mimeForExportName(name)), kind: 'wt', button: dlBitwigBtn };
+    }
+    if (choice === 'surge') {
+      if (!wtState.frames.length) return null;
+      const encoded = encodeSurgeWavetableWav(wtState.frames, 48000);
+      const name = `${base}-surge-${encoded.frameCount}f.wav`;
+      return { file: makeExportFile(encoded.bytes, name, 'audio/wav'), kind: 'surge', button: dlSurgeBtn };
+    }
+    if (choice === 'uhm') {
+      if (!wtState.uhmOut) return null;
+      const name = `${base}.uhm`;
+      return { file: makeExportFile(wtState.uhmOut.script, name, mimeForExportName(name)), kind: 'uhm', button: dlUhmBtn };
+    }
+    if (!wtState.frames.length) return null;
+    const tonverkFrames = resampleFrameCount(wtState.frames, 64);
+    const name = `${base}-tonverk-64f.wav`;
+    return { file: makeExportFile(encodeWav32Float(tonverkFrames, 48000), name, 'audio/wav'), kind: 'wav', button: dlTonverkBtn };
+  }
+  shareBtn?.addEventListener('click', () => {
+    if (shareBtn.hidden) return;
+    let built;
+    try { built = buildSelectedBridgeFile(); }
+    catch {
+      exportPrimary?.click();
+      return;
+    }
+    if (!built) return;
+    const allowed = allowProfileExport(bridgeExportRecord(built.kind), exportLimit);
+    gateShareClick(allowed, {
+      share: () => {
+        hideExportLimitMessage(shareBtn);
+        shareExportFile(built.file, { title: built.file.name }).then(() => {
+          if (wtStatus) wtStatus.textContent = `Shared ${built.file.name}.`;
+        }).catch((err) => {
+          if (isShareAbort(err)) return;
+          built.button?.click();
+        });
+      },
+      onBlocked: () => showBridgeLimit(shareBtn),
+      onPending: (pending) => {
+        Promise.resolve(pending).then((ok) => {
+          if (!ok) { showBridgeLimit(shareBtn); return; }
+          built.button?.click();
+        });
+      },
+    });
+  });
 
   q('[data-wt-zebra-kfs]')?.addEventListener('change', (e) => {
     wtState.zebraKeyframeCount = Number(e.target.value);
