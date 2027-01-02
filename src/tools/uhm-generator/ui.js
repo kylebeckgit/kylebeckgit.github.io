@@ -1331,6 +1331,11 @@ export function mount(root) {
   }
   function draw() { if (frames.length) { draw2d(); draw3d(); } }
   window.addEventListener('resize', () => { draw(); drawActiveEditor(); });
+  if (typeof ResizeObserver === 'function') {
+    const previewResize = new ResizeObserver(() => { draw(); });
+    if (c2) previewResize.observe(c2);
+    if (c3) previewResize.observe(c3);
+  }
 
   // ---------- script and export limit ----------
   const scriptBox = $('[data-script]');
