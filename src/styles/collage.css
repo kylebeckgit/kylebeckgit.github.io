@@ -1,15 +1,16 @@
 /* Collage pages only. Night Sky is the default; light remains available from the site toggle. */
 html:has(.collage-page):not([data-theme="light"]) {
-  --bg: #070b16;
-  --fg: #f4f1ea;
-  --muted: #c9c2b6;
-  --line: #2c3650;
-  --card: #10182a;
-  --ink: #10182a;
+  --bg: #141311;
+  --fg: #F2EDE3;
+  --muted: #9A9388;
+  --line: #3A3732;
+  --card: #1B1A17;
+  --raised: #24221E;
+  --ink: #1B1A17;
   --accent: #E0552B;
   --accent-hover: #F06A42;
   --accent-ink: #E0552B;
-  --accent-label: #070b16;
+  --accent-label: #141311;
   color-scheme: dark;
 }
 html:has(.collage-page)[data-theme="light"] {
@@ -92,6 +93,13 @@ html:has(.collage-page)[data-theme="light"] .theme-toggle .icon-sun {
 }
 .collage-page .btn {
   color: var(--fg);
+}
+html:has(.collage-page):not([data-theme="light"]) .collage-page .btn:not(.solid):hover {
+  background: var(--raised);
+}
+html:has(.collage-page):not([data-theme="light"]) .collage-ph,
+html:has(.collage-page):not([data-theme="light"]) .collage-icon-ph {
+  background-color: var(--raised);
 }
 .collage-page .btn.solid,
 .collage-page .btn.solid:hover {

@@ -118,11 +118,17 @@ test('Collage pages use Night Sky terracotta and drop Deep Pine', async () => {
     if (!existsSync(file)) continue;
     const text = await readFile(file, 'utf8');
     assert.doesNotMatch(text, /1B634E|5AB899|154c3c|7ac9ae|Deep Pine/i, `${rel} still has Deep Pine`);
+    assert.doesNotMatch(text, /070b16|10182a|f4f1ea|c9c2b6|2c3650/i, `${rel} still has navy Night Sky values`);
   }
   const css = await readFile(path.join(repoRoot, 'src/styles/collage.css'), 'utf8');
   assert.match(css, /#E0552B/);
   assert.match(css, /#B33D1C/);
-  assert.match(css, /#070b16/);
+  assert.match(css, /#141311/);
+  assert.match(css, /#1B1A17/);
+  assert.match(css, /#24221E/);
+  assert.match(css, /#F2EDE3/);
+  assert.match(css, /#9A9388/);
+  assert.match(css, /#3A3732/);
   assert.match(css, /data-theme="light"/);
   const theme = await readFile(path.join(repoRoot, 'src/components/collage/Theme.astro'), 'utf8');
   assert.match(theme, /stored !== 'light'/);
