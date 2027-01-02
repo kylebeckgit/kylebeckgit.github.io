@@ -79,20 +79,21 @@
   background: color-mix(in srgb, var(--bg) 25%, var(--card));
 }
 #uhm-app .uhm-mods-head {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem;
+  display: flex; flex-direction: column; align-items: stretch; gap: .55rem;
   margin-bottom: .7rem;
 }
 #uhm-app .uhm-mods-head .uhm-h { margin: 0; }
+#uhm-app .uhm-mods-head [data-mod-reset] { align-self: start; }
 #uhm-app .uhm-mod-route {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem;
-  margin-left: auto;
+  display: flex; flex-direction: column; align-items: stretch; gap: .45rem;
+  width: 100%; min-width: 0;
 }
 #uhm-app .uhm-mod-route-field {
-  display: inline-flex; align-items: center; gap: .35rem;
-  font-size: .82rem; color: var(--muted); min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem;
+  font-size: .82rem; color: var(--muted); min-width: 0; width: 100%;
 }
-#uhm-app .uhm-mod-route-field select {
-  max-width: 12.5rem; font-size: .82rem; padding: 0 .4rem;
+#uhm-app .uhm-mod-route-field select.uhm-select {
+  width: 100%; max-width: none; min-width: 0;
 }
 #uhm-app .uhm-mods .uhm-knobs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -102,7 +103,7 @@
   #uhm-app .uhm-mods .uhm-knobs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 980px) {
-  #uhm-app .uhm-mods .uhm-knobs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #uhm-app .uhm-mods .uhm-knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #uhm-app .uhm-wav-group {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem;
@@ -211,17 +212,76 @@
 }
 
 #uhm-app .uhm-body { display: grid; gap: 0; border-bottom: 1px solid var(--line); }
-@media (min-width: 900px) { #uhm-app .uhm-body { grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 0.9fr); } }
+#uhm-app .uhm-side { min-width: 0; }
+@media (min-width: 900px) {
+  #uhm-app .uhm-body {
+    grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 0.9fr);
+    grid-template-areas: "views side";
+    align-items: start;
+  }
+  #uhm-app .uhm-views { grid-area: views; }
+  #uhm-app .uhm-side { grid-area: side; }
+}
 #uhm-app .uhm-controls, #uhm-app .uhm-views, #uhm-app .uhm-mods, #uhm-app .uhm-play, #uhm-app .uhm-script, #uhm-app .uhm-ai { padding: .8rem .9rem 1rem; margin: 0; }
 #uhm-app .uhm-controls { border-bottom: 1px solid var(--line); }
 #uhm-app .uhm-controls.dimmed { opacity: .62; }
 @media (min-width: 900px) {
-  #uhm-app .uhm-controls { border-bottom: 0; border-left: 1px solid var(--line); }
-  #uhm-app .uhm-views { border-right: 0; }
+  #uhm-app .uhm-controls { border-bottom: 0; }
+  #uhm-app .uhm-views {
+    border-right: 0;
+    position: sticky;
+    top: 12px;
+    align-self: start;
+    z-index: 2;
+    background: var(--tool-panel, var(--card));
+  }
+  #uhm-app .uhm-side { border-left: 1px solid var(--line); }
+  #uhm-app .uhm-mods { border-top: 1px solid var(--line); }
+}
+@media (max-width: 899px) {
+  #uhm-app .uhm-body {
+    display: flex;
+    flex-direction: column;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+  #uhm-app .uhm-views {
+    position: relative;
+    flex: 0 0 auto;
+    z-index: 3;
+    background: var(--tool-panel, var(--card));
+    border-bottom: 1px solid var(--line);
+  }
+  #uhm-app .uhm-side {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: calc(100dvh - 10.5rem);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #uhm-app .uhm-views .uhm-canvases { grid-template-columns: 1fr; }
+  #uhm-app .uhm-views figure:last-child,
+  #uhm-app .uhm-views .uhm-morph-row { display: none; }
+  #uhm-app .uhm-views canvas { height: 72px; }
+  #uhm-app .uhm-views .uhm-h { margin-bottom: 6px; }
+  #uhm-app .uhm-views figcaption { margin-top: 2px; }
 }
 #uhm-app .uhm-mode-select { display: none; }
 #uhm-app .uhm-head:not(:has(.uhm-member-pill:not([hidden]), .uhm-status:not(:empty))) { display: none; }
-#uhm-app .uhm-script.tool-export { display: flex; flex-wrap: wrap; align-items: flex-start; }
+#uhm-app .uhm-script.tool-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+#uhm-app .uhm-script-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 18rem;
+}
 #uhm-app .uhm-script-details { flex: 1 1 100%; margin-top: 12px; }
 #uhm-app .uhm-script-details summary { cursor: pointer; font-weight: 550; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 640px) {

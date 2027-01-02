@@ -21,6 +21,7 @@ body.tool-page {
   --card: var(--tool-panel);
   --line: var(--tool-line);
   --accent-ink: var(--tool-accent-ink);
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -36,6 +37,7 @@ body.tool-page {
     --tool-slider: #e08a6c;
     --tool-selected-bg: #f2ede3;
     --tool-selected-fg: #1a1916;
+    color-scheme: dark;
   }
 }
 :root[data-theme="dark"]:not([data-force-light]) body.tool-page {
@@ -50,6 +52,7 @@ body.tool-page {
   --tool-slider: #e08a6c;
   --tool-selected-bg: #f2ede3;
   --tool-selected-fg: #1a1916;
+  color-scheme: dark;
 }
 :root[data-theme="light"] body.tool-page,
 html[data-force-light] body.tool-page {
@@ -64,6 +67,7 @@ html[data-force-light] body.tool-page {
   --tool-slider: #c13816;
   --tool-selected-bg: #1a1916;
   --tool-selected-fg: #f2ede3;
+  color-scheme: light;
 }
 
 body.tool-page main { padding-top: 1.5rem; }
@@ -241,6 +245,8 @@ html body.tool-page select {
   background-size: 5px 5px, 5px 5px !important;
   background-repeat: no-repeat !important;
   color: var(--tool-ink) !important;
+  -webkit-text-fill-color: var(--tool-ink);
+  color-scheme: inherit;
   font-family: var(--body) !important;
   font-stretch: var(--body-stretch);
   font-size: 15px !important;
@@ -255,9 +261,17 @@ html body.tool-page select:focus-visible {
   outline: 2px solid var(--tool-ink) !important;
   outline-offset: 3px;
 }
+html body.tool-page select option,
+html body.tool-page select optgroup {
+  color: var(--tool-ink);
+  background-color: var(--tool-panel);
+}
 html body.tool-page select:disabled {
-  opacity: .5;
+  opacity: 1;
   cursor: default;
+  color: var(--tool-muted) !important;
+  -webkit-text-fill-color: var(--tool-muted);
+  background-color: var(--tool-inset) !important;
 }
 
 /* Terracotta range sliders. Native inputs stay keyboard-accessible. */
@@ -368,10 +382,11 @@ body.tool-page .eyebrow a { color: var(--tool-muted); }
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 @media (max-width: 640px) {
   .tool-export { flex-direction: column; align-items: stretch; }
-  .tool-export-actions { flex-direction: column; }
+  .tool-export-actions { flex-direction: column; width: 100%; margin-left: 0; }
   .tool-export-actions > :is(button, .btn, .sp-btn) { width: 100%; }
 }
 
