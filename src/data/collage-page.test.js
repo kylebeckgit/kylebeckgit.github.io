@@ -105,6 +105,30 @@ test('no Collage page promises a support response time', async () => {
   }
 });
 
+test('Collage pages use Night Sky terracotta and drop Deep Pine', async () => {
+  const files = [
+    'src/styles/collage.css',
+    'src/components/collage/Theme.astro',
+    ...PAGES.map((page) => page.source),
+    ...PAGES.map((page) => page.published),
+    ...PAGES.map((page) => page.dist),
+  ];
+  for (const rel of files) {
+    const file = path.join(repoRoot, rel);
+    if (!existsSync(file)) continue;
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, /1B634E|5AB899|154c3c|7ac9ae|Deep Pine/i, `${rel} still has Deep Pine`);
+  }
+  const css = await readFile(path.join(repoRoot, 'src/styles/collage.css'), 'utf8');
+  assert.match(css, /#E0552B/);
+  assert.match(css, /#B33D1C/);
+  assert.match(css, /#070b16/);
+  assert.match(css, /data-theme="light"/);
+  const theme = await readFile(path.join(repoRoot, 'src/components/collage/Theme.astro'), 'utf8');
+  assert.match(theme, /stored !== 'light'/);
+  assert.doesNotMatch(theme, /localStorage\.setItem/);
+});
+
 test('no Moments page links to Collage', async () => {
   const roots = [
     path.join(repoRoot, 'src/pages/moments'),

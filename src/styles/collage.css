@@ -1,27 +1,50 @@
-/* Collage pages only. Deep Pine accent stays off the rest of the site. */
-html:has(.collage-page) {
-  --accent: #1B634E;
-  --accent-hover: #154c3c;
-  --accent-ink: #1B634E;
+/* Collage pages only. Night Sky is the default; light remains available from the site toggle. */
+html:has(.collage-page):not([data-theme="light"]) {
+  --bg: #070b16;
+  --fg: #f4f1ea;
+  --muted: #c9c2b6;
+  --line: #2c3650;
+  --card: #10182a;
+  --ink: #10182a;
+  --accent: #E0552B;
+  --accent-hover: #F06A42;
+  --accent-ink: #E0552B;
+  --accent-label: #070b16;
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):has(.collage-page) {
-    --accent: #5AB899;
-    --accent-hover: #7ac9ae;
-    --accent-ink: #5AB899;
-  }
+html:has(.collage-page)[data-theme="light"] {
+  --bg: #f2ede3;
+  --fg: #1a1916;
+  --muted: #6a655c;
+  --line: #d8d0c1;
+  --card: #fbf8f2;
+  --ink: #1f1d1a;
+  --accent: #B33D1C;
+  --accent-hover: #9A3216;
+  --accent-ink: #B33D1C;
+  --accent-label: #ffffff;
+  color-scheme: light;
 }
-:root[data-theme="dark"]:has(.collage-page) {
-  --accent: #5AB899;
-  --accent-hover: #7ac9ae;
-  --accent-ink: #5AB899;
+html:has(.collage-page):not([data-theme="light"]) .mark-for-light,
+html:has(.collage-page):not([data-theme="light"]) .theme-toggle .icon-moon {
+  display: none;
 }
-:root[data-theme="light"]:has(.collage-page) {
-  --accent: #1B634E;
-  --accent-hover: #154c3c;
-  --accent-ink: #1B634E;
+html:has(.collage-page):not([data-theme="light"]) .mark-for-dark,
+html:has(.collage-page):not([data-theme="light"]) .theme-toggle .icon-sun {
+  display: block;
+}
+html:has(.collage-page)[data-theme="light"] .mark-for-light,
+html:has(.collage-page)[data-theme="light"] .theme-toggle .icon-moon {
+  display: block;
+}
+html:has(.collage-page)[data-theme="light"] .mark-for-dark,
+html:has(.collage-page)[data-theme="light"] .theme-toggle .icon-sun {
+  display: none;
 }
 
+.collage-page a {
+  color: var(--accent-ink);
+}
 .collage-page h1 {
   max-width: none;
 }
@@ -67,29 +90,18 @@ html:has(.collage-page) {
   gap: 0.7rem;
   margin-top: 1.2rem;
 }
-.collage-page .btn.solid {
+.collage-page .btn {
+  color: var(--fg);
+}
+.collage-page .btn.solid,
+.collage-page .btn.solid:hover {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-label);
 }
 .collage-page .btn.solid:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):has(.collage-page) .collage-page .btn.solid,
-  :root:not([data-theme="light"]):has(.collage-page) .collage-page .btn.solid:hover {
-    color: #161513;
-  }
-}
-:root[data-theme="dark"]:has(.collage-page) .collage-page .btn.solid,
-:root[data-theme="dark"]:has(.collage-page) .collage-page .btn.solid:hover {
-  color: #161513;
-}
-:root[data-theme="light"]:has(.collage-page) .collage-page .btn.solid,
-:root[data-theme="light"]:has(.collage-page) .collage-page .btn.solid:hover {
-  color: #fff;
 }
 .collage-ph {
   margin: 0;
@@ -219,7 +231,7 @@ html:has(.collage-page) {
   border-top: 1px solid var(--line);
 }
 .collage-jump a {
-  color: var(--muted);
+  color: var(--accent-ink);
   text-decoration: none;
   display: inline-flex;
   align-items: center;

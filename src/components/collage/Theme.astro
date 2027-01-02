@@ -1,0 +1,24 @@
+<script is:inline>
+(function () {
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('theme'); } catch (e) {}
+  if (stored !== 'light') root.setAttribute('data-theme', 'dark');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  var btn = document.querySelector('.theme-toggle');
+  function sync() {
+    var light = root.getAttribute('data-theme') === 'light';
+    if (meta) meta.setAttribute('content', light ? '#f2ede3' : '#070b16');
+    if (btn) {
+      var label = light ? 'Switch to dark theme' : 'Switch to light theme';
+      btn.setAttribute('aria-pressed', light ? 'false' : 'true');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+  }
+  sync();
+  window.addEventListener('themechange', sync);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+  else setTimeout(sync, 0);
+})();
+</script>

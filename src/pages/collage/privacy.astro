@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import CollageLinks from '../../components/collage/Links.astro';
+import CollageTheme from '../../components/collage/Theme.astro';
 import '../../styles/collage.css';
 
 const contactEmail = 'kyle@kyle-beck.com';
@@ -13,6 +14,7 @@ const description =
   description={description}
   robots="noindex"
 >
+  <CollageTheme />
   <div class="collage-page">
     <p class="crumb"><a href="/collage/">Collage: Sample Manager</a></p>
     <h1>Privacy policy for Collage: Sample Manager</h1>

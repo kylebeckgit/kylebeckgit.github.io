@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import CollageLinks from '../../components/collage/Links.astro';
+import CollageTheme from '../../components/collage/Theme.astro';
 import '../../styles/collage.css';
 
 const description =
@@ -44,6 +45,7 @@ const features = [
   jsonLd={jsonLd}
   robots="noindex"
 >
+  <CollageTheme />
   <div class="collage-page">
     <section class="collage-hero" aria-labelledby="h-collage">
       <div class="collage-hero-copy">

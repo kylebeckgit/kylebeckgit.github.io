@@ -34,7 +34,7 @@ astro/design-zebra-theme.astro_astro_type_script_index_0_lang.QtADc6EO.js
 astro/esm.BRsBttbU.js
 astro/export-gate.CPk_oNQJ.js
 astro/export-limit.CGIEOdej.js
-astro/guide.DLszb63f.css
+astro/guide.BSMBkGdC.css
 astro/index.CBQ-PLZK.css
 astro/index.CQgzNcFp.css
 astro/index.DLe7yDLP.css
