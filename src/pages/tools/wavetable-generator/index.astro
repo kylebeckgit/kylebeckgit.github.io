@@ -389,8 +389,10 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
         <button type="button" class="btn" data-copy>Copy .uhm</button>
       </div>
       <div class="tool-export-actions">
+        <button type="button" class="btn" data-share-export hidden>Share</button>
         <button type="button" class="btn solid" data-download>Download .uhm</button>
       </div>
+      <p class="uhm-share-note" data-share-note hidden>Most iOS synths accept WAV. If your synth isn't listed, choose Save to Files and import it there.</p>
       <details class="uhm-script-details">
         <summary>Show script</summary>
         <textarea data-script readonly spellcheck="false" aria-label=".uhm script" rows="12"></textarea>

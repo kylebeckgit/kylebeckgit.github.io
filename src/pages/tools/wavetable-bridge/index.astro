@@ -172,8 +172,10 @@ import { UHM_SAMPLES, ZEBRA_WAV_DEMOS } from '../../../tools/spline-studio/uhm-b
           <button type="button" class="sp-btn" data-wt-copy-uhm>Copy .uhm</button>
         </div>
         <div class="tool-export-actions">
+          <button type="button" class="sp-btn" data-share-export hidden>Share</button>
           <button type="button" class="sp-btn solid" data-wt-export-primary>Download Tonverk .wav</button>
         </div>
+        <p class="sp-note sp-share-note" data-share-note hidden>Most iOS synths accept WAV. If your synth isn't listed, choose Save to Files and import it there.</p>
         <details class="sp-details sp-export-details">
           <summary>Format details</summary>
           <p class="sp-note">Tonverk gets a clean 64-frame by 2048 mono 32-bit float WAV for Wavefinder and Waveswarmer. Bitwig and Surge XT get a native .wt file with a 2048-sample float32 header. Surge XT also gets a float32 .wav with an srge chunk and the table’s native frame count. Hive 2 gets a morphing 64-frame .uhm script. Surge XT 1.4 or later.</p>

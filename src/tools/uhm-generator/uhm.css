@@ -475,6 +475,8 @@
   #uhm-app .uhm-script .tool-export-label,
   #uhm-app .uhm-wav-group select.uhm-select,
   #uhm-app .uhm-script [data-download],
+  #uhm-app .uhm-script [data-share-export],
+  #uhm-app .uhm-share-note,
   #uhm-app .uhm-script-details,
   #uhm-app .uhm-script [data-export-limit] {
     grid-column: 1 / -1;
@@ -492,6 +494,14 @@
   }
   #uhm-app .uhm-script-details { margin-top: 0; }
 }
+#uhm-app .uhm-share-note {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: .84rem;
+}
+#uhm-app [data-share-export][hidden],
+#uhm-app [data-share-note][hidden] { display: none; }
 
 /* Phone preview rules must follow the base morph and LFO declarations. */
 @media (max-width: 899px) {
