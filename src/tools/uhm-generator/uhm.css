@@ -10,7 +10,7 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, .06);
   font-family: var(--body);
 }
-@media (min-width: 980px) { #uhm-app.uhm-panel { --ctl-h: 2.1rem; } }
+@media (min-width: 980px) { #uhm-app.uhm-panel { --ctl-h: 2.5rem; } }
 
 #uhm-app .uhm-head {
   display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem;
@@ -20,21 +20,21 @@
 #uhm-app .uhm-head-title { font-weight: 650; font-size: .95rem; }
 #uhm-app .uhm-member-pill {
   display: inline-flex; align-items: center;
-  padding: .12rem .5rem; border-radius: 999px;
+  padding: .12rem .5rem; border-radius: 3px;
   font-size: .75rem; font-weight: 650;
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
 }
 #uhm-app .uhm-member-pill[hidden] { display: none; }
 #uhm-app .uhm-head-link {
   border: 0; background: transparent; padding: .2rem 0;
-  color: var(--accent); font-family: var(--body); font-size: .88rem; font-weight: 600;
+  color: var(--accent-ink, var(--accent)); font-family: var(--body); font-size: .88rem; font-weight: 600;
   cursor: pointer;
 }
 #uhm-app .uhm-head-link:hover { text-decoration: underline; }
 #uhm-app .uhm-status { margin-left: auto; color: var(--muted); font-size: .82rem; }
-#uhm-app .uhm-status a { color: var(--accent); font-weight: 600; }
+#uhm-app .uhm-status a { color: var(--accent-ink, var(--accent)); font-weight: 600; }
 
 /* Draw & Paint (Multi-keyframe Waveform / Harmonics / Phase), Image -> Wavetable & Modifier Rack */
 #uhm-app .uhm-kf-bar,
@@ -149,12 +149,12 @@
   font-family: var(--body); font-size: .88rem; font-weight: 550; line-height: 1.1; cursor: pointer;
 }
 #uhm-app button.btn:disabled { opacity: .45; cursor: not-allowed; }
-#uhm-app button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+#uhm-app button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-ink, var(--accent)); }
 #uhm-app button.btn:active:not(:disabled) { transform: translateY(1px); }
 #uhm-app button.btn[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 650; }
 #uhm-app button.btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--fg); border-color: var(--fg); color: var(--bg); }
-#uhm-app button.btn.solid { background: var(--fg); border-color: var(--fg); color: var(--bg); }
-#uhm-app button.btn.solid:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+#uhm-app button.btn.solid { background: var(--accent); border-color: var(--accent); color: #fff; }
+#uhm-app button.btn.solid:hover:not(:disabled) { background: var(--accent-hover, var(--accent)); border-color: var(--accent-hover, var(--accent)); color: #fff; }
 #uhm-app :is(button, input, textarea, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* AI multi-technique composer + Audio -> Wavetable tabs */
@@ -187,8 +187,8 @@
 #uhm-app .uhm-ai-tag {
   font-size: .74rem; font-weight: 650; letter-spacing: .02em;
   padding: .15rem .45rem; border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
-  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--bg);
+  color: var(--fg); border: 1px solid var(--line);
 }
 #uhm-app .uhm-ai-lede { margin: 0 0 .55rem; }
 #uhm-app .uhm-ai-row { display: grid; gap: .5rem; }

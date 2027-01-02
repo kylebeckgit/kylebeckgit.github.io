@@ -34,9 +34,9 @@
   font-weight: 600;
   padding: .14rem .48rem;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
 }
 
 .asrc-note {
@@ -47,7 +47,7 @@
 }
 
 .asrc-note a {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-weight: 600;
 }
 
@@ -117,7 +117,7 @@
 
 .asrc-file-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 .asrc-panel.is-over {
@@ -136,7 +136,7 @@
   min-height: 2rem;
   padding: .2rem .6rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--bg);
   color: var(--fg);
   font-family: var(--body);
@@ -147,7 +147,7 @@
 
 .asrc-chip:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 .asrc-refine-row {
@@ -252,7 +252,7 @@
 
 .asrc-mic-btn.is-recording {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-weight: 600;
 }
 
@@ -301,7 +301,7 @@
 }
 
 .asrc-status a {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-weight: 600;
 }
 
@@ -357,7 +357,7 @@
 }
 
 .asrc-send-btn {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
 }
 

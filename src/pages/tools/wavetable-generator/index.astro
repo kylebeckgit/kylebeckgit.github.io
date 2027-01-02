@@ -12,10 +12,10 @@ import { LLM_EXAMPLES } from '../../../tools/uhm-generator/samples.js';
 
 const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
 ---
-<Base title="Wavetable Generator for Synth & Hardware" path="/tools/wavetable-generator/" description="Design wavetables in the browser with synthesis modes, harmonic drawing, AI, and resynthesis — export for Serum, Vital, Pigments, Hive 2, Tonverk, and Bitwig.">
+<Base title="Wavetable Generator for Synth & Hardware" path="/tools/wavetable-generator/" description="Design wavetables in the browser with synthesis modes, harmonic drawing, AI, and resynthesis. Export for Serum, Vital, Pigments, Hive 2, Tonverk, and Bitwig.">
   <p class="eyebrow"><a href="/tools/">Tools</a></p>
   <h1>Wavetable generator</h1>
-  <p class="lede">Design morphing wavetables with procedural modes, multi-keyframe waveform &amp; harmonic drawing, image-to-wavetable, AI, or audio resynthesis — play them live, and export for Serum, Vital, Pigments, Hive 2 <code>.uhm</code>, Tonverk <code>.wav</code>, Bitwig <code>.wt</code>, and Eurorack.</p>
+  <p class="lede">Design morphing wavetables with procedural modes, multi-keyframe waveform &amp; harmonic drawing, image-to-wavetable, AI, or audio resynthesis. Play them live, and export for Serum, Vital, Pigments, Hive 2 .uhm, Tonverk .wav, Bitwig .wt, and Eurorack.</p>
 
   <div id="uhm-app" class="uhm-panel" data-api="https://uhm-api.kyle-beck.com" data-members={membership.workerUrl}>
     <div class="uhm-head">
@@ -183,7 +183,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           </label>
         </div>
 
-        <canvas class="uhm-draw-canvas" data-draw-canvas width="760" height="160" role="img" aria-label="Keyframe waveform, harmonic amplitude, and phase editor — drag to draw"></canvas>
+        <canvas class="uhm-draw-canvas" data-draw-canvas width="760" height="160" role="img" aria-label="Keyframe waveform, harmonic amplitude, and phase editor. Drag to draw"></canvas>
 
         <div class="uhm-paint-actions">
           <button type="button" class="btn solid" data-paint-apply>Use drawn wavetable</button>
@@ -199,7 +199,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
           <h2 class="uhm-h">Image &rarr; wavetable</h2>
           <span class="uhm-ai-tag">PNG / JPG / WebP · Local canvas</span>
         </div>
-        <p class="uhm-note uhm-ai-lede">Drop any photo, artwork, or pattern — rows are scanned top-to-bottom into morphing wavetable keyframes locally in your browser.</p>
+        <p class="uhm-note uhm-ai-lede">Drop any photo, artwork, or pattern. Rows are scanned top-to-bottom into morphing wavetable keyframes locally in your browser.</p>
         <div class="uhm-img-layout">
           <div class="uhm-img-preview-col">
             <canvas class="uhm-img-preview" data-img-preview width="144" height="144" role="img" aria-label="Image scan preview with keyframe slice guides"></canvas>
@@ -232,7 +232,7 @@ const fmt = (c, v) => (c.step === 1 ? String(v) : v.toFixed(2));
             </div>
             <div class="uhm-paint-actions">
               <button type="button" class="btn solid" data-img-apply>Use image wavetable</button>
-              <span class="uhm-note" style="margin:0" data-img-meta>Ready — click a starter or drop an image</span>
+              <span class="uhm-note" style="margin:0" data-img-meta>Ready. Click a starter or drop an image</span>
             </div>
           </div>
         </div>

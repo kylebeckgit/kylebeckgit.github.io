@@ -492,3 +492,32 @@ test('Wavetable Bridge shares the 3-free-export uhm-wavetable-exports allowance 
   const genUiSrc = readFileSync(new URL('../uhm-generator/ui.js', import.meta.url), 'utf8');
   assert.match(genUiSrc, /sendBtn\.addEventListener\('click', \(\) => gatedExport\(/);
 });
+
+test('tool selects and spline intro use the shared Figtree treatment', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../../styles/tools.css', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../../pages/tools/zebra-spline-studio/index.astro', import.meta.url), 'utf8');
+  assert.match(css, /html body\.tool-page select \{/);
+  assert.match(css, /appearance:\s*none/);
+  assert.match(css, /select:focus-visible/);
+  assert.match(css, /min-height:\s*44px/);
+  assert.match(page, /Bitwig \.bwcurve files\. Or sculpt/);
+  assert.doesNotMatch(page, /<code>\.bwcurve<\/code> files/);
+  const intro = page.slice(page.indexOf('tool-lede'), page.indexOf('id="spline-app"'));
+  assert.doesNotMatch(intro, /—/);
+  assert.doesNotMatch(intro, /<code>/);
+});
+
+test('spline studio uses the shared shell, phone mode menu, and export after controls', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('./spline.css', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../../pages/tools/zebra-spline-studio/index.astro', import.meta.url), 'utf8');
+  assert.match(css, /#spline-app section \{\s*margin-top:\s*0;/);
+  assert.match(page, /data-mseg-mode-select/);
+  assert.match(page, /class="sp-row sp-audition-row"/);
+  assert.match(page, /class="tool-export sp-export-row"/);
+  assert.match(page, /Show paste notes/);
+  const controlsAt = page.indexOf('class="sp-controls"');
+  const exportAt = page.indexOf('sp-export-row');
+  assert.ok(controlsAt > 0 && exportAt > controlsAt, 'shape controls come before export in document order');
+});

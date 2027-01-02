@@ -624,7 +624,7 @@ export function mount(root) {
       g.stroke();
 
       g.fillStyle = muted;
-      g.font = '10px sans-serif';
+      g.font = '13px Figtree, sans-serif';
       g.textAlign = 'left';
       g.fillText('Drag to draw cycle (bandlimited to 32 partials)', padL + 2, h - 5);
       return;
@@ -661,7 +661,7 @@ export function mount(root) {
         const k = i + 1;
         if (k === 1 || k === 4 || k === 8 || k === 16 || k === 24 || k === 32) {
           g.fillStyle = muted;
-          g.font = '10px sans-serif';
+          g.font = '13px Figtree, sans-serif';
           g.textAlign = 'center';
           g.fillText(String(k), x + barW * 0.5, h - 5);
         }
@@ -688,7 +688,7 @@ export function mount(root) {
 
       if (k === 1 || k === 4 || k === 8 || k === 16 || k === 24 || k === 32) {
         g.fillStyle = allowed ? muted : line;
-        g.font = '10px sans-serif';
+        g.font = '13px Figtree, sans-serif';
         g.textAlign = 'center';
         g.fillText(String(k), x + barW * 0.5, h - 5);
       }

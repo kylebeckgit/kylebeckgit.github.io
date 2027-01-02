@@ -53,7 +53,7 @@ async function copyText(text, statusEl, okMessage) {
       return true;
     }
   } catch { /* fallback below */ }
-  if (statusEl) statusEl.textContent = 'Clipboard blocked — select and copy from the output box below.';
+  if (statusEl) statusEl.textContent = 'Clipboard blocked. Select and copy from the output box below.';
   return false;
 }
 
@@ -267,6 +267,8 @@ export function mountSplineStudio(app) {
     const info = MSEG_MODES.find((m) => m.id === mode);
     if (msegModeNote && info) msegModeNote.textContent = info.note;
     msegModeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msegMode === mode)));
+    const modeSelect = q('[data-mseg-mode-select]');
+    if (modeSelect && modeSelect.value !== mode) modeSelect.value = mode;
   }
 
   function recomputeMseg() {
@@ -493,7 +495,7 @@ export function mountSplineStudio(app) {
       ctx.lineTo(gx, padT + plotH);
       ctx.stroke();
       ctx.fillStyle = muted;
-      ctx.font = '11px sans-serif';
+      ctx.font = '13px Figtree, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(String(b), gx, height - 7);
     }
@@ -733,7 +735,7 @@ export function mountSplineStudio(app) {
       syncModeVisibility();
       syncAllMsegInputs();
       recomputeMseg();
-      if (msegStatus) msegStatus.textContent = `Loaded "${starter.label}" — click Copy SVG and paste into Zebra 3's MSEG.`;
+      if (msegStatus) msegStatus.textContent = `Loaded "${starter.label}". Click Copy SVG and paste into Zebra 3's MSEG.`;
       startMsegAudition();
     });
   });
@@ -744,6 +746,12 @@ export function mountSplineStudio(app) {
       syncModeVisibility();
       recomputeMseg();
     });
+  });
+
+  q('[data-mseg-mode-select]')?.addEventListener('change', (event) => {
+    msegState.mode = event.target.value;
+    syncModeVisibility();
+    recomputeMseg();
   });
 
   qa('[data-mseg-ctl]').forEach((input) => {
@@ -1275,7 +1283,7 @@ export function mountSplineStudio(app) {
     });
     const filename = `${slug(name, 'bitwig-curve')}.bwcurve`;
     downloadBlob(filename, new Blob([bytes], { type: 'application/octet-stream' }));
-    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} (${category}) — drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
+    if (msegStatus) msegStatus.textContent = `Downloaded ${filename} (${category}). Drag straight into Bitwig Curves, Segments, Slopes, Scrawl, or Transfer.`;
   });
 
 

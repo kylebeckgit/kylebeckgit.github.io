@@ -48,7 +48,7 @@ test('lock buttons are small icon buttons with the same label and pressed state'
     assert.equal(/>\s*Lock\s*</.test(html), false, 'no text label inside the button');
   }
   assert.equal(locks.filter((h) => h.includes('aria-pressed="true"')).length, 1, 'only Tune starts locked');
-  assert.match(PAGE, /\.lock\[aria-pressed="true"\]:hover \{ color: var\(--accent\)/);
+  assert.match(PAGE, /\.lock\[aria-pressed="true"\]:hover \{ color: var\(--accent-ink\)/);
   assert.match(PAGE, /pointer: coarse\) \{ #modal-app\.plugin \.knob\.has-dial > \.lock::after \{[^}]*top: 0;/);
   assert.equal(PAGE.includes('inset: -.7rem'), false, 'the coarse lock target must not cover the dial');
 });
@@ -73,7 +73,7 @@ test('no banned fonts or monospace were added to the panel', () => {
 
 test('the generator has one solid action, Export profile, and Describe and Open in designer are plain', () => {
   assert.match(PAGE, /#tool-generator :is\(\[data-ask-btn\], \[data-open-designer\]\) \{ background: var\(--bg\)/);
-  assert.match(PAGE, /#tool-generator \[data-gen-export\] \{ background: var\(--fg\)/);
+  assert.match(PAGE, /#tool-generator \[data-gen-export\] \{ background: var\(--accent\)/);
   const gen = PAGE.slice(PAGE.indexOf('id="tool-generator"'));
   assert.match(gen, /<button type="button" class="btn" data-gen-export/);
   assert.match(gen, /data-gen-decay-badge/);

@@ -25,7 +25,7 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme input,
 .zebra-theme textarea { font-family: inherit; }
 .zebra-theme .btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; background:var(--accent); color:#fff; text-decoration:none; font-weight:650; font-size:1rem; padding:.7rem 1.4rem; border-radius:3px; border:0; min-height:44px; cursor:pointer; font-family:inherit; }
-.zebra-theme .btn.dark { background:var(--ink); color:#f2ede3; }
+.zebra-theme .btn.dark { background:var(--accent); color:#fff; }
 .zebra-theme .btn.ghost { background:transparent; color:var(--fg); border:1px solid #b9b09f; }
 .zebra-theme .btn.light { background:#f2ede3; color:#1a1916; }
 .zebra-theme .btn:disabled { opacity:.6; cursor:progress; }
@@ -36,7 +36,7 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .composer textarea { width:100%; border:0; resize:vertical; background:transparent; color:var(--fg); font-family:inherit; font-size:1.2rem; line-height:1.45; min-height:4.6rem; padding:.35rem .3rem 1.1rem; }
 .zebra-theme .composer textarea:focus { outline:none; }
 .zebra-theme .composer .row { display:flex; align-items:center; gap:.6rem; border-top:1px solid var(--line); padding-top:.8rem; }
-.zebra-theme .mic { display:inline-flex; align-items:center; gap:.5rem; border:1px solid #b9b09f; border-radius:999px; padding:.45rem .95rem .45rem .75rem; font-weight:600; font-size:.95rem; background:#fffdf8; color:inherit; font-family:inherit; cursor:pointer; min-height:44px; }
+.zebra-theme .mic { display:inline-flex; align-items:center; gap:.5rem; border:1px solid #b9b09f; border-radius:3px; padding:.45rem .95rem .45rem .75rem; font-weight:600; font-size:.95rem; background:#fffdf8; color:inherit; font-family:inherit; cursor:pointer; min-height:44px; }
 .zebra-theme .mic svg { width:18px; height:18px; }
 .zebra-theme .mic.on { border-color:var(--accent); color:var(--accent); }
 .zebra-theme .composer .row .btn { margin-left:auto; }
@@ -50,7 +50,7 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .how p { margin:.45rem 0; }
 .zebra-theme .how-label { font-weight:600; }
 .zebra-theme .how-examples { display:flex; flex-wrap:wrap; gap:.5rem; margin:.55rem 0 .7rem; }
-.zebra-theme .how-examples button { font-family:inherit; font-size:.92rem; text-align:left; background:#fffdf8; border:1px solid #cfc6b6; border-radius:999px; padding:.4rem .85rem; cursor:pointer; min-height:44px; color:inherit; }
+.zebra-theme .how-examples button { font-family:inherit; font-size:.92rem; text-align:left; background:#fffdf8; border:1px solid #cfc6b6; border-radius:3px; padding:.4rem .85rem; cursor:pointer; min-height:44px; color:inherit; }
 .zebra-theme .how details { margin-top:.35rem; }
 .zebra-theme .how summary { cursor:pointer; font-weight:500; }
 .zebra-theme .block { padding:3.2rem 0; border-top:1px solid var(--line); }
@@ -86,9 +86,10 @@ main:has(.zebra-theme) { padding-top:0; }
 .zebra-theme .steps figcaption b { color:var(--fg); font-weight:600; }
 .zebra-theme .step-btn { display:block; width:100%; padding:0; border:0; background:transparent; cursor:pointer; text-align:left; color:inherit; }
 .zebra-theme .step-btn[aria-current="step"] canvas { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
-.zebra-theme .preview-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
-.zebra-theme .tool-group { display:inline-flex; gap:0; border:1px solid #cfc6b6; border-radius:4px; overflow:hidden; background:#fffdf8; }
-.zebra-theme .tool-btn { background:#fffdf8; color:var(--fg); border:1px solid #cfc6b6; border-radius:4px; padding:.4rem .75rem; min-height:40px; font-size:.88rem; font-weight:550; cursor:pointer; }
+.zebra-theme .preview-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; max-width:100%; }
+.zebra-theme .tool-group { display:inline-flex; flex-wrap:wrap; gap:0; border:1px solid #cfc6b6; border-radius:3px; overflow:hidden; background:#fffdf8; max-width:100%; }
+.zebra-theme .vision-group { flex-wrap:wrap; }
+.zebra-theme .tool-btn { background:#fffdf8; color:var(--fg); border:1px solid #cfc6b6; border-radius:3px; padding:.4rem .75rem; min-height:40px; font-size:.88rem; font-weight:550; cursor:pointer; }
 .zebra-theme .tool-group .tool-btn { border:0; border-right:1px solid #cfc6b6; border-radius:0; }
 .zebra-theme .tool-group .tool-btn:last-child { border-right:0; }
 .zebra-theme .tool-btn[aria-pressed="true"] { background:var(--ink); color:#f2ede3; }
@@ -148,4 +149,11 @@ main:has(.zebra-theme) { padding-top:0; }
   .zebra-theme .gal { grid-template-columns:1fr 1fr; }
   .zebra-theme .steps { flex-wrap:wrap; }
   .zebra-theme .steps figure { flex-basis:calc(50% - .4rem); }
+  .zebra-theme .shead { flex-direction:column; align-items:stretch; gap:.85rem; }
+  .zebra-theme .shead > div:first-child { width:100%; max-width:none; }
+  .zebra-theme .preview-tools { width:100%; }
+}
+@media (max-width: 430px) {
+  .zebra-theme .tool-btn { padding:.4rem .55rem; font-size:.84rem; min-height:44px; }
+  .zebra-theme .preview-tools { gap:.4rem; }
 }
